@@ -1,0 +1,4 @@
+- insert:
+    - id: model-deck
+      name: dsh-plugin-model-deck
+      config: {}
