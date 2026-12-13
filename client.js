@@ -35,10 +35,79 @@ __export(main_exports, {
   default: () => main_default
 });
 module.exports = __toCommonJS(main_exports);
-var import_react2 = __toESM(require("react"), 1);
+var import_react3 = __toESM(require("react"), 1);
 
 // ui/Deck.jsx
+var import_react2 = __toESM(require("react"), 1);
+
+// ui/Codex.jsx
 var import_react = __toESM(require("react"), 1);
+function visibility(hidden, id) {
+  return {
+    action: "codex-visibility",
+    hidden: hidden.includes(id) ? hidden.filter((item) => item !== id) : [...hidden, id]
+  };
+}
+function Codex({ request: request2 }) {
+  const [data, setData] = import_react.default.useState(null);
+  const [pending, setPending] = import_react.default.useState({ action: "codex-status" });
+  const [failed, setFailed] = import_react.default.useState(false);
+  import_react.default.useEffect(() => {
+    if (!pending) return;
+    let cancelled = false;
+    async function load(payload) {
+      try {
+        const { codex } = await request2(payload);
+        if (cancelled) return;
+        if (codex?.state === "ready" && (!Array.isArray(codex.models) || !Array.isArray(codex.hidden))) {
+          throw Error();
+        }
+        setData(codex);
+        setFailed(false);
+      } catch {
+        if (cancelled) return;
+        if (payload.action !== "codex-visibility") setData(null);
+        setFailed(true);
+      }
+      setPending(null);
+    }
+    load(pending);
+    return () => {
+      cancelled = true;
+    };
+  }, [request2, pending]);
+  const ready = data?.state === "ready";
+  const models = ready ? data.models : [];
+  const hidden = new Set(data?.hidden || []);
+  const visible = models.filter((m) => !hidden.has(m.id)).length;
+  const status = pending ? pending.action === "codex-visibility" ? "保存中…" : "检测中…" : failed ? "操作失败" : ready ? `${visible}/${models.length} 个模型可见` : data?.state === "signedOut" ? "未登录" : data?.state === "loading" ? "仍在加载" : "不可用";
+  return /* @__PURE__ */ import_react.default.createElement("details", { className: "codex" }, /* @__PURE__ */ import_react.default.createElement("summary", null, /* @__PURE__ */ import_react.default.createElement("strong", null, "Codex · 本机"), " ", /* @__PURE__ */ import_react.default.createElement("span", { className: "note", role: "status" }, status)), /* @__PURE__ */ import_react.default.createElement("div", { className: "line" }, /* @__PURE__ */ import_react.default.createElement("span", { className: "note grow" }, "使用本机官方 CLI 会话，工具有限。不导入旧订阅账号，也无需配置 API 密钥。"), /* @__PURE__ */ import_react.default.createElement(
+    "button",
+    {
+      type: "button",
+      disabled: !!pending,
+      "aria-label": "刷新 Codex",
+      onClick: () => setPending({ action: "codex-refresh" })
+    },
+    "刷新"
+  )), !pending && (failed || !ready) && /* @__PURE__ */ import_react.default.createElement("div", { className: "note", role: "status" }, data?.state === "loading" ? "检测尚未完成，请稍后刷新。" : /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment, null, "请先在终端运行 ", /* @__PURE__ */ import_react.default.createElement("code", null, "codex login"), "，再刷新。")), models.map(({ id, name }) => {
+    const concealed = hidden.has(id);
+    const action = concealed ? "恢复" : "隐藏";
+    return /* @__PURE__ */ import_react.default.createElement("div", { className: "line row", key: id }, /* @__PURE__ */ import_react.default.createElement("span", { className: "grow" + (concealed ? " muted" : ""), title: id }, name || id, concealed && " · 已隐藏"), /* @__PURE__ */ import_react.default.createElement(
+      "button",
+      {
+        type: "button",
+        className: "plain",
+        disabled: !!pending,
+        "aria-label": `${action} ${id}`,
+        onClick: () => setPending(visibility(data.hidden, id))
+      },
+      action
+    ));
+  }));
+}
+
+// ui/Deck.jsx
 var custom = { id: "custom", name: "自定义兼容服务", baseUrl: "", models: [] };
 function groupName(group) {
   if (/^(cn|china|domestic)$/i.test(group)) return "国内";
@@ -109,7 +178,7 @@ function Icon({ name }) {
     stack: "M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5",
     refresh: "M20 10a8 8 0 1 0-1 7M20 4v6h-6"
   };
-  return /* @__PURE__ */ import_react.default.createElement(
+  return /* @__PURE__ */ import_react2.default.createElement(
     "svg",
     {
       width: "16",
@@ -122,14 +191,14 @@ function Icon({ name }) {
       strokeLinecap: "round",
       strokeLinejoin: "round"
     },
-    /* @__PURE__ */ import_react.default.createElement("path", { d: paths[name] })
+    /* @__PURE__ */ import_react2.default.createElement("path", { d: paths[name] })
   );
 }
 function Button({ children, ...props }) {
-  return /* @__PURE__ */ import_react.default.createElement("button", { type: "button", ...props }, children);
+  return /* @__PURE__ */ import_react2.default.createElement("button", { type: "button", ...props }, children);
 }
 function Search({ value, setValue, label }) {
-  return /* @__PURE__ */ import_react.default.createElement("label", { className: "finder line" }, /* @__PURE__ */ import_react.default.createElement(Icon, { name: "search" }), /* @__PURE__ */ import_react.default.createElement(
+  return /* @__PURE__ */ import_react2.default.createElement("label", { className: "finder line" }, /* @__PURE__ */ import_react2.default.createElement(Icon, { name: "search" }), /* @__PURE__ */ import_react2.default.createElement(
     "input",
     {
       type: "search",
@@ -141,7 +210,7 @@ function Search({ value, setValue, label }) {
   ));
 }
 function Catalog({ presets: presets2, choose, cancel }) {
-  const [query, setQuery] = import_react.default.useState("");
+  const [query, setQuery] = import_react2.default.useState("");
   const found = presets2.filter((p) => p.id !== custom.id && matches(
     query,
     p.name,
@@ -151,14 +220,14 @@ function Catalog({ presets: presets2, choose, cancel }) {
     p.baseUrl,
     ...p.models
   ));
-  return /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment, null, /* @__PURE__ */ import_react.default.createElement("div", { className: "line wrap" }, /* @__PURE__ */ import_react.default.createElement(Button, { className: "plain", onClick: cancel }, /* @__PURE__ */ import_react.default.createElement(Icon, { name: "back" }), "返回"), /* @__PURE__ */ import_react.default.createElement("strong", { className: "grow title" }, "添加服务商"), /* @__PURE__ */ import_react.default.createElement(Button, { onClick: () => choose(custom) }, /* @__PURE__ */ import_react.default.createElement(Icon, { name: "plus" }), "自定义兼容服务")), /* @__PURE__ */ import_react.default.createElement(Search, { value: query, setValue: setQuery, label: "搜索预设、模型或关键词" }), /* @__PURE__ */ import_react.default.createElement("div", { className: "note" }, "选择预设后可修改地址和模型。同一服务商可以添加多次。"), !found.length && /* @__PURE__ */ import_react.default.createElement("div", { className: "empty" }, "没有匹配的预设，可选择自定义兼容服务。"), groups(found, (p) => p.group).map(([group, entries]) => /* @__PURE__ */ import_react.default.createElement("div", { key: group }, /* @__PURE__ */ import_react.default.createElement("div", { className: "caption" }, group, " · ", entries.length), /* @__PURE__ */ import_react.default.createElement("div", { className: "directory" }, entries.map((p) => /* @__PURE__ */ import_react.default.createElement(Button, { className: "plain option", key: p.id, onClick: () => choose(p) }, /* @__PURE__ */ import_react.default.createElement("span", { className: "grow" }, /* @__PURE__ */ import_react.default.createElement("strong", null, p.name), /* @__PURE__ */ import_react.default.createElement("span", { className: "note clip" }, (query.trim() && p.models.some((id) => matches(query, id)) ? p.models.filter((id) => matches(query, id)) : p.models).slice(0, 2).join(" · ") || p.baseUrl)), /* @__PURE__ */ import_react.default.createElement(Icon, { name: "next" })))))));
+  return /* @__PURE__ */ import_react2.default.createElement(import_react2.default.Fragment, null, /* @__PURE__ */ import_react2.default.createElement("div", { className: "line wrap" }, /* @__PURE__ */ import_react2.default.createElement(Button, { className: "plain", onClick: cancel }, /* @__PURE__ */ import_react2.default.createElement(Icon, { name: "back" }), "返回"), /* @__PURE__ */ import_react2.default.createElement("strong", { className: "grow title" }, "添加服务商"), /* @__PURE__ */ import_react2.default.createElement(Button, { onClick: () => choose(custom) }, /* @__PURE__ */ import_react2.default.createElement(Icon, { name: "plus" }), "自定义兼容服务")), /* @__PURE__ */ import_react2.default.createElement(Search, { value: query, setValue: setQuery, label: "搜索预设、模型或关键词" }), /* @__PURE__ */ import_react2.default.createElement("div", { className: "note" }, "选择预设后可修改地址和模型。同一服务商可以添加多次。"), !found.length && /* @__PURE__ */ import_react2.default.createElement("div", { className: "empty" }, "没有匹配的预设，可选择自定义兼容服务。"), groups(found, (p) => p.group).map(([group, entries]) => /* @__PURE__ */ import_react2.default.createElement("div", { key: group }, /* @__PURE__ */ import_react2.default.createElement("div", { className: "caption" }, group, " · ", entries.length), /* @__PURE__ */ import_react2.default.createElement("div", { className: "directory" }, entries.map((p) => /* @__PURE__ */ import_react2.default.createElement(Button, { className: "plain option", key: p.id, onClick: () => choose(p) }, /* @__PURE__ */ import_react2.default.createElement("span", { className: "grow" }, /* @__PURE__ */ import_react2.default.createElement("strong", null, p.name), /* @__PURE__ */ import_react2.default.createElement("span", { className: "note clip" }, (query.trim() && p.models.some((id) => matches(query, id)) ? p.models.filter((id) => matches(query, id)) : p.models).slice(0, 2).join(" · ") || p.baseUrl)), /* @__PURE__ */ import_react2.default.createElement(Icon, { name: "next" })))))));
 }
 function Editor({ initial, preset, cancel, save, remove, error, busy }) {
-  const [draft, setDraft] = import_react.default.useState(initial);
-  const [input, setInput] = import_react.default.useState("");
-  const [confirm, setConfirm] = import_react.default.useState(false);
-  const [issue, setIssue] = import_react.default.useState("");
-  const secret = import_react.default.useRef(null);
+  const [draft, setDraft] = import_react2.default.useState(initial);
+  const [input, setInput] = import_react2.default.useState("");
+  const [confirm, setConfirm] = import_react2.default.useState(false);
+  const [issue, setIssue] = import_react2.default.useState("");
+  const secret = import_react2.default.useRef(null);
   const editing = initial.id != null;
   const changed = editing && draft.baseUrl.trim() !== initial.baseUrl;
   const { models } = draft;
@@ -182,7 +251,7 @@ function Editor({ initial, preset, cancel, save, remove, error, busy }) {
     if (problem) return setIssue(problem);
     save({ ...draft, models: next }, key);
   }
-  return /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment, null, /* @__PURE__ */ import_react.default.createElement("div", { className: "line wrap" }, /* @__PURE__ */ import_react.default.createElement(Button, { className: "plain", onClick: cancel }, /* @__PURE__ */ import_react.default.createElement(Icon, { name: "back" }), "返回"), /* @__PURE__ */ import_react.default.createElement("strong", { className: "title grow" }, editing ? "编辑服务商" : "添加服务商"), /* @__PURE__ */ import_react.default.createElement("span", { className: "note" }, preset.name, initial.hidden && " · 已隐藏")), /* @__PURE__ */ import_react.default.createElement("label", null, "API 基础地址", /* @__PURE__ */ import_react.default.createElement(
+  return /* @__PURE__ */ import_react2.default.createElement(import_react2.default.Fragment, null, /* @__PURE__ */ import_react2.default.createElement("div", { className: "line wrap" }, /* @__PURE__ */ import_react2.default.createElement(Button, { className: "plain", onClick: cancel }, /* @__PURE__ */ import_react2.default.createElement(Icon, { name: "back" }), "返回"), /* @__PURE__ */ import_react2.default.createElement("strong", { className: "title grow" }, editing ? "编辑服务商" : "添加服务商"), /* @__PURE__ */ import_react2.default.createElement("span", { className: "note" }, preset.name, initial.hidden && " · 已隐藏")), /* @__PURE__ */ import_react2.default.createElement("label", null, "API 基础地址", /* @__PURE__ */ import_react2.default.createElement(
     "input",
     {
       className: "mono",
@@ -195,7 +264,7 @@ function Editor({ initial, preset, cancel, save, remove, error, busy }) {
         patch({ baseUrl: e.target.value });
       }
     }
-  ), /* @__PURE__ */ import_react.default.createElement("span", { className: "note" }, "保留 /v1 等路径，不含 /chat/completions。仅环回地址可用 HTTP。"), changed && /* @__PURE__ */ import_react.default.createElement("span", { className: "danger" }, "地址已变更，原密钥不再沿用。")), /* @__PURE__ */ import_react.default.createElement("div", { className: "fields" }, /* @__PURE__ */ import_react.default.createElement("label", null, "服务商名称", /* @__PURE__ */ import_react.default.createElement("input", { value: draft.name, placeholder: "为此实例命名", onChange: (e) => patch({ name: e.target.value }) })), /* @__PURE__ */ import_react.default.createElement("label", null, "API 密钥", /* @__PURE__ */ import_react.default.createElement(
+  ), /* @__PURE__ */ import_react2.default.createElement("span", { className: "note" }, "保留 /v1 等路径，不含 /chat/completions。仅环回地址可用 HTTP。"), changed && /* @__PURE__ */ import_react2.default.createElement("span", { className: "danger" }, "地址已变更，原密钥不再沿用。")), /* @__PURE__ */ import_react2.default.createElement("div", { className: "fields" }, /* @__PURE__ */ import_react2.default.createElement("label", null, "服务商名称", /* @__PURE__ */ import_react2.default.createElement("input", { value: draft.name, placeholder: "为此实例命名", onChange: (e) => patch({ name: e.target.value }) })), /* @__PURE__ */ import_react2.default.createElement("label", null, "API 密钥", /* @__PURE__ */ import_react2.default.createElement(
     "input",
     {
       type: "password",
@@ -205,9 +274,9 @@ function Editor({ initial, preset, cancel, save, remove, error, busy }) {
       onChange: () => setIssue(""),
       placeholder: changed ? "远程必填，本地可留空" : initial.hasKey ? "已配置，留空沿用" : "远程必填，本地可留空"
     }
-  ))), initial.hasKey && !changed && !urlProblem(draft.baseUrl.trim(), false) && /* @__PURE__ */ import_react.default.createElement("label", null, /* @__PURE__ */ import_react.default.createElement("input", { type: "checkbox", checked: !!draft.clearKey, onChange: (e) => patch({ clearKey: e.target.checked }) }), "清除本地服务密钥"), /* @__PURE__ */ import_react.default.createElement("div", { className: "line rule wrap" }, /* @__PURE__ */ import_react.default.createElement("strong", null, "模型 · ", models.length), /* @__PURE__ */ import_react.default.createElement("span", { className: "note" }, "隐藏后不再出现在主模型选择中")), examples.length > 0 && /* @__PURE__ */ import_react.default.createElement("div", { className: "line wrap samples" }, /* @__PURE__ */ import_react.default.createElement("span", { className: "note" }, "示例 · 可多选"), examples.map((id) => /* @__PURE__ */ import_react.default.createElement(Button, { key: id, "aria-pressed": selected.has(id), onClick: () => patch({
+  ))), initial.hasKey && !changed && !urlProblem(draft.baseUrl.trim(), false) && /* @__PURE__ */ import_react2.default.createElement("label", null, /* @__PURE__ */ import_react2.default.createElement("input", { type: "checkbox", checked: !!draft.clearKey, onChange: (e) => patch({ clearKey: e.target.checked }) }), "清除本地服务密钥"), /* @__PURE__ */ import_react2.default.createElement("div", { className: "line rule wrap" }, /* @__PURE__ */ import_react2.default.createElement("strong", null, "模型 · ", models.length), /* @__PURE__ */ import_react2.default.createElement("span", { className: "note" }, "隐藏后不再出现在主模型选择中")), examples.length > 0 && /* @__PURE__ */ import_react2.default.createElement("div", { className: "line wrap samples" }, /* @__PURE__ */ import_react2.default.createElement("span", { className: "note" }, "示例 · 可多选"), examples.map((id) => /* @__PURE__ */ import_react2.default.createElement(Button, { key: id, "aria-pressed": selected.has(id), onClick: () => patch({
     models: selected.has(id) ? models.filter((m) => m.id !== id) : appendModel(models, id)
-  }) }, /* @__PURE__ */ import_react.default.createElement(Icon, { name: selected.has(id) ? "tick" : "plus" }), /* @__PURE__ */ import_react.default.createElement("span", null, id)))), /* @__PURE__ */ import_react.default.createElement("div", { className: "line" }, /* @__PURE__ */ import_react.default.createElement(
+  }) }, /* @__PURE__ */ import_react2.default.createElement(Icon, { name: selected.has(id) ? "tick" : "plus" }), /* @__PURE__ */ import_react2.default.createElement("span", null, id)))), /* @__PURE__ */ import_react2.default.createElement("div", { className: "line" }, /* @__PURE__ */ import_react2.default.createElement(
     "input",
     {
       className: "mono grow",
@@ -223,7 +292,7 @@ function Editor({ initial, preset, cancel, save, remove, error, busy }) {
         }
       }
     }
-  ), /* @__PURE__ */ import_react.default.createElement(Button, { disabled: !pending || duplicate, onClick: add }, duplicate ? "已添加" : "添加模型")), models.length > 0 ? /* @__PURE__ */ import_react.default.createElement("div", null, models.map((m) => /* @__PURE__ */ import_react.default.createElement("div", { className: "line row", key: m.id }, /* @__PURE__ */ import_react.default.createElement("span", { className: "grow mono" + (m.hidden ? " muted" : "") }, m.id, m.hidden && " · 已隐藏"), /* @__PURE__ */ import_react.default.createElement(Button, { className: "plain", onClick: () => patch({ models: toggleModel(models, m.id) }) }, m.hidden ? "恢复" : "隐藏"), /* @__PURE__ */ import_react.default.createElement(
+  ), /* @__PURE__ */ import_react2.default.createElement(Button, { disabled: !pending || duplicate, onClick: add }, duplicate ? "已添加" : "添加模型")), models.length > 0 ? /* @__PURE__ */ import_react2.default.createElement("div", null, models.map((m) => /* @__PURE__ */ import_react2.default.createElement("div", { className: "line row", key: m.id }, /* @__PURE__ */ import_react2.default.createElement("span", { className: "grow mono" + (m.hidden ? " muted" : "") }, m.id, m.hidden && " · 已隐藏"), /* @__PURE__ */ import_react2.default.createElement(Button, { className: "plain", onClick: () => patch({ models: toggleModel(models, m.id) }) }, m.hidden ? "恢复" : "隐藏"), /* @__PURE__ */ import_react2.default.createElement(
     Button,
     {
       className: "plain danger",
@@ -231,13 +300,16 @@ function Editor({ initial, preset, cancel, save, remove, error, busy }) {
       onClick: () => patch({ models: models.filter((item) => item.id !== m.id) })
     },
     "删除"
-  )))) : /* @__PURE__ */ import_react.default.createElement("div", { className: "note" }, editing ? "请至少保留一个模型。如需全部移除，请删除服务商。" : "请选择示例或输入模型 ID。"), (issue || error) && /* @__PURE__ */ import_react.default.createElement("div", { role: "alert", className: "danger" }, issue || error), confirm ? /* @__PURE__ */ import_react.default.createElement("div", { className: "line rule wrap", role: "alert" }, /* @__PURE__ */ import_react.default.createElement("span", { className: "grow" }, "删除「", initial.name, "」及其所有模型和密钥？此操作无法撤销。"), /* @__PURE__ */ import_react.default.createElement(Button, { onClick: () => setConfirm(false) }, "取消"), /* @__PURE__ */ import_react.default.createElement(Button, { className: "danger", onClick: () => remove(initial.id) }, "确认删除")) : /* @__PURE__ */ import_react.default.createElement("div", { className: "line rule wrap" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "grow" }, editing && /* @__PURE__ */ import_react.default.createElement(Button, { className: "plain danger", onClick: () => {
+  )))) : /* @__PURE__ */ import_react2.default.createElement("div", { className: "note" }, editing ? "请至少保留一个模型。如需全部移除，请删除服务商。" : "请选择示例或输入模型 ID。"), (issue || error) && /* @__PURE__ */ import_react2.default.createElement("div", { role: "alert", className: "danger" }, issue || error), confirm ? /* @__PURE__ */ import_react2.default.createElement("div", { className: "line rule wrap", role: "alert" }, /* @__PURE__ */ import_react2.default.createElement("span", { className: "grow" }, "删除「", initial.name, "」及其所有模型和密钥？此操作无法撤销。"), /* @__PURE__ */ import_react2.default.createElement(Button, { onClick: () => setConfirm(false) }, "取消"), /* @__PURE__ */ import_react2.default.createElement(Button, { className: "danger", onClick: () => remove(initial.id) }, "确认删除")) : /* @__PURE__ */ import_react2.default.createElement("div", { className: "line rule wrap" }, /* @__PURE__ */ import_react2.default.createElement("div", { className: "grow" }, editing && /* @__PURE__ */ import_react2.default.createElement(Button, { className: "plain danger", onClick: () => {
     setIssue("");
     setConfirm(true);
-  } }, "删除服务商")), /* @__PURE__ */ import_react.default.createElement(Button, { onClick: cancel }, "取消"), /* @__PURE__ */ import_react.default.createElement(Button, { className: "primary", onClick: submit, disabled: !models.length && !pending }, busy ? "保存中…" : "保存")));
+  } }, "删除服务商")), /* @__PURE__ */ import_react2.default.createElement(Button, { onClick: cancel }, "取消"), /* @__PURE__ */ import_react2.default.createElement(Button, { className: "primary", onClick: submit, disabled: !models.length && !pending }, busy ? "保存中…" : "保存")));
 }
-function Library({ providers, presets: presets2, add, edit, update, refresh, hidden, switchView, status }) {
-  const [query, setQuery] = import_react.default.useState("");
+function Library({ request: request2, data, busy, error, refresh, ...props }) {
+  return /* @__PURE__ */ import_react2.default.createElement(import_react2.default.Fragment, null, /* @__PURE__ */ import_react2.default.createElement(Codex, { request: request2 }), /* @__PURE__ */ import_react2.default.createElement("fieldset", { disabled: busy, "aria-busy": busy }, error && /* @__PURE__ */ import_react2.default.createElement("div", { className: "line wrap", role: "alert" }, /* @__PURE__ */ import_react2.default.createElement("span", { className: "danger grow" }, error), /* @__PURE__ */ import_react2.default.createElement(Button, { onClick: refresh }, "重新加载")), data ? /* @__PURE__ */ import_react2.default.createElement(Providers, { ...props, providers: data.providers, refresh }) : busy && /* @__PURE__ */ import_react2.default.createElement("div", { className: "note", role: "status" }, "正在加载 API 服务商…")));
+}
+function Providers({ providers, presets: presets2, add, edit, update, refresh, hidden, switchView, status }) {
+  const [query, setQuery] = import_react2.default.useState("");
   const catalog = new Map(presets2.map((p) => [p.id, p]));
   const mine = providers.filter((p) => !p.hidden);
   const archived = providers.filter((p) => p.hidden || p.models.some((m) => m.hidden));
@@ -253,25 +325,25 @@ function Library({ providers, presets: presets2, add, edit, update, refresh, hid
       ...p.models.filter((m) => !hidden || p.hidden || m.hidden).map((m) => m.id)
     );
   });
-  return /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment, null, /* @__PURE__ */ import_react.default.createElement("div", { className: "line wrap" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "line tabs", role: "group", "aria-label": "查看服务商" }, /* @__PURE__ */ import_react.default.createElement(Button, { className: "plain", "aria-pressed": !hidden, onClick: () => switchView(false) }, "我的服务商 ", mine.length), /* @__PURE__ */ import_react.default.createElement(Button, { className: "plain", "aria-pressed": hidden, onClick: () => switchView(true) }, "已隐藏 ", archived.length)), /* @__PURE__ */ import_react.default.createElement(Button, { className: "primary", onClick: add }, /* @__PURE__ */ import_react.default.createElement(Icon, { name: "plus" }), "添加服务商")), /* @__PURE__ */ import_react.default.createElement("div", { className: "line" }, /* @__PURE__ */ import_react.default.createElement(Search, { value: query, setValue: setQuery, label: "搜索服务商或模型 ID" }), /* @__PURE__ */ import_react.default.createElement(Button, { className: "plain", "aria-label": "刷新列表", title: "刷新列表", onClick: refresh }, /* @__PURE__ */ import_react.default.createElement(Icon, { name: "refresh" }))), status && /* @__PURE__ */ import_react.default.createElement("div", { className: "note", role: "status" }, status), !found.length ? /* @__PURE__ */ import_react.default.createElement("div", { className: "empty" }, /* @__PURE__ */ import_react.default.createElement(Icon, { name: "stack" }), query.trim() ? "没有匹配的服务商或模型。" : hidden ? "暂无隐藏的服务商或模型。" : "还没有可见服务商。添加服务商后，即可在主模型选择中使用。") : /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment, null, /* @__PURE__ */ import_react.default.createElement("div", { className: "note" }, hidden ? "恢复服务商时，单独隐藏的模型会保持隐藏。" : "隐藏服务商或模型后，主模型选择中将不再显示。"), groups(found, (p) => catalog.get(p.preset)?.group).map(([group, items]) => /* @__PURE__ */ import_react.default.createElement("div", { key: group }, /* @__PURE__ */ import_react.default.createElement("div", { className: "caption" }, group, " · ", items.length), items.map((p) => {
+  return /* @__PURE__ */ import_react2.default.createElement(import_react2.default.Fragment, null, /* @__PURE__ */ import_react2.default.createElement("div", { className: "line wrap" }, /* @__PURE__ */ import_react2.default.createElement("div", { className: "line tabs", role: "group", "aria-label": "查看服务商" }, /* @__PURE__ */ import_react2.default.createElement(Button, { className: "plain", "aria-pressed": !hidden, onClick: () => switchView(false) }, "API 服务商 ", mine.length), /* @__PURE__ */ import_react2.default.createElement(Button, { className: "plain", "aria-pressed": hidden, onClick: () => switchView(true) }, "已隐藏 ", archived.length)), /* @__PURE__ */ import_react2.default.createElement(Button, { className: "primary", onClick: add }, /* @__PURE__ */ import_react2.default.createElement(Icon, { name: "plus" }), "添加服务商")), /* @__PURE__ */ import_react2.default.createElement("div", { className: "line" }, /* @__PURE__ */ import_react2.default.createElement(Search, { value: query, setValue: setQuery, label: "搜索服务商或模型 ID" }), /* @__PURE__ */ import_react2.default.createElement(Button, { className: "plain", "aria-label": "刷新列表", title: "刷新列表", onClick: refresh }, /* @__PURE__ */ import_react2.default.createElement(Icon, { name: "refresh" }))), status && /* @__PURE__ */ import_react2.default.createElement("div", { className: "note", role: "status" }, status), !found.length ? /* @__PURE__ */ import_react2.default.createElement("div", { className: "empty" }, /* @__PURE__ */ import_react2.default.createElement(Icon, { name: "stack" }), query.trim() ? "没有匹配的 API 服务商或模型。" : hidden ? "暂无隐藏的 API 服务商或模型。" : "暂无可见的 API 服务商。") : /* @__PURE__ */ import_react2.default.createElement(import_react2.default.Fragment, null, /* @__PURE__ */ import_react2.default.createElement("div", { className: "note" }, hidden ? "恢复服务商时，单独隐藏的模型会保持隐藏。" : "隐藏服务商或模型后，主模型选择中将不再显示。"), groups(found, (p) => catalog.get(p.preset)?.group).map(([group, items]) => /* @__PURE__ */ import_react2.default.createElement("div", { key: group }, /* @__PURE__ */ import_react2.default.createElement("div", { className: "caption" }, group, " · ", items.length), items.map((p) => {
     const concealed = p.models.filter((m) => m.hidden);
     const visible = p.models.filter((m) => !m.hidden);
     const partial = hidden && !p.hidden;
-    return /* @__PURE__ */ import_react.default.createElement("div", { className: "entry", key: p.id }, /* @__PURE__ */ import_react.default.createElement("div", { className: "line wrap" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "grow summary" }, /* @__PURE__ */ import_react.default.createElement("strong", null, p.name), /* @__PURE__ */ import_react.default.createElement("span", { className: "note" }, p.hidden ? "服务商已隐藏" : `${visible.length}/${p.models.length} 个模型可见`), /* @__PURE__ */ import_react.default.createElement("div", { className: "clip note" }, p.baseUrl)), /* @__PURE__ */ import_react.default.createElement("div", { className: "line" }, /* @__PURE__ */ import_react.default.createElement(Button, { onClick: () => edit(p) }, "编辑"), !partial && /* @__PURE__ */ import_react.default.createElement(Button, { className: "plain", onClick: () => update(
+    return /* @__PURE__ */ import_react2.default.createElement("div", { className: "entry", key: p.id }, /* @__PURE__ */ import_react2.default.createElement("div", { className: "line wrap" }, /* @__PURE__ */ import_react2.default.createElement("div", { className: "grow summary" }, /* @__PURE__ */ import_react2.default.createElement("strong", null, p.name), /* @__PURE__ */ import_react2.default.createElement("span", { className: "note" }, p.hidden ? "服务商已隐藏" : `${visible.length}/${p.models.length} 个模型可见`), /* @__PURE__ */ import_react2.default.createElement("div", { className: "clip note" }, p.baseUrl)), /* @__PURE__ */ import_react2.default.createElement("div", { className: "line" }, /* @__PURE__ */ import_react2.default.createElement(Button, { onClick: () => edit(p) }, "编辑"), !partial && /* @__PURE__ */ import_react2.default.createElement(Button, { className: "plain", onClick: () => update(
       { ...p, hidden: !p.hidden },
       p.hidden ? "服务商已恢复" : "服务商已隐藏，可在“已隐藏”中恢复"
-    ) }, p.hidden ? "恢复" : "隐藏"))), partial ? concealed.map((m) => /* @__PURE__ */ import_react.default.createElement("div", { className: "line", key: m.id }, /* @__PURE__ */ import_react.default.createElement("span", { className: "mono muted grow" }, m.id), /* @__PURE__ */ import_react.default.createElement(Button, { className: "plain", onClick: () => update({ ...p, models: toggleModel(p.models, m.id) }, "模型已恢复") }, "恢复模型"))) : /* @__PURE__ */ import_react.default.createElement("div", { className: "line wrap samples" }, p.models.map((m) => /* @__PURE__ */ import_react.default.createElement("span", { className: m.hidden ? "muted" : "", key: m.id }, m.id, m.hidden && " · 已隐藏"))));
+    ) }, p.hidden ? "恢复" : "隐藏"))), partial ? concealed.map((m) => /* @__PURE__ */ import_react2.default.createElement("div", { className: "line", key: m.id }, /* @__PURE__ */ import_react2.default.createElement("span", { className: "mono muted grow" }, m.id), /* @__PURE__ */ import_react2.default.createElement(Button, { className: "plain", onClick: () => update({ ...p, models: toggleModel(p.models, m.id) }, "模型已恢复") }, "恢复模型"))) : /* @__PURE__ */ import_react2.default.createElement("div", { className: "line wrap samples" }, p.models.map((m) => /* @__PURE__ */ import_react2.default.createElement("span", { className: m.hidden ? "muted" : "", key: m.id }, m.id, m.hidden && " · 已隐藏"))));
   })))));
 }
 function Deck({ request: request2, presets: presets2 = [] }) {
-  const [data, setData] = import_react.default.useState(null);
-  const [hidden, setHidden] = import_react.default.useState(false);
-  const [adding, setAdding] = import_react.default.useState(false);
-  const [initial, setInitial] = import_react.default.useState(null);
-  const [busy, setBusy] = import_react.default.useState(true);
-  const [error, setError] = import_react.default.useState("");
-  const [status, setStatus] = import_react.default.useState("");
-  const active = import_react.default.useRef(false);
+  const [data, setData] = import_react2.default.useState(null);
+  const [hidden, setHidden] = import_react2.default.useState(false);
+  const [adding, setAdding] = import_react2.default.useState(false);
+  const [initial, setInitial] = import_react2.default.useState(null);
+  const [busy, setBusy] = import_react2.default.useState(true);
+  const [error, setError] = import_react2.default.useState("");
+  const [status, setStatus] = import_react2.default.useState("");
+  const active = import_react2.default.useRef(false);
   function resetMessages() {
     setError("");
     setStatus("");
@@ -299,10 +371,10 @@ function Deck({ request: request2, presets: presets2 = [] }) {
     }
   }
   const refresh = () => run({ action: "list" });
-  import_react.default.useEffect(() => {
+  import_react2.default.useEffect(() => {
     refresh();
   }, []);
-  return /* @__PURE__ */ import_react.default.createElement("section", { className: "mdk", "aria-label": "模型库", "aria-busy": busy }, /* @__PURE__ */ import_react.default.createElement("style", null, styles), /* @__PURE__ */ import_react.default.createElement("fieldset", { disabled: busy }, initial && error.includes("配置已更新") && /* @__PURE__ */ import_react.default.createElement(Button, { onClick: refresh }, "放弃本次编辑并重新加载"), !initial && error && /* @__PURE__ */ import_react.default.createElement("div", { className: "line wrap", role: "alert" }, /* @__PURE__ */ import_react.default.createElement("span", { className: "danger grow" }, error), /* @__PURE__ */ import_react.default.createElement(Button, { onClick: refresh }, "重新加载")), !data ? busy && /* @__PURE__ */ import_react.default.createElement("div", { className: "empty", role: "status" }, "正在加载模型库…") : initial ? /* @__PURE__ */ import_react.default.createElement(
+  return /* @__PURE__ */ import_react2.default.createElement("section", { className: "mdk", "aria-label": "模型库" }, /* @__PURE__ */ import_react2.default.createElement("style", null, styles), initial || adding ? /* @__PURE__ */ import_react2.default.createElement("fieldset", { disabled: busy, "aria-busy": busy }, initial && error.includes("配置已更新") && /* @__PURE__ */ import_react2.default.createElement(Button, { onClick: refresh }, "放弃本次编辑并重新加载"), initial ? /* @__PURE__ */ import_react2.default.createElement(
     Editor,
     {
       initial,
@@ -316,17 +388,20 @@ function Deck({ request: request2, presets: presets2 = [] }) {
       save: (draft, key) => run(savePayload(data.revision, draft, key), "已保存"),
       remove: (id) => run({ action: "delete", id, revision: data.revision }, "服务商已删除")
     }
-  ) : adding ? /* @__PURE__ */ import_react.default.createElement(
+  ) : /* @__PURE__ */ import_react2.default.createElement(
     Catalog,
     {
       presets: presets2,
       cancel: () => setAdding(false),
       choose: (preset) => setInitial(newProvider(preset, data.providers))
     }
-  ) : /* @__PURE__ */ import_react.default.createElement(
+  )) : /* @__PURE__ */ import_react2.default.createElement(
     Library,
     {
-      providers: data.providers,
+      request: request2,
+      data,
+      busy,
+      error,
       presets: presets2,
       refresh,
       hidden,
@@ -345,7 +420,7 @@ function Deck({ request: request2, presets: presets2 = [] }) {
       },
       update: (p, message) => run(savePayload(data.revision, p), message)
     }
-  )));
+  ));
 }
 var styles = `
 .mdk {
@@ -360,6 +435,11 @@ var styles = `
 .mdk * { box-sizing:border-box; min-width:0 }
 .mdk fieldset { display:flex; flex-direction:column; gap:13px; padding:2px; margin:0; border:0 }
 .mdk strong { font-weight:600 }
+.mdk .codex { border-bottom:1px solid var(--edge); padding-bottom:6px; margin-bottom:10px }
+.mdk .codex summary { cursor:pointer; padding:7px 8px; border-radius:8px }
+.mdk .codex summary:hover { background:var(--tint) }
+.mdk .codex summary .note { margin-inline-start:8px }
+.mdk .codex .line { padding:4px 8px }
 .mdk .line { display:flex; align-items:center; gap:8px }
 .mdk .wrap { flex-wrap:wrap }
 .mdk .grow { flex:1 }
@@ -642,7 +722,7 @@ var main_default = {
       id: "model-deck",
       order: 73,
       label: () => "模型库"
-    }, () => /* @__PURE__ */ import_react2.default.createElement(Deck, { request, presets })));
+    }, () => /* @__PURE__ */ import_react3.default.createElement(Deck, { request, presets })));
   }
 };
 

@@ -12,6 +12,7 @@ registerHooks({resolve(id,ctx,next){
 }})
 const {Context}=await import('@deepseek-ai/cordis')
 const {LlmRuntime}=await import('@deepseek-ai/dsh-llm')
+if(!process.env.DECK_TEST_CODEX){process.env.PATH='';delete process.env.APPDATA}
 const plugin=await import('../host/index.js')
 const ctx=new Context()
 let record, route
@@ -23,6 +24,19 @@ async function send(payload,code=200){
   const res=await route.fetch(new Request('https://example.invalid'+route.path,{method:'POST',headers:{'content-type':'application/json','x-model-deck':'1'},body:JSON.stringify(payload)}))
   const data=await res.json();assert.equal(res.status,code,data.error);assert.ok(!JSON.stringify(data).includes('test-only'));return data
 }
+if(process.env.DECK_TEST_CODEX==='1') {
+  const {codex}=await send({action:'codex-status'})
+  assert.equal(codex.state,'ready')
+  const models=await ctx.llm.listModels('deck-codex')
+  assert.ok(models.length>0);assert.equal(models.length,codex.models.length)
+  assert.deepEqual(ctx.llm.listProviders().map(p=>p.id),['deck-codex'])
+  await send({action:'codex-visibility',hidden:models.map(m=>m.id)})
+  assert.equal(ctx.llm.listProviders().length,0)
+  await send({action:'codex-visibility',hidden:[]})
+  assert.deepEqual(await ctx.llm.listModels('deck-codex'),models)
+  await fiber.dispose();assert.equal(ctx.llm.listProviders().length,0)
+  console.log('PASS only Model Deck, official Codex, hide/restore, dispose:',models.length)
+} else {
 assert.equal(ctx.llm.listProviders().length,0)
 const save=(provider,revision,key)=>send({provider,revision,key,action:'save'})
 const input={name:'Example',baseUrl:'https://example.invalid/v1',models:[{id:'org/custom'},{id:'beta',hidden:true}]}
@@ -40,3 +54,4 @@ await send({action:'delete',id:p.id,revision:3})
 assert.deepEqual(ctx.llm.listProviders(),[]);assert.equal(record.payload.providers.length,0)
 await fiber.dispose()
 console.log('PASS real LlmRuntime: add, custom ID, hide, restore, remove model, reload, stale revision, delete, dispose')
+}

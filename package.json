@@ -1,6 +1,6 @@
 {
   "name": "dsh-plugin-model-deck",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Model Deck — bring your own compatible model endpoints to DSH",
   "license": "MIT",
   "type": "module",

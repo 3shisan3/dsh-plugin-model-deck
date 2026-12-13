@@ -1,4 +1,5 @@
 import React from 'react'
+import Codex from './Codex.jsx'
 
 const custom = { id: 'custom', name: '自定义兼容服务', baseUrl: '', models: [] }
 
@@ -231,7 +232,20 @@ function Editor({ initial, preset, cancel, save, remove, error, busy }) {
   </>
 }
 
-function Library({ providers, presets, add, edit, update, refresh, hidden, switchView, status }) {
+function Library({ request, data, busy, error, refresh, ...props }) {
+  return <>
+    <Codex request={request} />
+    <fieldset disabled={busy} aria-busy={busy}>
+      {error && <div className="line wrap" role="alert">
+        <span className="danger grow">{error}</span><Button onClick={refresh}>重新加载</Button>
+      </div>}
+      {data ? <Providers {...props} providers={data.providers} refresh={refresh} />
+        : busy && <div className="note" role="status">正在加载 API 服务商…</div>}
+    </fieldset>
+  </>
+}
+
+function Providers({ providers, presets, add, edit, update, refresh, hidden, switchView, status }) {
   const [query, setQuery] = React.useState('')
   const catalog = new Map(presets.map(p => [p.id, p]))
   const mine = providers.filter(p => !p.hidden)
@@ -245,7 +259,7 @@ function Library({ providers, presets, add, edit, update, refresh, hidden, switc
   return <>
     <div className="line wrap">
       <div className="line tabs" role="group" aria-label="查看服务商">
-        <Button className="plain" aria-pressed={!hidden} onClick={() => switchView(false)}>我的服务商 {mine.length}</Button>
+        <Button className="plain" aria-pressed={!hidden} onClick={() => switchView(false)}>API 服务商 {mine.length}</Button>
         <Button className="plain" aria-pressed={hidden} onClick={() => switchView(true)}>已隐藏 {archived.length}</Button>
       </div>
       <Button className="primary" onClick={add}><Icon name="plus" />添加服务商</Button>
@@ -257,7 +271,7 @@ function Library({ providers, presets, add, edit, update, refresh, hidden, switc
     {status && <div className="note" role="status">{status}</div>}
     {!found.length ? <div className="empty">
       <Icon name="stack" />
-      {query.trim() ? '没有匹配的服务商或模型。' : hidden ? '暂无隐藏的服务商或模型。' : '还没有可见服务商。添加服务商后，即可在主模型选择中使用。'}
+      {query.trim() ? '没有匹配的 API 服务商或模型。' : hidden ? '暂无隐藏的 API 服务商或模型。' : '暂无可见的 API 服务商。'}
     </div> : <>
       <div className="note">{hidden
         ? '恢复服务商时，单独隐藏的模型会保持隐藏。'
@@ -335,27 +349,23 @@ export default function Deck({ request, presets = [] }) {
   const refresh = () => run({ action: 'list' })
   React.useEffect(() => { refresh() }, [])
 
-  return <section className="mdk" aria-label="模型库" aria-busy={busy}>
+  return <section className="mdk" aria-label="模型库">
     <style>{styles}</style>
-    <fieldset disabled={busy}>
+    {initial || adding ? <fieldset disabled={busy} aria-busy={busy}>
       {initial && error.includes('配置已更新') && <Button onClick={refresh}>放弃本次编辑并重新加载</Button>}
-      {!initial && error && <div className="line wrap" role="alert">
-        <span className="danger grow">{error}</span><Button onClick={refresh}>重新加载</Button>
-      </div>}
-      {!data ? busy && <div className="empty" role="status">正在加载模型库…</div>
-        : initial ? <Editor initial={initial} preset={presets.find(p => p.id === initial.preset) || custom}
+      {initial ? <Editor initial={initial} preset={presets.find(p => p.id === initial.preset) || custom}
           busy={busy} error={error} cancel={() => { resetMessages(); setInitial(null) }}
           save={(draft, key) => run(savePayload(data.revision, draft, key), '已保存')}
           remove={id => run({ action: 'delete', id, revision: data.revision }, '服务商已删除')} />
-        : adding ? <Catalog presets={presets} cancel={() => setAdding(false)}
-          choose={preset => setInitial(newProvider(preset, data.providers))} />
-        : <Library providers={data.providers} presets={presets} refresh={refresh} hidden={hidden}
-          status={busy ? '正在更新…' : status}
-          switchView={value => { resetMessages(); setHidden(value) }}
-          add={() => { resetMessages(); setAdding(true) }}
-          edit={p => { resetMessages(); setInitial(p) }}
-          update={(p, message) => run(savePayload(data.revision, p), message)} />}
-    </fieldset>
+        : <Catalog presets={presets} cancel={() => setAdding(false)}
+          choose={preset => setInitial(newProvider(preset, data.providers))} />}
+    </fieldset> : <Library request={request} data={data} busy={busy} error={error}
+      presets={presets} refresh={refresh} hidden={hidden}
+      status={busy ? '正在更新…' : status}
+      switchView={value => { resetMessages(); setHidden(value) }}
+      add={() => { resetMessages(); setAdding(true) }}
+      edit={p => { resetMessages(); setInitial(p) }}
+      update={(p, message) => run(savePayload(data.revision, p), message)} />}
   </section>
 }
 
@@ -372,6 +382,11 @@ const styles = `
 .mdk * { box-sizing:border-box; min-width:0 }
 .mdk fieldset { display:flex; flex-direction:column; gap:13px; padding:2px; margin:0; border:0 }
 .mdk strong { font-weight:600 }
+.mdk .codex { border-bottom:1px solid var(--edge); padding-bottom:6px; margin-bottom:10px }
+.mdk .codex summary { cursor:pointer; padding:7px 8px; border-radius:8px }
+.mdk .codex summary:hover { background:var(--tint) }
+.mdk .codex summary .note { margin-inline-start:8px }
+.mdk .codex .line { padding:4px 8px }
 .mdk .line { display:flex; align-items:center; gap:8px }
 .mdk .wrap { flex-wrap:wrap }
 .mdk .grow { flex:1 }
