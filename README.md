@@ -1,6 +1,16 @@
 # Model Deck · DSH 模型库
 
-一个独立的 DSH Web 插件。按需配置 OpenAI Chat Completions 兼容的服务商，只有选中的模型才出现在主对话候选中。不依赖其他第三方插件，也不扫描已有账号。
+独立的 DSH Web 社区插件。管理 OpenAI Chat Completions 兼容服务和本机 Codex 模型，不依赖第三方订阅插件。启动时会尝试通过官方 Codex CLI 查询登录类型和模型目录，不触发模型推理。
+
+**Model Deck** is a community plugin for DeepSeek Harness Web `0.2.3-alpha.4`. Manage OpenAI-compatible providers and local Codex models under Settings → 模型库. Requires a trusted, single-user host. The optional Codex integration probes the locally installed CLI on startup. Using a model sends conversation context to the selected provider and may incur charges.
+
+## 安装 / Install
+
+在插件管理器中添加以下 Git 地址，或从 [GitHub Release](https://github.com/3shisan3/dsh-plugin-model-deck/releases/tag/v0.2.0) 获取预构建包。无需执行安装脚本。仅在对应版本的 DSH 上安装，不要跳过版本检查。
+
+```text
+git+https://github.com/3shisan3/dsh-plugin-model-deck.git#v0.2.0
+```
 
 ## 开始使用
 

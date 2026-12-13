@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "模型库 · Model Deck",
-    "description": "从预设或自定义地址添加模型，按需显示在主对话列表。"
+    "description": "管理 OpenAI 兼容服务商与本机 Codex CLI 模型，按需显示在 DSH 主对话模型列表。"
   }
 }
