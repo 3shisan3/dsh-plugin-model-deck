@@ -209,6 +209,11 @@ function Editor({ initial, preset, cancel, save, remove, error, busy }) {
     </div>
     {models.length > 0 ? <div>{models.map(m => <div className="line row" key={m.id}>
       <span className={'grow mono' + (m.hidden ? ' muted' : '')}>{m.id}{m.hidden && ' · 已隐藏'}</span>
+      <label className="note">上下文 (tokens) <input type="number" min={1024} max={100000000} placeholder="估算 131072" style={{width:132}}
+        aria-label={`${m.id} 上下文窗口`} value={m.contextWindow ?? ''} onChange={e=>{
+          const contextWindow=e.target.value===''?undefined:Number(e.target.value)
+          patch({models:models.map(row=>row.id===m.id?{...row,contextWindow}:row)})
+        }} /></label>
       <Button className="plain" onClick={() => patch({ models: toggleModel(models, m.id) })}>
         {m.hidden ? '恢复' : '隐藏'}
       </Button>
@@ -234,6 +239,7 @@ function Editor({ initial, preset, cancel, save, remove, error, busy }) {
 
 function Library({ request, data, busy, error, refresh, ...props }) {
   return <>
+    <div className="note">Model Deck · 主对话模型。管理本机 Codex 和自定义 API；订阅登录、额度及用量历史属于独立的订阅插件。</div>
     <Codex request={request} />
     <fieldset disabled={busy} aria-busy={busy}>
       {error && <div className="line wrap" role="alert">

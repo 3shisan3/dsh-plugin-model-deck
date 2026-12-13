@@ -1,3 +1,4 @@
+import {validWindow} from './capacity.js'
 import { randomUUID } from 'node:crypto'
 
 export const recordKey = 'model-deck/providers'
@@ -24,7 +25,7 @@ export function decode(record) {
 }
 export function publicState(state) {
   return {revision:state.revision, providers:state.providers.map(({id, name, preset, baseUrl, hidden, models, key}) =>
-    ({id, name, preset, baseUrl, hidden, models:models.map(({id,hidden})=>({id,hidden})), hasKey:!!key}))}
+    ({id, name, preset, baseUrl, hidden, models:models.map(({id,hidden,contextWindow})=>({id,hidden,...(validWindow(contextWindow)?{contextWindow}:{})})), hasKey:!!key}))}
 }
 
 export function change(state, cmd) {
@@ -51,7 +52,9 @@ export function change(state, cmd) {
       const id = text(model?.id, 256)
       check(!ids.has(id) && !/\s/.test(id), '模型 ID 重复或含空格。')
       ids.add(id)
-      return {id,hidden:model.hidden === true}
+      const size=model.contextWindow
+      if(size!=null) check(validWindow(size),'上下文窗口须为 1024 到 100000000 之间的整数。')
+      return {id,hidden:model.hidden === true,...(size!=null?{contextWindow:size}:{})}
     })
     const id = old?.id ?? 'deck-' + randomUUID()
     providers[old ? index : providers.length] = {id, name, baseUrl, key, hidden:item.hidden === true, preset:text(item.preset || 'custom',64), models}

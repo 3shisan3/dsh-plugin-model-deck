@@ -1,6 +1,6 @@
 {
   "name": "dsh-plugin-model-deck",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Manage OpenAI-compatible endpoints and local Codex CLI models in the DSH model picker.",
   "author": "3shisan3",
   "homepage": "https://github.com/3shisan3/dsh-plugin-model-deck#readme",

@@ -29,6 +29,11 @@ if(process.env.DECK_TEST_CODEX==='1') {
   assert.equal(codex.state,'ready')
   const models=await ctx.llm.listModels('deck-codex')
   assert.ok(models.length>0);assert.equal(models.length,codex.models.length)
+  for(const model of models){
+    const info=await ctx.llm.resolveModelInfo('deck-codex',model.id,AbortSignal.timeout(5000))
+    assert.ok(info.context?.contextWindow>0); assert.equal(info.context.contextWindow,codex.models.find(row=>row.id===model.id).contextWindow)
+    if(model.id==='gpt-6.3-astra') console.log('gpt-6.3-astra context',info.context.contextWindow)
+  }
   assert.deepEqual(ctx.llm.listProviders().map(p=>p.id),['deck-codex'])
   await send({action:'codex-visibility',hidden:models.map(m=>m.id)})
   assert.equal(ctx.llm.listProviders().length,0)
@@ -39,10 +44,11 @@ if(process.env.DECK_TEST_CODEX==='1') {
 } else {
 assert.equal(ctx.llm.listProviders().length,0)
 const save=(provider,revision,key)=>send({provider,revision,key,action:'save'})
-const input={name:'Example',baseUrl:'https://example.invalid/v1',models:[{id:'org/custom'},{id:'beta',hidden:true}]}
+const input={name:'Example',baseUrl:'https://example.invalid/v1',models:[{id:'org/custom',contextWindow:128000},{id:'beta',hidden:true}]}
 const {providers:[p]}=await save(input,0,'test-only')
 const ids=async()=> (await ctx.llm.listModels(p.id)).map(m=>m.id)
 assert.deepEqual(await ids(),['org/custom'])
+assert.equal((await ctx.llm.resolveModelInfo(p.id,'org/custom')).context.contextWindow,128000)
 await send({action:'delete',id:p.id,revision:0},400)
 await save({...p,hidden:true},1)
 assert.deepEqual(ctx.llm.listProviders(),[])

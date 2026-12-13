@@ -90,10 +90,10 @@ function Codex({ request: request2 }) {
       onClick: () => setPending({ action: "codex-refresh" })
     },
     "刷新"
-  )), !pending && (failed || !ready) && /* @__PURE__ */ import_react.default.createElement("div", { className: "note", role: "status" }, data?.state === "loading" ? "检测尚未完成，请稍后刷新。" : /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment, null, "请先在终端运行 ", /* @__PURE__ */ import_react.default.createElement("code", null, "codex login"), "，再刷新。")), models.map(({ id, name }) => {
+  )), !pending && (failed || !ready) && /* @__PURE__ */ import_react.default.createElement("div", { className: "note", role: "status" }, data?.state === "loading" ? "检测尚未完成，请稍后刷新。" : /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment, null, "请先在终端运行 ", /* @__PURE__ */ import_react.default.createElement("code", null, "codex login"), "，再刷新。")), models.map(({ id, name, contextWindow, estimated }) => {
     const concealed = hidden.has(id);
     const action = concealed ? "恢复" : "隐藏";
-    return /* @__PURE__ */ import_react.default.createElement("div", { className: "line row", key: id }, /* @__PURE__ */ import_react.default.createElement("span", { className: "grow" + (concealed ? " muted" : ""), title: id }, name || id, concealed && " · 已隐藏"), /* @__PURE__ */ import_react.default.createElement(
+    return /* @__PURE__ */ import_react.default.createElement("div", { className: "line row", key: id }, /* @__PURE__ */ import_react.default.createElement("span", { className: "grow" + (concealed ? " muted" : ""), title: id }, name || id, concealed && " · 已隐藏", contextWindow && /* @__PURE__ */ import_react.default.createElement("small", { className: "note" }, " · ", estimated ? "估算" : "", "上下文预算 ", contextWindow.toLocaleString(), " tokens")), /* @__PURE__ */ import_react.default.createElement(
       "button",
       {
         type: "button",
@@ -292,7 +292,22 @@ function Editor({ initial, preset, cancel, save, remove, error, busy }) {
         }
       }
     }
-  ), /* @__PURE__ */ import_react2.default.createElement(Button, { disabled: !pending || duplicate, onClick: add }, duplicate ? "已添加" : "添加模型")), models.length > 0 ? /* @__PURE__ */ import_react2.default.createElement("div", null, models.map((m) => /* @__PURE__ */ import_react2.default.createElement("div", { className: "line row", key: m.id }, /* @__PURE__ */ import_react2.default.createElement("span", { className: "grow mono" + (m.hidden ? " muted" : "") }, m.id, m.hidden && " · 已隐藏"), /* @__PURE__ */ import_react2.default.createElement(Button, { className: "plain", onClick: () => patch({ models: toggleModel(models, m.id) }) }, m.hidden ? "恢复" : "隐藏"), /* @__PURE__ */ import_react2.default.createElement(
+  ), /* @__PURE__ */ import_react2.default.createElement(Button, { disabled: !pending || duplicate, onClick: add }, duplicate ? "已添加" : "添加模型")), models.length > 0 ? /* @__PURE__ */ import_react2.default.createElement("div", null, models.map((m) => /* @__PURE__ */ import_react2.default.createElement("div", { className: "line row", key: m.id }, /* @__PURE__ */ import_react2.default.createElement("span", { className: "grow mono" + (m.hidden ? " muted" : "") }, m.id, m.hidden && " · 已隐藏"), /* @__PURE__ */ import_react2.default.createElement("label", { className: "note" }, "上下文 (tokens) ", /* @__PURE__ */ import_react2.default.createElement(
+    "input",
+    {
+      type: "number",
+      min: 1024,
+      max: 1e8,
+      placeholder: "估算 131072",
+      style: { width: 132 },
+      "aria-label": `${m.id} 上下文窗口`,
+      value: m.contextWindow ?? "",
+      onChange: (e) => {
+        const contextWindow = e.target.value === "" ? void 0 : Number(e.target.value);
+        patch({ models: models.map((row) => row.id === m.id ? { ...row, contextWindow } : row) });
+      }
+    }
+  )), /* @__PURE__ */ import_react2.default.createElement(Button, { className: "plain", onClick: () => patch({ models: toggleModel(models, m.id) }) }, m.hidden ? "恢复" : "隐藏"), /* @__PURE__ */ import_react2.default.createElement(
     Button,
     {
       className: "plain danger",
@@ -306,7 +321,7 @@ function Editor({ initial, preset, cancel, save, remove, error, busy }) {
   } }, "删除服务商")), /* @__PURE__ */ import_react2.default.createElement(Button, { onClick: cancel }, "取消"), /* @__PURE__ */ import_react2.default.createElement(Button, { className: "primary", onClick: submit, disabled: !models.length && !pending }, busy ? "保存中…" : "保存")));
 }
 function Library({ request: request2, data, busy, error, refresh, ...props }) {
-  return /* @__PURE__ */ import_react2.default.createElement(import_react2.default.Fragment, null, /* @__PURE__ */ import_react2.default.createElement(Codex, { request: request2 }), /* @__PURE__ */ import_react2.default.createElement("fieldset", { disabled: busy, "aria-busy": busy }, error && /* @__PURE__ */ import_react2.default.createElement("div", { className: "line wrap", role: "alert" }, /* @__PURE__ */ import_react2.default.createElement("span", { className: "danger grow" }, error), /* @__PURE__ */ import_react2.default.createElement(Button, { onClick: refresh }, "重新加载")), data ? /* @__PURE__ */ import_react2.default.createElement(Providers, { ...props, providers: data.providers, refresh }) : busy && /* @__PURE__ */ import_react2.default.createElement("div", { className: "note", role: "status" }, "正在加载 API 服务商…")));
+  return /* @__PURE__ */ import_react2.default.createElement(import_react2.default.Fragment, null, /* @__PURE__ */ import_react2.default.createElement("div", { className: "note" }, "Model Deck · 主对话模型。管理本机 Codex 和自定义 API；订阅登录、额度及用量历史属于独立的订阅插件。"), /* @__PURE__ */ import_react2.default.createElement(Codex, { request: request2 }), /* @__PURE__ */ import_react2.default.createElement("fieldset", { disabled: busy, "aria-busy": busy }, error && /* @__PURE__ */ import_react2.default.createElement("div", { className: "line wrap", role: "alert" }, /* @__PURE__ */ import_react2.default.createElement("span", { className: "danger grow" }, error), /* @__PURE__ */ import_react2.default.createElement(Button, { onClick: refresh }, "重新加载")), data ? /* @__PURE__ */ import_react2.default.createElement(Providers, { ...props, providers: data.providers, refresh }) : busy && /* @__PURE__ */ import_react2.default.createElement("div", { className: "note", role: "status" }, "正在加载 API 服务商…")));
 }
 function Providers({ providers, presets: presets2, add, edit, update, refresh, hidden, switchView, status }) {
   const [query, setQuery] = import_react2.default.useState("");

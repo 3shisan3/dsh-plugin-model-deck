@@ -1,3 +1,4 @@
+import {codexWindows} from './capacity.js'
 import { LlmAdapter,LlmError } from '@deepseek-ai/dsh-llm'
 import {discover,openCodex} from './codex-rpc.js'
 import {streamCodex} from './codex-turn.js'
@@ -9,9 +10,14 @@ class LocalCodex extends LlmAdapter {
   models=[]
   providerInfo(){return {id:route,name:'Codex · 本机'}}
   async listModels(){
-    return this.models.map(({id,name})=>({id,name:'Codex · '+name,provider:route,inputModalities:['text']}))
+    return this.models.map(({id,name,contextWindow})=>({id,contextWindow,name:'Codex · '+name,provider:route,inputModalities:['text']}))
   }
-  async resolveModel(provider,id){return (await this.listModels()).find(m=>m.id===id)}
+  async resolveModel(provider,id) {
+    const model = (await this.listModels(provider)).find(m=>m.id===id)
+    if (!model) throw new LlmError('Model unavailable in Model Deck','MODEL_NOT_FOUND')
+    const {contextWindow,...info} = model
+    return {...info,context:{contextWindow}}
+  }
   async *stream(options){
     if(!this.models.some(m=>m.id===options.model)) throw new LlmError('Codex model unavailable','MODEL_NOT_FOUND')
     const signal=AbortSignal.any([this.signal,options.signal,AbortSignal.timeout(600000)].filter(Boolean))
@@ -34,6 +40,7 @@ export function localCodex(ctx,signal,probe=discover) {
       const rec=await ctx.credentials.readRecord(key)
       hidden=Array.isArray(rec?.payload?.hidden)?rec.payload.hidden:[]
       data=await probe(signal)
+      data={...data,models:await codexWindows(data.models)}
     }catch{data={state:'unavailable',models:[]}}
     publish()
   }

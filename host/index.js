@@ -1,3 +1,4 @@
+import {apiFallback,validWindow} from './capacity.js'
 import { LlmAdapter, LlmError } from '@deepseek-ai/dsh-llm'
 import {localCodex} from './codex.js'
 import { streamChat } from './chat.js'
@@ -12,11 +13,17 @@ class Deck extends LlmAdapter {
   providerInfo(id) { return {id, name:this.routes.get(id).name} }
   async listModels(provider) {
     const row = this.routes.get(provider)
-    return (row?.models || []).filter(m=>!m.hidden).map(({id})=>({
+    return (row?.models || []).filter(m=>!m.hidden).map(({id,contextWindow})=>({
+      contextWindow:validWindow(contextWindow)?contextWindow:apiFallback,
       id, name:id, provider, inputModalities:['text']
     }))
   }
-  async resolveModel(provider,id) { return (await this.listModels(provider)).find(m=>m.id===id) }
+  async resolveModel(provider,id) {
+    const model = (await this.listModels(provider)).find(m=>m.id===id)
+    if (!model) throw new LlmError('Model unavailable in Model Deck','MODEL_NOT_FOUND')
+    const {contextWindow,...info} = model
+    return {...info,context:{contextWindow}}
+  }
   async prepareCall(provider,id) {
     const row = this.routes.get(provider)
     const model = await this.resolveModel(provider,id)

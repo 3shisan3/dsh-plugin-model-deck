@@ -53,12 +53,13 @@ export default function Codex({ request }) {
     {!pending && (failed || !ready) && <div className="note" role="status">
       {data?.state === 'loading' ? '检测尚未完成，请稍后刷新。' : <>请先在终端运行 <code>codex login</code>，再刷新。</>}
     </div>}
-    {models.map(({ id, name }) => {
+    {models.map(({ id, name, contextWindow, estimated }) => {
       const concealed = hidden.has(id)
       const action = concealed ? '恢复' : '隐藏'
       return <div className="line row" key={id}>
         <span className={'grow' + (concealed ? ' muted' : '')} title={id}>
           {name || id}{concealed && ' · 已隐藏'}
+          {contextWindow && <small className="note"> · {estimated?'估算':''}上下文预算 {contextWindow.toLocaleString()} tokens</small>}
         </span>
         <button type="button" className="plain" disabled={!!pending} aria-label={`${action} ${id}`}
           onClick={() => setPending(visibility(data.hidden, id))}>{action}</button>
