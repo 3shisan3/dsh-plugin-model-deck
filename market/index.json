@@ -9,8 +9,8 @@
         "zh": "模型库 · Model Deck"
       },
       "description": {
-        "en": "Manage OpenAI-compatible endpoints and local Codex CLI models in the DSH model picker.",
-        "zh": "管理 OpenAI 兼容服务商与本机 Codex CLI 模型，按需显示在 DSH 主对话模型列表。"
+        "en": "Manage OpenAI-compatible APIs, subscription accounts, model visibility and quota usage in DSH.",
+        "zh": "在 DSH 中管理 OpenAI 兼容接口、订阅账号、模型显隐与额度用量。"
       },
       "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzNiAzNiI+CiAgPHJlY3Qgd2lkdGg9IjM2IiBoZWlnaHQ9IjM2IiByeD0iMTAiIGZpbGw9IiMxNjQ3NDQiLz4KICA8cGF0aCBkPSJNNiAxMyAxOCA2bDEyIDctMTIgN1oiIGZpbGw9IiNhOWYyZDYiLz48cGF0aCBkPSJtNyAxOSAxMSA2IDExLTZNNyAyNGwxMSA2IDExLTYiIHN0cm9rZT0iI2E5ZjJkNiIgZmlsbD0ibm9uZSIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+Cjwvc3ZnPgo=",
       "author": "3shisan3",
@@ -29,6 +29,18 @@
         ]
       },
       "versions": [
+        {
+          "version": "0.3.0",
+          "publishTimestamp": 1797236962,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/3shisan3/dsh-plugin-model-deck",
+            "commit": "f3babd2733ee53f44bf866dd22a1257ae27c792f"
+          },
+          "engines": {
+            "dsh": "0.2.3-alpha.4"
+          }
+        },
         {
           "version": "0.2.0",
           "publishTimestamp": 1797163072,
