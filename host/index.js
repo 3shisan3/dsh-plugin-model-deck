@@ -1,6 +1,6 @@
 import {apiFallback,validWindow} from './capacity.js'
 import { LlmAdapter, LlmError } from '@deepseek-ai/dsh-llm'
-import {localCodex} from './codex.js'
+import {installSubscriptions} from './subscriptions.js'
 import { streamChat } from './chat.js'
 import { recordKey, change, decode, publicState, InputError } from './store.js'
 
@@ -56,9 +56,9 @@ export async function apply(ctx) {
     } catch (error) { deck.routes=prev; throw error }
     for (const id of new Set([...prev.keys(),...deck.routes.keys()])) ctx.emit('llm/models-updated',id)
   }
-  const codex=localCodex(ctx,deck.controller.signal)
+  const subscriptions = await installSubscriptions(ctx)
   async function manage(cmd) {
-    if (['codex-status','codex-refresh','codex-visibility'].includes(cmd?.action)) return codex(cmd)
+    if (['codex-status','codex-refresh','codex-visibility','subscriptions-mode','subscription-status','subscription-refresh','subscription-visibility','subscription-provider-visibility','subscription-provider-list'].includes(cmd?.action)) return subscriptions(cmd)
     let state, previous
     if (cmd?.action === 'list') state=decode(await ctx.credentials.readRecord(recordKey))
     else {

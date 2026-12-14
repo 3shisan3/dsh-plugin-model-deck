@@ -1,8 +1,8 @@
-// DSH_ROOT points to a built checkout. Offline unless DECK_TEST_CODEX=1.
+import {models,upstream,vendor} from './integration.mjs'
 import assert from 'node:assert/strict'
 import {createRequire, registerHooks} from 'node:module'
 import {resolve} from 'node:path'
-import {fileURLToPath, pathToFileURL} from 'node:url'
+import {pathToFileURL} from 'node:url'
 
 // Do not print local paths, account data or discovered model names on failure.
 process.once('uncaughtException', error => {
@@ -17,30 +17,12 @@ const req = createRequire(resolve(root, 'apps/cli/package.json'))
 const modules = new Map()
 for (const name of ['cordis', 'dsh-llm', 'dsh-agent', 'dsh-compaction-basic']) {
   const id = '@deepseek-ai/' + name
-  if (name !== 'cordis') assert.equal(req(id + '/package.json').version, '0.2.3-alpha.4')
+  if (name !== 'cordis') assert.equal(req(id + '/package.json').version, '0.3.0-rc.1')
   modules.set(id, pathToFileURL(req.resolve(id)).href)
 }
 
-// Only discovery is replaced. Never start a thread or expose a working turn transport.
-const live = process.env.DECK_TEST_CODEX === '1'
-let models = [{id:'fixture-codex', name:'Fixture'}]
-if (live) {
-  const {openCodex} = await import('../host/codex-rpc.js')
-  const rpc = await openCodex(AbortSignal.timeout(10000))
-  try {
-    const page = await rpc.call('model/list', {limit:100, includeHidden:false})
-    models = page.data.filter(m => !m.hidden).map(m => ({id:m.model || m.id, name:m.displayName || m.id, contextWindow:m.contextWindow}))
-  } finally { await rpc.close() }
-} else {
-  // Keep the plugin's optional model cache lookup away from user files.
-  process.env.CODEX_HOME = fileURLToPath(import.meta.url)
-}
-assert.ok(models.length > 0, 'No Codex models')
-const discovery = [
-  'export function openCodex() { throw Error("Inference forbidden") }',
-  `export async function discover() { return {state:'ready',models:${JSON.stringify(models)}} }`,
-].join('\n')
-modules.set('./codex-rpc.js', 'data:text/javascript,' + encodeURIComponent(discovery))
+globalThis.fetch = () => assert.fail('Network forbidden')
+modules.set(vendor,new URL('./integration.mjs',import.meta.url).href)
 registerHooks({resolve(id, ctx, next) {
   if (modules.has(id)) return {shortCircuit:true, url:modules.get(id)}
   return next(id, ctx)
@@ -100,10 +82,11 @@ try {
   const fallback = await switchTo(provider.id, 'org/custom')
   const explicit = await switchTo(provider.id, 'explicit')
   assert.equal(explicit, 196608)
-  const windows = []
-  for (const {id} of models) windows.push(await switchTo('deck-codex', id))
-  console.log('PASS compaction-basic agent/pre-step: API', fallback, explicit, live ? 'discovered' : 'fixture',
-    'Codex:', models.length, 'min window:', Math.min(...windows))
+  assert.equal(fallback,131072)
+  for (const id of [...upstream,'deck-codex']) {
+    for (const model of models) assert.equal(await switchTo(id,model.id),model.contextWindow)
+  }
+  console.log('PASS compaction-basic agent/pre-step: API',fallback,explicit,'and 12 subscription switches')
 } finally {
   await ctx.fiber.dispose()
 }

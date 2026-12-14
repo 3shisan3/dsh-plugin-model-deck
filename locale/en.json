@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Model Deck",
-    "description": "Manage OpenAI-compatible endpoints and local Codex CLI models in the DSH model picker."
+    "description": "Manage OpenAI-compatible APIs, model visibility, and integrated five-provider subscription login, quota, and usage history in DSH."
   }
 }

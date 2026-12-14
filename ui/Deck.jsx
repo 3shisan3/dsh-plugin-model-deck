@@ -1,5 +1,4 @@
 import React from 'react'
-import Codex from './Codex.jsx'
 
 const custom = { id: 'custom', name: '自定义兼容服务', baseUrl: '', models: [] }
 
@@ -237,10 +236,9 @@ function Editor({ initial, preset, cancel, save, remove, error, busy }) {
   </>
 }
 
-function Library({ request, data, busy, error, refresh, ...props }) {
+function Library({ data, busy, error, refresh, ...props }) {
   return <>
-    <div className="note">Model Deck · 主对话模型。管理本机 Codex 和自定义 API；订阅登录、额度及用量历史属于独立的订阅插件。</div>
-    <Codex request={request} />
+
     <fieldset disabled={busy} aria-busy={busy}>
       {error && <div className="line wrap" role="alert">
         <span className="danger grow">{error}</span><Button onClick={refresh}>重新加载</Button>
@@ -365,7 +363,7 @@ export default function Deck({ request, presets = [] }) {
           remove={id => run({ action: 'delete', id, revision: data.revision }, '服务商已删除')} />
         : <Catalog presets={presets} cancel={() => setAdding(false)}
           choose={preset => setInitial(newProvider(preset, data.providers))} />}
-    </fieldset> : <Library request={request} data={data} busy={busy} error={error}
+    </fieldset> : <Library data={data} busy={busy} error={error}
       presets={presets} refresh={refresh} hidden={hidden}
       status={busy ? '正在更新…' : status}
       switchView={value => { resetMessages(); setHidden(value) }}
@@ -388,11 +386,6 @@ const styles = `
 .mdk * { box-sizing:border-box; min-width:0 }
 .mdk fieldset { display:flex; flex-direction:column; gap:13px; padding:2px; margin:0; border:0 }
 .mdk strong { font-weight:600 }
-.mdk .codex { border-bottom:1px solid var(--edge); padding-bottom:6px; margin-bottom:10px }
-.mdk .codex summary { cursor:pointer; padding:7px 8px; border-radius:8px }
-.mdk .codex summary:hover { background:var(--tint) }
-.mdk .codex summary .note { margin-inline-start:8px }
-.mdk .codex .line { padding:4px 8px }
 .mdk .line { display:flex; align-items:center; gap:8px }
 .mdk .wrap { flex-wrap:wrap }
 .mdk .grow { flex:1 }

@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "模型库 · Model Deck",
-    "description": "管理 OpenAI 兼容服务商与本机 Codex CLI 模型，按需显示在 DSH 主对话模型列表。"
+    "description": "管理 OpenAI 兼容 API 服务商、模型显隐，并集成五家订阅登录、额度与用量历史，按需显示在 DSH 主对话模型列表。"
   }
 }
