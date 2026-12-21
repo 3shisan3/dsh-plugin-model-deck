@@ -1,3 +1,4 @@
+import { SubscriptionRouting, RoutingInputError, pinError } from "./routing.js";
 import z from "@deepseek-ai/schemastery";
 import * as llm from "@deepseek-ai/dsh-llm";
 import { CONTEXT_WINDOW_EXCEEDED_CODE, EMPTY_RESPONSE_CODE, LlmAdapter, LlmError, QUOTA_EXCEEDED_CODE, ReasoningEffortId, attributionHeaders, errorChain, isContextWindowExceededError, isQuotaExceededError, resolveRetryPolicy } from "@deepseek-ai/dsh-llm";
@@ -4501,6 +4502,7 @@ function codexCreditsFunded(snapshot, provider) {
 */
 function degradedQuota(error) {
 	return isMissingOrInvalidCredential(error) ? {
+		unauthorized: true,
 		available: false,
 		urgency: 0,
 		fetchedAt: 0
@@ -6101,7 +6103,7 @@ async function* streamAccountWithReplay(adapter, options, account, model = optio
 			source: withoutReplay
 		};
 	});
-	let usage;
+	let usage, succeeded = false;
 	try {
 		for await (const chunk of adapter.streamAccount({
 			...options,
@@ -6109,6 +6111,7 @@ async function* streamAccountWithReplay(adapter, options, account, model = optio
 			messages
 		}, account)) {
 			if (chunk.type === "usage") usage = chunk;
+			if (chunk.type === "finish") succeeded = ["stop", "tool-calls", "max-tokens"].includes(chunk.reason?.kind);
 			if (chunk.type === "finish" && chunk.replayState !== void 0) yield {
 				...chunk,
 				replayState: {
@@ -6124,8 +6127,10 @@ async function* streamAccountWithReplay(adapter, options, account, model = optio
 			else yield chunk;
 		}
 	} finally {
-		if (usage !== void 0 && onRequestEnd !== void 0) try {
-			onRequestEnd({
+		if ((usage !== void 0 || succeeded) && onRequestEnd !== void 0) try {
+			await onRequestEnd({
+				succeeded,
+				sessionId: options.sessionId,
 				provider: options.provider,
 				account,
 				model,
@@ -6190,17 +6195,8 @@ var AccountPreferencesAdapter = class extends LlmAdapter {
 	async requireAccount(account, model, independent, signal) {
 		const accounts = await withAbortSignal(this.options.accounts, signal);
 		const preferences = this.preference(account);
-		if (!accounts.some((entry) => entry.key === account) || (independent ? preferences?.independentEntry !== true : !accountAllowsPool(preferences, model))) throw new LlmError(`Account route unavailable: ${this.options.provider}/${account}/${model}`, "NO_ADAPTER");
-		if (!(await this.models(account, signal)).some((entry) => entry.id === model) || (independent ? this.preference(account)?.independentEntry !== true : !accountAllowsPool(this.preference(account), model))) throw new LlmError(`Account route unavailable: ${this.options.provider}/${account}/${model}`, "NO_ADAPTER");
-	}
-	async fallback(model, signal) {
-		for (const { key } of await withAbortSignal(this.options.accounts, signal)) try {
-			await this.requireAccount(key, model, false, signal);
-			return key;
-		} catch {
-			signal?.throwIfAborted();
-		}
-		throw new LlmError(`No eligible account for ${this.options.provider}/${model}`, "NO_ADAPTER");
+		if (!accounts.some((entry) => entry.key === account) || (independent ? preferences?.independentEntry !== true : !accountAllowsPool(preferences, model))) throw new LlmError(`Account route unavailable: ${this.options.provider}/${model}`, "NO_ADAPTER");
+		if (!(await this.models(account, signal)).some((entry) => entry.id === model) || (independent ? this.preference(account)?.independentEntry !== true : !accountAllowsPool(this.preference(account), model))) throw new LlmError(`Account route unavailable: ${this.options.provider}/${model}`, "NO_ADAPTER");
 	}
 	/** Pool-only facade: explicit families/tiers must obey the same policy as auto pools. */
 	poolMember() {
@@ -6269,28 +6265,38 @@ var AccountPreferencesAdapter = class extends LlmAdapter {
 		signal?.throwIfAborted();
 		const independent = parseAccountModelId(id);
 		const pool = this.options.pool();
-		if (!independent && pool && await withAbortSignal(() => pool.owns(this.options.provider, id), signal)) {
-			const prepared = await pool.prepareCall(provider, id, signal);
+		if (!independent) {
+			// No configured pool: resolve conservative capabilities before the session is known,
+			// but dispatch to just the first eligible account (or the explicit pin).
+			const direct = !pool || !await withAbortSignal(() => pool.owns(provider, id), signal);
+			const definition = direct ? { direct, members: (await withAbortSignal(this.options.accounts, signal))
+				.filter(({ key }) => accountAllowsPool(this.preference(key), id))
+				.map(({ key }) => ({ provider, account: key, model: id })) } : void 0;
+			const prepared = await this.options.scheduler().prepareCall(provider, id, signal, definition);
 			return {
 				...prepared,
 				model: this.present(id, prepared.model)
 			};
 		}
-		const account = independent?.account ?? await this.fallback(id, signal);
-		const model = independent?.model ?? id;
-		if (independent) await this.requireAccount(account, model, true, signal);
+		const { account, model } = independent;
+		await this.requireAccount(account, model, true, signal);
 		const info = await withAbortSignal(() => this.options.adapter.resolveOwnModel(provider, model, account), signal);
-		const label = independent ? (await withAbortSignal(this.options.accounts, signal)).find((entry) => entry.key === account)?.label ?? account : void 0;
+		const label = (await withAbortSignal(this.options.accounts, signal)).find((entry) => entry.key === account)?.label ?? account;
 		const owner = this;
 		const named = this.present(model, info);
 		return {
-			model: independent ? {
+			model: {
 				...named,
 				id,
 				name: `${this.preference(account)?.alias || label} · ${named.name}`
-			} : named,
+			},
 			async *stream(options) {
-				await owner.requireAccount(account, model, independent !== void 0, options.signal);
+				await owner.requireAccount(account, model, true, options.signal);
+				if (owner.options.routing.pin(options)) {
+					// An independent alias is never allowed to override a mandatory pin.
+					yield* owner.options.scheduler().streamMembers({ ...options, model }, [{ provider, account, model }], true);
+					return;
+				}
 				options.signal?.throwIfAborted();
 				yield* streamAccountWithReplay(owner.options.adapter, options, account, model, owner.options.onRequestEnd);
 			}
@@ -6304,21 +6310,8 @@ var AccountPreferencesAdapter = class extends LlmAdapter {
 		};
 	}
 	async *stream(options) {
-		const independent = parseAccountModelId(options.model);
-		if (independent) {
-			await this.requireAccount(independent.account, independent.model, true, options.signal);
-			options.signal?.throwIfAborted();
-			yield* streamAccountWithReplay(this.options.adapter, options, independent.account, independent.model, this.options.onRequestEnd);
-			return;
-		}
-		const pool = this.options.pool();
-		if (pool && await withAbortSignal(() => pool.owns(this.options.provider, options.model), options.signal)) {
-			yield* pool.stream(options);
-			return;
-		}
-		const account = await this.fallback(options.model, options.signal);
-		options.signal?.throwIfAborted();
-		yield* streamAccountWithReplay(this.options.adapter, options, account, options.model, this.options.onRequestEnd);
+		const prepared = await this.prepareCall(options.provider, options.model, options.signal);
+		yield* prepared.stream(options);
 	}
 };
 
@@ -8704,17 +8697,29 @@ function serverResponse(rpcId, result) {
 * `rpc.call('/api', 'subscriptions-auth.<endpoint>', payload)` keeps working
 * unchanged on the browser side.
 */
-function fetchRouteFor(endpoint, handler) {
-	const method = `${SUBSCRIPTIONS_AUTH_PREFIX}${endpoint}`;
+function fetchRouteFor(endpoint, handler, prefix = SUBSCRIPTIONS_AUTH_PREFIX) {
+	const method = `${prefix}${endpoint}`;
 	return {
 		path: `/api/${method}`,
 		methods: ["POST"],
 		requestBody: "buffered",
 		fetch: async (request) => {
+			if (prefix === "model-deck/") {
+				const origin = request.headers.get("origin");
+				// DSH bridges HTTP to http://dsh.internal, preserving the original Host header.
+				const host = request.headers.get("host") ?? new URL(request.url).host;
+				const site = request.headers.get("sec-fetch-site");
+				if (site && site !== "same-origin" || origin && ![`http://${host}`, `https://${host}`].includes(origin)) return new Response(null, { status: 403 });
+				if (Number(request.headers.get("content-length")) > 32768) return new Response(null, { status: 413 });
+			}
 			if (request.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase() !== "application/json") return new Response("content type must be application/json", { status: 415 });
 			let body;
 			try {
-				body = await request.json();
+				if (prefix === "model-deck/") {
+					const data = await request.arrayBuffer();
+					if (data.byteLength > 32768) return new Response(null, { status: 413 });
+					body = JSON.parse(new TextDecoder().decode(data));
+				} else body = await request.json();
 			} catch {
 				return new Response("body is not JSON", { status: 400 });
 			}
@@ -9114,17 +9119,29 @@ async function dispatch(controller, speed, proxy, modelDefaults, endpoint, paylo
 * @param modelDefaults - optional per-model default-effort state backing `modelDefaults`/`setModelDefault`.
 * @param usageHistory - optional usage reader backing `accountUsage`/`clearUsageHistory`.
 */
-function registerAuthRpc(ctx, controller, speed, proxy = void 0, modelDefaults = void 0, providerSettings = void 0, usageHistory = void 0) {
+function registerAuthRpc(ctx, controller, speed, proxy, modelDefaults, providerSettings, usageHistory, routing) {
 	ctx.inject(["connection"], (ctx$1) => {
 		const connection = ctx$1.get("connection");
 		const handler = async (endpoint, payload, signal) => {
 			try {
-				return await dispatch(controller, speed, proxy, modelDefaults, endpoint, payload, signal, providerSettings, usageHistory);
+				const result = await dispatch(controller, speed, proxy, modelDefaults, endpoint, payload, signal, providerSettings, usageHistory);
+				if (result.ok && endpoint === "clearUsageHistory") await routing.clear(payload.provider).catch(() => {
+					throw new Error("清除订阅账号统计失败，请重试。");
+				});
+				return result;
 			} catch (error) {
 				return failure(error);
 			}
 		};
 		const register = connection.fetch.register;
+		const routeHandler = async (endpoint, payload) => {
+			try {
+				return ok(await routing.dispatch(endpoint, payload));
+			} catch (error) {
+				return failure(new BadRequest(error instanceof RoutingInputError ? error.message : "无法读取或保存订阅路由。"));
+			}
+		};
+		for (const endpoint of ["routing", "set-route", "set-task"]) ctx$1.effect(() => register(fetchRouteFor(endpoint, routeHandler, "model-deck/")), `model-deck: ${endpoint}`);
 		for (const endpoint of SUBSCRIPTIONS_AUTH_ENDPOINTS) ctx$1.effect(() => register(fetchRouteFor(endpoint, handler)), `dsh-plugin-subscriptions: /api/${SUBSCRIPTIONS_AUTH_PREFIX}${endpoint} route`);
 	});
 }
@@ -12189,7 +12206,7 @@ function reconcileQuotaCooldown(health, event, now = Date.now()) {
 const STICKY_SESSION_LIMIT = 1e3;
 /** Display form of one member (account shown when pinned). */
 function memberLabel(member) {
-	return member.account === void 0 ? `${member.provider}/${member.model}` : `${member.provider}/${member.account}/${member.model}`;
+	return `${member.provider}/${member.model}`;
 }
 /** How long a pools snapshot is trusted (auth changes invalidate immediately). */
 const POOLS_CACHE_TTL_MS = 5e3;
@@ -12332,14 +12349,15 @@ var PoolAdapter = class extends LlmAdapter {
 	async resolveModel(provider, model, signal) {
 		return (await this.prepareCall(provider, model, signal)).model;
 	}
-	async prepareCall(provider, model, signal) {
-		const definition = (await withAbortSignal(() => this.pools(), signal)).get(poolKey(provider, model));
+	async prepareCall(provider, model, signal, direct) {
+		const definition = direct ?? (await withAbortSignal(() => this.pools(), signal)).get(poolKey(provider, model));
 		if (definition === void 0) throw new LlmError(`unknown pool model "${model}"`, "NO_ADAPTER");
 		const resolved = [];
 		let lastFailure;
 		const members = await withAbortSignal(() => this.concrete(definition.members), signal);
 		const eligible = [];
 		for (const member of members) {
+			if (member.provider !== provider || member.model !== model) continue;
 			const adapter = this.options.adapters[member.provider];
 			if (adapter === void 0) continue;
 			try {
@@ -12348,7 +12366,7 @@ var PoolAdapter = class extends LlmAdapter {
 			} catch (error) {
 				signal?.throwIfAborted();
 				lastFailure = error;
-				this.warnOnce(`pool "${model}": member ${memberLabel(member)} failed to resolve (${error instanceof Error ? error.message : String(error)}); excluding it`);
+				this.warnOnce(`pool "${model}": member ${memberLabel(member)} failed to resolve (${describeFailure(error)}); excluding it`);
 			}
 		}
 		if (resolved.length === 0) throw new LlmError(`pool "${model}" has no usable member`, "NO_ADAPTER", { ...lastFailure === void 0 ? {} : { cause: lastFailure } });
@@ -12367,7 +12385,7 @@ var PoolAdapter = class extends LlmAdapter {
 				...reasoning === void 0 ? {} : { reasoning },
 				...modalities === void 0 ? {} : { inputModalities: modalities }
 			},
-			stream: (options) => this.streamMembers(options, eligible)
+			stream: (options) => this.streamMembers(options, eligible, definition.direct)
 		};
 	}
 	async *stream(options) {
@@ -12376,8 +12394,16 @@ var PoolAdapter = class extends LlmAdapter {
 		const members = await withAbortSignal(() => this.concrete(definition.members), options.signal);
 		yield* this.streamMembers(options, members);
 	}
-	async *streamMembers(options, members) {
-		const candidates = await withAbortSignal(() => this.select(options.model, members, options.sessionId), options.signal);
+	async *streamMembers(options, members, direct = false) {
+		const pin = this.options.routing.pin(options);
+		members = members.filter(m => m.provider === options.provider && m.model === options.model && (!pin || pin(m.account)));
+		if (direct) members = members.slice(0, 1);
+		const candidates = await withAbortSignal(() => this.select(options.model, members, options.sessionId), options.signal).catch(error => {
+			options.signal?.throwIfAborted();
+			if (pin) throw pinError(error.code);
+			throw error;
+		});
+		if (pin && candidates.length === 0) throw pinError();
 		if (candidates.length === 0) throw this.exhausted(options.model, members);
 		let lastFailure;
 		let tried = 0;
@@ -12418,6 +12444,8 @@ var PoolAdapter = class extends LlmAdapter {
 						...generation === void 0 ? {} : { generation }
 					});
 				}
+				if (pin) throw pinError(error.code);
+				if (direct) throw error;
 				this.options.onWarn(`pool "${options.model}": ${memberLabel(member)} failed before any output (${describeFailure(error)}); trying the next member`);
 				lastFailure = {
 					member,
@@ -12426,7 +12454,7 @@ var PoolAdapter = class extends LlmAdapter {
 				if (error instanceof LlmError && error.code === EMPTY_RESPONSE_CODE) emptied.push(member);
 				continue;
 			}
-			this.remember(options.model, options.sessionId, member);
+			if (!pin && !direct) this.remember(options.model, options.sessionId, member);
 			try {
 				yield* leadingUsage;
 				yield first.value;
@@ -12461,7 +12489,8 @@ var PoolAdapter = class extends LlmAdapter {
 			if (usable.length === 0) return [];
 		}
 		const quotas = new Map(await Promise.all(usable.map(async (member) => [member, await this.options.usage.quotaFor(member, this.options.strategy === "quota_normalized")])));
-		const eligible = usable.filter((member) => !quotas.get(member)?.exhausted);
+		const eligible = usable.filter((member) => !quotas.get(member)?.exhausted && !quotas.get(member)?.unauthorized);
+		if (!eligible.length && usable.some(m => quotas.get(m)?.unauthorized)) throw new LlmError("订阅账号授权失效。", "INVALID_CREDENTIAL");
 		if (eligible.length === 0) {
 			const message = `pool "${poolId}": all currently usable accounts have exhausted subscription quota (>=100% in an applicable window) and have no remaining Codex credits. Request stopped. Wait for a quota reset, add credits, or refresh this account’s usage in Settings > Subscriptions after using a reset card. 订阅额度已耗尽且没有剩余 Codex credits，已停止请求。补充 credits 或使用重置卡后，请在设置 → 订阅中刷新对应账号的用量。`;
 			this.options.onWarn(message);
@@ -12469,7 +12498,7 @@ var PoolAdapter = class extends LlmAdapter {
 		}
 		const included = eligible.filter((member) => quotas.get(member)?.creditFunded !== true);
 		const creditFunded = eligible.filter((member) => quotas.get(member)?.creditFunded === true);
-		const stickyMember = sessionId === void 0 ? void 0 : eligible.find((member) => memberKey(member.provider, member.account, member.model) === this.sticky.get(stickyKey(poolId, sessionId)));
+		const stickyMember = !sessionId ? void 0 : eligible.find((member) => memberKey(member.provider, member.account, member.model) === this.sticky.get(stickyKey(poolId, sessionId, member.provider)));
 		const stickySpendsCredits = stickyMember !== void 0 && quotas.get(stickyMember)?.creditFunded === true && included.length > 0;
 		if (this.options.strategy === "priority") {
 			const ordered = [...included, ...creditFunded];
@@ -12498,7 +12527,7 @@ var PoolAdapter = class extends LlmAdapter {
 	/** Pin the serving member to the session (with bounded memory). */
 	remember(poolId, sessionId, member) {
 		if (sessionId === void 0) return;
-		const key = stickyKey(poolId, sessionId);
+		const key = stickyKey(poolId, sessionId, member.provider);
 		this.sticky.delete(key);
 		if (this.sticky.size >= STICKY_SESSION_LIMIT) {
 			const oldest = this.sticky.keys().next();
@@ -12544,7 +12573,7 @@ var PoolAdapter = class extends LlmAdapter {
 			message = `pool "${model}" exhausted: ${tried} of ${pool.length} member(s) failed; last ${memberLabel(member)} (${describeFailure(error)})` + (cooling === void 0 ? "" : `; earliest member${recovers}`);
 		} else if (cooling !== void 0) {
 			code = cooling.reason;
-			message = `pool "${model}" exhausted: every member is cooling down; ${cooling.key} (${cooling.reason})${recovers}`;
+			message = `pool "${model}" exhausted: every member is cooling down; (${cooling.reason})${recovers}`;
 		} else {
 			code = "NO_ADAPTER";
 			message = `pool "${model}" exhausted: no usable member`;
@@ -12561,10 +12590,9 @@ var PoolAdapter = class extends LlmAdapter {
 		}, last === void 0 ? void 0 : { cause: last.error });
 	}
 };
-/** `CODE: message` for an LlmError, the message alone otherwise. */
+/** Do not include provider response text or account identities in pool diagnostics. */
 function describeFailure(error) {
-	if (error instanceof LlmError) return `${error.code}: ${error.message}`;
-	return error instanceof Error ? error.message : String(error);
+	return error instanceof LlmError ? error.code : "TRANSPORT";
 }
 /** Compact human duration (`42s`, `4m12s`, `35h00m`). */
 function formatDuration(ms) {
@@ -12576,8 +12604,8 @@ function formatDuration(ms) {
 	if (minutes > 0) return `${minutes}m${String(seconds).padStart(2, "0")}s`;
 	return `${seconds}s`;
 }
-function stickyKey(poolId, sessionId) {
-	return `${String(sessionId)}|${poolId}`;
+function stickyKey(poolId, sessionId, provider) {
+	return JSON.stringify([provider, sessionId, poolId]);
 }
 function isNumber(value) {
 	return value !== void 0;
@@ -18099,6 +18127,14 @@ function apply(ctx, config) {
 	let poolHealth;
 	let poolUsage;
 	let poolAdapter;
+	let scheduler;
+	const routing = new SubscriptionRouting({
+		ctx, tokens: accountTokens, preferences, providers: PROVIDER_IDS,
+		workspaceHint: codexWorkspaceHint,
+		path: dshHomePath("plugins", "subscriptions", "model-deck-routing.json"),
+		write: writeStore, warn: onWarn, pool: () => poolAdapter, quota: () => poolUsage,
+		automatic: config.pool?.enabled !== false && (config.pool?.autoAccounts ?? config.pool?.autoFamilies ?? true)
+	});
 	const imagePool = new ImageAccountPool({
 		enabled: config.pool?.enabled !== false && (config.pool?.autoAccounts ?? config.pool?.autoFamilies ?? true),
 		onWarn
@@ -18156,7 +18192,8 @@ function apply(ctx, config) {
 		usageService.dispose();
 	}, "dsh-plugin-subscriptions: usage service");
 	const onRequestEnd = (end) => {
-		usageStore.recordRequest(end);
+		if (end.chunk) usageStore.recordRequest(end);
+		if (end.succeeded) return routing.success({ ...end, at: end.finishedAt, usage: end.chunk?.usage });
 	};
 	const googleCooldowns = new GoogleAllowanceCooldowns();
 	const googleCredentials = () => resolveGoogleAiUltraCredentials(preferences.get("google-ai-ultra"), config.googleAiUltra);
@@ -18193,6 +18230,7 @@ function apply(ctx, config) {
 			provider,
 			adapter,
 			settings: preferences,
+			routing, scheduler: () => scheduler,
 			pool: () => poolAdapter,
 			onRequestEnd,
 			accounts: async () => (await accountTokens.get(provider)?.list() ?? []).map(({ key, session }) => ({
@@ -18408,7 +18446,7 @@ function apply(ctx, config) {
 	observeUsageFetchers(usageFetchers, trackUsage);
 	const poolConfig = config.pool;
 	const autoAccounts = poolConfig?.autoAccounts ?? poolConfig?.autoFamilies ?? true;
-	if (poolConfig?.enabled !== false && adapters.size >= 1) {
+	if (adapters.size >= 1) {
 		const rawFetcherFor = (provider, account) => {
 			switch (provider) {
 				case "codex": {
@@ -18447,7 +18485,7 @@ function apply(ctx, config) {
 						const accounts = (await accountTokens.get(provider)?.list() ?? []).map((entry) => entry.key);
 						if (accounts.length === 0) return;
 						const catalogs = (await Promise.all(accounts.map(async (account) => {
-							const models = await withTimeout((signal) => adapter.listOwnModels(provider, account, signal, true), POOL_USAGE_TIMEOUT_MS);
+							const models = await withTimeout((signal) => adapter.listOwnModels(provider, account, signal, true), POOL_USAGE_TIMEOUT_MS).catch(() => void 0);
 							const settings = preferences.get(provider).accounts;
 							const policy = settings && Object.hasOwn(settings, account) ? settings[account] : void 0;
 							return models === void 0 ? void 0 : {
@@ -18469,7 +18507,8 @@ function apply(ctx, config) {
 			}
 			return pools;
 		};
-		poolAdapter = new PoolAdapter({
+		scheduler = new PoolAdapter({
+			routing,
 			adapters: Object.fromEntries(memberAdapters),
 			health: poolHealth,
 			usage: poolUsage,
@@ -18482,6 +18521,7 @@ function apply(ctx, config) {
 			onWarn,
 			onRequestEnd
 		});
+		if (poolConfig?.enabled !== false) poolAdapter = scheduler;
 	}
 	const fullCatalogs = /* @__PURE__ */ new Map();
 	for (const [provider, adapter] of adapters) {
@@ -18721,7 +18761,7 @@ function apply(ctx, config) {
 			key,
 			label
 		};
-	})));
+	})), routing);
 	ctx.effect(() => startCatalogRefresh(async (signal) => {
 		await Promise.all([...adapters].map(async ([provider, adapter]) => {
 			if (signal.aborted || overridden.has(provider) || provider === "google-ai-ultra") return;

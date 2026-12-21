@@ -1,6 +1,6 @@
 import { createSubscriptionContext } from './quota-ui.js'
 
-export function mountSubscriptions(ctx, { modelDeck, loadSubscriptions, wrapBadge }) {
+export function mountSubscriptions(ctx, { modelDeck, loadSubscriptions, wrapBadge, wrapPage }) {
   let mounted, pending, timer, error = null
   let disposed = false
   const listeners = new Set()
@@ -14,7 +14,7 @@ export function mountSubscriptions(ctx, { modelDeck, loadSubscriptions, wrapBadg
       // The host refuses this read if another plugin owns the providers.
       await modelDeck.listProviderVisibility()
       if (disposed) return
-      candidate = createSubscriptionContext(ctx, { modelDeck, wrapBadge,
+      candidate = createSubscriptionContext(ctx, { modelDeck, wrapBadge, wrapPage,
         onRouteUnavailable(delay) {
           clearTimeout(timer)
           timer = setTimeout(() => candidate.resetRoute({ keepBackoff: true }), delay)

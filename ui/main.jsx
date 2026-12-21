@@ -1,5 +1,8 @@
 import React from 'react'
 import Deck from './Deck.jsx'
+import Panel from './Panel.jsx'
+import { panelLocale } from './panel-locale.js'
+import { apiLocale } from './api-locale.js'
 import { mountSubscriptions } from './subscription-mount.js'
 import { isValidManageResponse } from './subscriptions-panel.js'
 import { createModelDeckBridge } from './model-deck-bridge.js'
@@ -49,6 +52,11 @@ async function request(payload) {
 export default {
   inject: ['slots','connection','locale'],
   apply(ctx) {
+    const namespace = 'modelDeck.panel'
+    ctx.effect(() => ctx.locale.register(namespace, panelLocale))
+    const t = ctx.locale.bind(namespace)
+    ctx.effect(() => ctx.locale.register('modelDeck.api', apiLocale))
+    const apiText = ctx.locale.bind('modelDeck.api')
     // The upstream subscriptions client owns the left-sidebar Subscriptions
     // main page; the bridge lets it read and flip per-provider visibility
     // through the Model Deck manage API without calling `fetch` itself.
@@ -57,14 +65,17 @@ export default {
       loadSubscriptions: () => loadSubscriptions(),
       wrapBadge,
       modelDeck,
+      wrapPage: Accounts => function Subscriptions(props) {
+        return <Panel {...props} Accounts={Accounts} tPanel={t} models={() => ctx.get('modelDirectories')} />
+      },
     })
     ctx.slots.inject('settings.section', () => ctx.slots.register({
-      name:'settings.section', id:'model-deck', order:73, label:()=>'模型库'
+      name:'settings.section', id:'model-deck', order:73, label:()=>t('api')
     }, function Library() {
       const error = React.useSyncExternalStore(subscriptions.subscribe, subscriptions.getError)
       return <>
-        {error && <p role="alert">{error} <button type="button" onClick={subscriptions.retry}>重试</button></p>}
-        <Deck request={request} presets={presets} />
+        {error && <p role="alert">{error} <button type="button" onClick={subscriptions.retry}>{t('retry')}</button></p>}
+        <Deck t={apiText} request={request} presets={presets} />
       </>
     }))
   }

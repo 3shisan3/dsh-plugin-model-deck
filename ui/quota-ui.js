@@ -270,6 +270,9 @@ export function createSubscriptionContext(ctx, options = {}) {
     },
     register(spec, component) {
       if (disposed) return skip()
+      if (spec.name === 'main' && spec.key === 'subscriptions' && options.wrapPage) {
+        return track(ctx.slots.register(spec, options.wrapPage(component)))
+      }
       if (spec.name !== dock || spec.id !== 'subscription-usage') {
         return track(ctx.slots.register(spec, component))
       }

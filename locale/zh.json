@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "模型库 · Model Deck",
-    "description": "管理 OpenAI 兼容 API 服务商、模型显隐，并集成五家订阅登录、额度与用量历史，按需显示在 DSH 主对话模型列表。"
+    "title": "Model Deck · 订阅与调度",
+    "description": "按会话、工作区或任务调度订阅账号，查看模型池、额度和缓存用量。保留 DSH 模型模式，支持独立的只读原生 Codex 对话和自定义 API。MIT-NC，仅限非商业用途。"
   }
 }
