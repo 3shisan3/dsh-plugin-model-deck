@@ -1,7 +1,7 @@
 {
   "name": "dsh-plugin-model-deck",
-  "version": "0.3.0",
-  "description": "Standalone Model Deck for DeepSeek Harness: manage custom OpenAI-compatible APIs and model visibility, with bundled five-provider subscription login, quota, and usage (Codex, Claude, Grok, GitHub Copilot, Google AI Ultra).",
+  "version": "0.4.0",
+  "description": "Route DSH subscriptions across authorized accounts, inspect quotas and cache usage, or switch to a separate read-only native Codex thread.",
   "author": "3shisan3",
   "homepage": "https://github.com/3shisan3/dsh-plugin-model-deck#readme",
   "repository": { "type": "git", "url": "git+https://github.com/3shisan3/dsh-plugin-model-deck.git" },
@@ -19,7 +19,7 @@
     "github-copilot",
     "google-ai-ultra"
   ],
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "type": "module",
   "main": "./host/index.js",
   "exports": {
@@ -39,6 +39,8 @@
     "cordis.patch.yml",
     "icon.svg",
     "locale/*.json",
+    "catalog.js",
+    "README.en.md",
     "README.md",
     "LICENSE"
   ],

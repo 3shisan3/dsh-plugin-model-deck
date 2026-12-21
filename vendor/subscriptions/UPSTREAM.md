@@ -6,6 +6,15 @@
 - **npm Integrity**: `sha512-1d6jwGXeOn658i1dRxG/lShGVK6EszYOjj/QCCHP7WtGA6S3PpgB5dtLmWB1Vn4oPe87CDCSd8k8vzXVQrlLSg==`
 - **License**: MIT — `Copyright (c) 2026 V1ki` (verbatim upstream `LICENSE` included in this directory)
 
+## License Boundary
+
+The vendored runtime in this directory remains under the upstream MIT License
+in `vendor/subscriptions/LICENSE` (`Copyright (c) 2026 V1ki`). Model Deck
+0.4.0's custom MIT-NC license in the repository-root `LICENSE` applies only to
+Model Deck's original work and does not relicense, replace, or restrict the
+upstream MIT rights. Redistributors must retain this directory's upstream
+copyright and permission notice.
+
 ## Vendored Contents
 
 Runtime subset with local patches (see below):
@@ -45,6 +54,7 @@ SHA-256 digest above still holds). It is not loaded by Model Deck.
 
 ### Patched files
 
+- Model Deck 0.4.0: the bundled host delegates routing rules and usage receipts to the new local `lib/routing.js` module and registers the `model-deck/routing`, `model-deck/set-route` and `model-deck/set-task` routes. Provider transports retain their upstream notices. See `test/routing.test.js`.
 - `lib/index.js` and `lib/providers/` — local host integration and Codex quota cooldown changes; see `test/codex-quota-cooldown.test.js`. `lib/index.js` also adds per-account Codex `workspaceHint` (SHA-256 prefix of `accountId`, display only), a locally derived `diagnostic.code`, and `workspaces[]` (organization title, role and isDefault with hashed ids) to the account status payload — no network calls, no raw IDs in the added fields (the existing routing key is unchanged), and no claim about which organization the session is bound to. Account labels fall back to a short hint when email is unavailable; the plan display and diagnosis share the same fallback.
 - `lib/client/index.js` — removes `settings.section` / `settings.section.icon` registrations and the settings-dialog padding style so subscription management lives solely on the left-sidebar **Subscriptions** main page; registers `sidebar.panellist` unconditionally (ignoring legacy `dsh.subscriptions.sidebarEntry = 'hidden'`); passes `modelDeck: ctx.get('modelDeck')` into `SubscriptionsPage` and `openSubscriptions` (`layout.selectPanel('subscriptions')`) into `SubscriptionUsageBadge`.
 - `lib/client/SubscriptionsPage.js` — keyboard-accessible Usage / Accounts tabs; keep panels mounted during OAuth and leave preferences reachable. `SubscriptionsSection.js` folds rows and groups Codex grants by normalized email for display only, retaining grant-specific action keys.

@@ -1,4 +1,4 @@
-// Built from ui/main.jsx · MIT
+// Built from ui/main.jsx · Model Deck MIT-NC (custom non-commercial; bundled subscriptions remain MIT)
 window.__ModuleLoader__.load({id: "dsh-plugin-model-deck", factory(require) {
 const loadSubscriptions = () => { const module = {exports:{}}; const exports = module.exports;
 var __create = Object.create;
@@ -8790,25 +8790,25 @@ __export(main_exports, {
   default: () => main_default
 });
 module.exports = __toCommonJS(main_exports);
-var import_react2 = __toESM(require("react"), 1);
+var import_react4 = __toESM(require("react"), 1);
 
 // ui/Deck.jsx
 var import_react = __toESM(require("react"), 1);
-var custom = { id: "custom", name: "自定义兼容服务", baseUrl: "", models: [] };
-function groupName(group) {
-  if (/^(cn|china|domestic)$/i.test(group)) return "国内";
-  if (/^(intl|international|global|overseas|foreign|us)$/i.test(group)) return "海外";
-  if (/^local$/i.test(group)) return "本地";
-  return group || "自定义";
+var custom = { id: "custom", name: "", baseUrl: "", models: [] };
+function groupName(group, t) {
+  if (/^(cn|china|domestic)$/i.test(group)) return t("domestic");
+  if (/^(intl|international|global|overseas|foreign|us)$/i.test(group)) return t("global");
+  if (/^local$/i.test(group)) return t("local");
+  return group || t("other");
 }
 function matches(query, ...fields) {
-  const text = fields.join(" ").toLowerCase();
-  return query.trim().toLowerCase().split(/\s+/).every((part) => text.includes(part));
+  const text2 = fields.join(" ").toLowerCase();
+  return query.trim().toLowerCase().split(/\s+/).every((part) => text2.includes(part));
 }
-function groups(items, classify) {
+function groups(items, classify, t) {
   const result = /* @__PURE__ */ new Map();
   for (const item of items) {
-    const name = groupName(classify(item));
+    const name = groupName(classify(item), t);
     if (!result.has(name)) result.set(name, []);
     result.get(name).push(item);
   }
@@ -8821,22 +8821,22 @@ function newProvider(preset, providers) {
   }
   return { preset: preset.id, name, baseUrl: preset.baseUrl, hidden: false, models: [] };
 }
-function urlProblem(value, hasKey) {
+function urlProblem(value, hasKey, t) {
   let url;
   try {
     url = new URL(value);
   } catch {
-    return "请输入完整的 API 基础地址。";
+    return t("urlRequired");
   }
   if (!/^https?:\/\//i.test(value) || /[\s\\?#]/.test(value) || url.username || url.password) {
-    return "请填写 HTTP(S) 地址，不要包含凭据、空格、参数或片段。";
+    return t("urlInvalid");
   }
   const local = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
-  if (url.protocol === "http:" && !local) return "远程服务必须使用 HTTPS，只有环回地址可使用 HTTP。";
+  if (url.protocol === "http:" && !local) return t("https");
   if (/\/chat\/completions(?:\/|$)/i.test(url.pathname)) {
-    return "请移除 /chat/completions，保留版本路径。";
+    return t("path");
   }
-  if (!local && !hasKey) return "远程服务需要 API 密钥。";
+  if (!local && !hasKey) return t("required");
 }
 function savePayload(revision, draft, key) {
   const { id, name, preset, baseUrl, hidden, models } = draft;
@@ -8895,20 +8895,20 @@ function Search({ value, setValue, label }) {
     }
   ));
 }
-function Catalog({ presets: presets2, choose, cancel }) {
+function Catalog({ t, presets: presets2, choose, cancel }) {
   const [query, setQuery] = import_react.default.useState("");
   const found = presets2.filter((p) => p.id !== custom.id && matches(
     query,
     p.name,
     p.id,
     p.keywords,
-    groupName(p.group),
+    groupName(p.group, t),
     p.baseUrl,
     ...p.models
   ));
-  return /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment, null, /* @__PURE__ */ import_react.default.createElement("div", { className: "line wrap" }, /* @__PURE__ */ import_react.default.createElement(Button, { className: "plain", onClick: cancel }, /* @__PURE__ */ import_react.default.createElement(Icon, { name: "back" }), "返回"), /* @__PURE__ */ import_react.default.createElement("strong", { className: "grow title" }, "添加服务商"), /* @__PURE__ */ import_react.default.createElement(Button, { onClick: () => choose(custom) }, /* @__PURE__ */ import_react.default.createElement(Icon, { name: "plus" }), "自定义兼容服务")), /* @__PURE__ */ import_react.default.createElement(Search, { value: query, setValue: setQuery, label: "搜索预设、模型或关键词" }), /* @__PURE__ */ import_react.default.createElement("div", { className: "note" }, "选择预设后可修改地址和模型。同一服务商可以添加多次。"), !found.length && /* @__PURE__ */ import_react.default.createElement("div", { className: "empty" }, "没有匹配的预设，可选择自定义兼容服务。"), groups(found, (p) => p.group).map(([group, entries]) => /* @__PURE__ */ import_react.default.createElement("div", { key: group }, /* @__PURE__ */ import_react.default.createElement("div", { className: "caption" }, group, " · ", entries.length), /* @__PURE__ */ import_react.default.createElement("div", { className: "directory" }, entries.map((p) => /* @__PURE__ */ import_react.default.createElement(Button, { className: "plain option", key: p.id, onClick: () => choose(p) }, /* @__PURE__ */ import_react.default.createElement("span", { className: "grow" }, /* @__PURE__ */ import_react.default.createElement("strong", null, p.name), /* @__PURE__ */ import_react.default.createElement("span", { className: "note clip" }, (query.trim() && p.models.some((id) => matches(query, id)) ? p.models.filter((id) => matches(query, id)) : p.models).slice(0, 2).join(" · ") || p.baseUrl)), /* @__PURE__ */ import_react.default.createElement(Icon, { name: "next" })))))));
+  return /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment, null, /* @__PURE__ */ import_react.default.createElement("div", { className: "line wrap" }, /* @__PURE__ */ import_react.default.createElement(Button, { className: "plain", onClick: cancel }, /* @__PURE__ */ import_react.default.createElement(Icon, { name: "back" }), t("back")), /* @__PURE__ */ import_react.default.createElement("strong", { className: "grow title" }, t("addProvider")), /* @__PURE__ */ import_react.default.createElement(Button, { onClick: () => choose(custom) }, /* @__PURE__ */ import_react.default.createElement(Icon, { name: "plus" }), t("custom"))), /* @__PURE__ */ import_react.default.createElement(Search, { value: query, setValue: setQuery, label: t("search") }), /* @__PURE__ */ import_react.default.createElement("div", { className: "note" }, t("presets")), !found.length && /* @__PURE__ */ import_react.default.createElement("div", { className: "empty" }, t("noPreset")), groups(found, (p) => p.group, t).map(([group, entries]) => /* @__PURE__ */ import_react.default.createElement("div", { key: group }, /* @__PURE__ */ import_react.default.createElement("div", { className: "caption" }, group, " · ", entries.length), /* @__PURE__ */ import_react.default.createElement("div", { className: "directory" }, entries.map((p) => /* @__PURE__ */ import_react.default.createElement(Button, { className: "plain option", key: p.id, onClick: () => choose(p) }, /* @__PURE__ */ import_react.default.createElement("span", { className: "grow" }, /* @__PURE__ */ import_react.default.createElement("strong", null, p.name), /* @__PURE__ */ import_react.default.createElement("span", { className: "note clip" }, (query.trim() && p.models.some((id) => matches(query, id)) ? p.models.filter((id) => matches(query, id)) : p.models).slice(0, 2).join(" · ") || p.baseUrl)), /* @__PURE__ */ import_react.default.createElement(Icon, { name: "next" })))))));
 }
-function Editor({ initial, preset, cancel, save, remove, error, busy }) {
+function Editor({ t, initial, preset, cancel, save, remove, error, busy }) {
   const [draft, setDraft] = import_react.default.useState(initial);
   const [input, setInput] = import_react.default.useState("");
   const [confirm, setConfirm] = import_react.default.useState(false);
@@ -8933,11 +8933,11 @@ function Editor({ initial, preset, cancel, save, remove, error, busy }) {
   function submit() {
     const key = secret.current.value.trim();
     const next = appendModel(models, pending);
-    const problem = !draft.name.trim() && "请填写服务商名称。" || urlProblem(draft.baseUrl.trim(), key || !changed && initial.hasKey && !draft.clearKey) || !next.length && "请添加至少一个模型。";
+    const problem = !draft.name.trim() && t("nameRequired") || urlProblem(draft.baseUrl.trim(), key || !changed && initial.hasKey && !draft.clearKey, t) || !next.length && t("one");
     if (problem) return setIssue(problem);
     save({ ...draft, models: next }, key);
   }
-  return /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment, null, /* @__PURE__ */ import_react.default.createElement("div", { className: "line wrap" }, /* @__PURE__ */ import_react.default.createElement(Button, { className: "plain", onClick: cancel }, /* @__PURE__ */ import_react.default.createElement(Icon, { name: "back" }), "返回"), /* @__PURE__ */ import_react.default.createElement("strong", { className: "title grow" }, editing ? "编辑服务商" : "添加服务商"), /* @__PURE__ */ import_react.default.createElement("span", { className: "note" }, preset.name, initial.hidden && " · 已隐藏")), /* @__PURE__ */ import_react.default.createElement("label", null, "API 基础地址", /* @__PURE__ */ import_react.default.createElement(
+  return /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment, null, /* @__PURE__ */ import_react.default.createElement("div", { className: "line wrap" }, /* @__PURE__ */ import_react.default.createElement(Button, { className: "plain", onClick: cancel }, /* @__PURE__ */ import_react.default.createElement(Icon, { name: "back" }), t("back")), /* @__PURE__ */ import_react.default.createElement("strong", { className: "title grow" }, editing ? t("editProvider") : t("addProvider")), /* @__PURE__ */ import_react.default.createElement("span", { className: "note" }, preset.id === custom.id ? t("custom") : preset.name, initial.hidden && t("hiddenTag"))), /* @__PURE__ */ import_react.default.createElement("label", null, t("base"), /* @__PURE__ */ import_react.default.createElement(
     "input",
     {
       className: "mono",
@@ -8950,7 +8950,7 @@ function Editor({ initial, preset, cancel, save, remove, error, busy }) {
         patch({ baseUrl: e.target.value });
       }
     }
-  ), /* @__PURE__ */ import_react.default.createElement("span", { className: "note" }, "保留 /v1 等路径，不含 /chat/completions。仅环回地址可用 HTTP。"), changed && /* @__PURE__ */ import_react.default.createElement("span", { className: "danger" }, "地址已变更，原密钥不再沿用。")), /* @__PURE__ */ import_react.default.createElement("div", { className: "fields" }, /* @__PURE__ */ import_react.default.createElement("label", null, "服务商名称", /* @__PURE__ */ import_react.default.createElement("input", { value: draft.name, placeholder: "为此实例命名", onChange: (e) => patch({ name: e.target.value }) })), /* @__PURE__ */ import_react.default.createElement("label", null, "API 密钥", /* @__PURE__ */ import_react.default.createElement(
+  ), /* @__PURE__ */ import_react.default.createElement("span", { className: "note" }, t("baseHint")), changed && /* @__PURE__ */ import_react.default.createElement("span", { className: "danger" }, t("changed"))), /* @__PURE__ */ import_react.default.createElement("div", { className: "fields" }, /* @__PURE__ */ import_react.default.createElement("label", null, t("provider"), /* @__PURE__ */ import_react.default.createElement("input", { value: draft.name, placeholder: t("name"), onChange: (e) => patch({ name: e.target.value }) })), /* @__PURE__ */ import_react.default.createElement("label", null, t("key"), /* @__PURE__ */ import_react.default.createElement(
     "input",
     {
       type: "password",
@@ -8958,16 +8958,16 @@ function Editor({ initial, preset, cancel, save, remove, error, busy }) {
       autoComplete: "new-password",
       spellCheck: false,
       onChange: () => setIssue(""),
-      placeholder: changed ? "远程必填，本地可留空" : initial.hasKey ? "已配置，留空沿用" : "远程必填，本地可留空"
+      placeholder: changed ? t("keyHint") : initial.hasKey ? t("keep") : t("keyHint")
     }
-  ))), initial.hasKey && !changed && !urlProblem(draft.baseUrl.trim(), false) && /* @__PURE__ */ import_react.default.createElement("label", null, /* @__PURE__ */ import_react.default.createElement("input", { type: "checkbox", checked: !!draft.clearKey, onChange: (e) => patch({ clearKey: e.target.checked }) }), "清除本地服务密钥"), /* @__PURE__ */ import_react.default.createElement("div", { className: "line rule wrap" }, /* @__PURE__ */ import_react.default.createElement("strong", null, "模型 · ", models.length), /* @__PURE__ */ import_react.default.createElement("span", { className: "note" }, "隐藏后不再出现在主模型选择中")), examples.length > 0 && /* @__PURE__ */ import_react.default.createElement("div", { className: "line wrap samples" }, /* @__PURE__ */ import_react.default.createElement("span", { className: "note" }, "示例 · 可多选"), examples.map((id) => /* @__PURE__ */ import_react.default.createElement(Button, { key: id, "aria-pressed": selected.has(id), onClick: () => patch({
+  ))), initial.hasKey && !changed && !urlProblem(draft.baseUrl.trim(), false, t) && /* @__PURE__ */ import_react.default.createElement("label", null, /* @__PURE__ */ import_react.default.createElement("input", { type: "checkbox", checked: !!draft.clearKey, onChange: (e) => patch({ clearKey: e.target.checked }) }), t("clear")), /* @__PURE__ */ import_react.default.createElement("div", { className: "line rule wrap" }, /* @__PURE__ */ import_react.default.createElement("strong", null, t("models"), models.length), /* @__PURE__ */ import_react.default.createElement("span", { className: "note" }, t("hideHint"))), examples.length > 0 && /* @__PURE__ */ import_react.default.createElement("div", { className: "line wrap samples" }, /* @__PURE__ */ import_react.default.createElement("span", { className: "note" }, t("examples")), examples.map((id) => /* @__PURE__ */ import_react.default.createElement(Button, { key: id, "aria-pressed": selected.has(id), onClick: () => patch({
     models: selected.has(id) ? models.filter((m) => m.id !== id) : appendModel(models, id)
   }) }, /* @__PURE__ */ import_react.default.createElement(Icon, { name: selected.has(id) ? "tick" : "plus" }), /* @__PURE__ */ import_react.default.createElement("span", null, id)))), /* @__PURE__ */ import_react.default.createElement("div", { className: "line" }, /* @__PURE__ */ import_react.default.createElement(
     "input",
     {
       className: "mono grow",
-      placeholder: "自定义模型 ID，例如 org/model",
-      "aria-label": "自定义模型 ID",
+      placeholder: t("idHint"),
+      "aria-label": t("id"),
       spellCheck: false,
       value: input,
       onChange: (e) => setInput(e.target.value),
@@ -8978,38 +8978,39 @@ function Editor({ initial, preset, cancel, save, remove, error, busy }) {
         }
       }
     }
-  ), /* @__PURE__ */ import_react.default.createElement(Button, { disabled: !pending || duplicate, onClick: add }, duplicate ? "已添加" : "添加模型")), models.length > 0 ? /* @__PURE__ */ import_react.default.createElement("div", null, models.map((m) => /* @__PURE__ */ import_react.default.createElement("div", { className: "line row", key: m.id }, /* @__PURE__ */ import_react.default.createElement("span", { className: "grow mono" + (m.hidden ? " muted" : "") }, m.id, m.hidden && " · 已隐藏"), /* @__PURE__ */ import_react.default.createElement("label", { className: "note" }, "上下文 (tokens) ", /* @__PURE__ */ import_react.default.createElement(
+  ), /* @__PURE__ */ import_react.default.createElement(Button, { disabled: !pending || duplicate, onClick: add }, duplicate ? t("added") : t("addModel"))), models.length > 0 ? /* @__PURE__ */ import_react.default.createElement("div", null, models.map((m) => /* @__PURE__ */ import_react.default.createElement("div", { className: "line row", key: m.id }, /* @__PURE__ */ import_react.default.createElement("span", { className: "grow mono" + (m.hidden ? " muted" : "") }, m.id, m.hidden && t("hiddenTag")), /* @__PURE__ */ import_react.default.createElement("label", { className: "note" }, t("tokens"), " ", /* @__PURE__ */ import_react.default.createElement(
     "input",
     {
       type: "number",
       min: 1024,
       max: 1e8,
-      placeholder: "估算 131072",
+      placeholder: t("estimate"),
       style: { width: 132 },
-      "aria-label": `${m.id} 上下文窗口`,
+      "aria-label": `${m.id} ${t("context")}`,
       value: m.contextWindow ?? "",
       onChange: (e) => {
         const contextWindow = e.target.value === "" ? void 0 : Number(e.target.value);
         patch({ models: models.map((row) => row.id === m.id ? { ...row, contextWindow } : row) });
       }
     }
-  )), /* @__PURE__ */ import_react.default.createElement(Button, { className: "plain", onClick: () => patch({ models: toggleModel(models, m.id) }) }, m.hidden ? "恢复" : "隐藏"), /* @__PURE__ */ import_react.default.createElement(
+  )), /* @__PURE__ */ import_react.default.createElement(Button, { className: "plain", onClick: () => patch({ models: toggleModel(models, m.id) }) }, m.hidden ? t("restore") : t("hide")), /* @__PURE__ */ import_react.default.createElement(
     Button,
     {
       className: "plain danger",
-      "aria-label": `删除模型 ${m.id}`,
+      "aria-label": `${t("deleteModel")} ${m.id}`,
       onClick: () => patch({ models: models.filter((item) => item.id !== m.id) })
     },
-    "删除"
-  )))) : /* @__PURE__ */ import_react.default.createElement("div", { className: "note" }, editing ? "请至少保留一个模型。如需全部移除，请删除服务商。" : "请选择示例或输入模型 ID。"), (issue || error) && /* @__PURE__ */ import_react.default.createElement("div", { role: "alert", className: "danger" }, issue || error), confirm ? /* @__PURE__ */ import_react.default.createElement("div", { className: "line rule wrap", role: "alert" }, /* @__PURE__ */ import_react.default.createElement("span", { className: "grow" }, "删除「", initial.name, "」及其所有模型和密钥？此操作无法撤销。"), /* @__PURE__ */ import_react.default.createElement(Button, { onClick: () => setConfirm(false) }, "取消"), /* @__PURE__ */ import_react.default.createElement(Button, { className: "danger", onClick: () => remove(initial.id) }, "确认删除")) : /* @__PURE__ */ import_react.default.createElement("div", { className: "line rule wrap" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "grow" }, editing && /* @__PURE__ */ import_react.default.createElement(Button, { className: "plain danger", onClick: () => {
+    t("delete")
+  )))) : /* @__PURE__ */ import_react.default.createElement("div", { className: "note" }, editing ? t("keepOne") : t("choose")), (issue || error) && /* @__PURE__ */ import_react.default.createElement("div", { role: "alert", className: "danger" }, issue || error), confirm ? /* @__PURE__ */ import_react.default.createElement("div", { className: "line rule wrap", role: "alert" }, /* @__PURE__ */ import_react.default.createElement("span", { className: "grow" }, t("warning", { name: initial.name })), /* @__PURE__ */ import_react.default.createElement(Button, { onClick: () => setConfirm(false) }, t("cancel")), /* @__PURE__ */ import_react.default.createElement(Button, { className: "danger", onClick: () => remove(initial.id) }, t("confirm"))) : /* @__PURE__ */ import_react.default.createElement("div", { className: "line rule wrap" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "grow" }, editing && /* @__PURE__ */ import_react.default.createElement(Button, { className: "plain danger", onClick: () => {
     setIssue("");
     setConfirm(true);
-  } }, "删除服务商")), /* @__PURE__ */ import_react.default.createElement(Button, { onClick: cancel }, "取消"), /* @__PURE__ */ import_react.default.createElement(Button, { className: "primary", onClick: submit, disabled: !models.length && !pending }, busy ? "保存中…" : "保存")));
+  } }, t("remove"))), /* @__PURE__ */ import_react.default.createElement(Button, { onClick: cancel }, t("cancel")), /* @__PURE__ */ import_react.default.createElement(Button, { className: "primary", onClick: submit, disabled: !models.length && !pending }, busy ? t("saving") : t("save"))));
 }
 function Library({ data, busy, error, refresh, ...props }) {
-  return /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment, null, /* @__PURE__ */ import_react.default.createElement("fieldset", { disabled: busy, "aria-busy": busy }, error && /* @__PURE__ */ import_react.default.createElement("div", { className: "line wrap", role: "alert" }, /* @__PURE__ */ import_react.default.createElement("span", { className: "danger grow" }, error), /* @__PURE__ */ import_react.default.createElement(Button, { onClick: refresh }, "重新加载")), data ? /* @__PURE__ */ import_react.default.createElement(Providers, { ...props, providers: data.providers, refresh }) : busy && /* @__PURE__ */ import_react.default.createElement("div", { className: "note", role: "status" }, "正在加载 API 服务商…")));
+  const { t } = props;
+  return /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment, null, /* @__PURE__ */ import_react.default.createElement("fieldset", { disabled: busy, "aria-busy": busy }, error && /* @__PURE__ */ import_react.default.createElement("div", { className: "line wrap", role: "alert" }, /* @__PURE__ */ import_react.default.createElement("span", { className: "danger grow" }, error), /* @__PURE__ */ import_react.default.createElement(Button, { onClick: refresh }, t("reload"))), data ? /* @__PURE__ */ import_react.default.createElement(Providers, { ...props, providers: data.providers, refresh }) : busy && /* @__PURE__ */ import_react.default.createElement("div", { className: "note", role: "status" }, t("loading"))));
 }
-function Providers({ providers, presets: presets2, add, edit, update, refresh, hidden, switchView, status }) {
+function Providers({ t, providers, presets: presets2, add, edit, update, refresh, hidden, switchView, status }) {
   const [query, setQuery] = import_react.default.useState("");
   const catalog = new Map(presets2.map((p) => [p.id, p]));
   const mine = providers.filter((p) => !p.hidden);
@@ -9022,21 +9023,21 @@ function Providers({ providers, presets: presets2, add, edit, update, refresh, h
       p.baseUrl,
       preset?.name,
       preset?.keywords,
-      groupName(preset?.group),
+      groupName(preset?.group, t),
       ...p.models.filter((m) => !hidden || p.hidden || m.hidden).map((m) => m.id)
     );
   });
-  return /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment, null, /* @__PURE__ */ import_react.default.createElement("div", { className: "line wrap" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "line tabs", role: "group", "aria-label": "查看服务商" }, /* @__PURE__ */ import_react.default.createElement(Button, { className: "plain", "aria-pressed": !hidden, onClick: () => switchView(false) }, "API 服务商 ", mine.length), /* @__PURE__ */ import_react.default.createElement(Button, { className: "plain", "aria-pressed": hidden, onClick: () => switchView(true) }, "已隐藏 ", archived.length)), /* @__PURE__ */ import_react.default.createElement(Button, { className: "primary", onClick: add }, /* @__PURE__ */ import_react.default.createElement(Icon, { name: "plus" }), "添加服务商")), /* @__PURE__ */ import_react.default.createElement("div", { className: "line" }, /* @__PURE__ */ import_react.default.createElement(Search, { value: query, setValue: setQuery, label: "搜索服务商或模型 ID" }), /* @__PURE__ */ import_react.default.createElement(Button, { className: "plain", "aria-label": "刷新列表", title: "刷新列表", onClick: refresh }, /* @__PURE__ */ import_react.default.createElement(Icon, { name: "refresh" }))), status && /* @__PURE__ */ import_react.default.createElement("div", { className: "note", role: "status" }, status), !found.length ? /* @__PURE__ */ import_react.default.createElement("div", { className: "empty" }, /* @__PURE__ */ import_react.default.createElement(Icon, { name: "stack" }), query.trim() ? "没有匹配的 API 服务商或模型。" : hidden ? "暂无隐藏的 API 服务商或模型。" : "暂无可见的 API 服务商。") : /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment, null, /* @__PURE__ */ import_react.default.createElement("div", { className: "note" }, hidden ? "恢复服务商时，单独隐藏的模型会保持隐藏。" : "隐藏服务商或模型后，主模型选择中将不再显示。"), groups(found, (p) => catalog.get(p.preset)?.group).map(([group, items]) => /* @__PURE__ */ import_react.default.createElement("div", { key: group }, /* @__PURE__ */ import_react.default.createElement("div", { className: "caption" }, group, " · ", items.length), items.map((p) => {
+  return /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment, null, /* @__PURE__ */ import_react.default.createElement("div", { className: "line wrap" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "line tabs", role: "group", "aria-label": t("showProviders") }, /* @__PURE__ */ import_react.default.createElement(Button, { className: "plain", "aria-pressed": !hidden, onClick: () => switchView(false) }, t("providers"), " ", mine.length), /* @__PURE__ */ import_react.default.createElement(Button, { className: "plain", "aria-pressed": hidden, onClick: () => switchView(true) }, t("hidden"), " ", archived.length)), /* @__PURE__ */ import_react.default.createElement(Button, { className: "primary", onClick: add }, /* @__PURE__ */ import_react.default.createElement(Icon, { name: "plus" }), t("addProvider"))), /* @__PURE__ */ import_react.default.createElement("div", { className: "line" }, /* @__PURE__ */ import_react.default.createElement(Search, { value: query, setValue: setQuery, label: t("find") }), /* @__PURE__ */ import_react.default.createElement(Button, { className: "plain", "aria-label": t("refresh"), title: t("refresh"), onClick: refresh }, /* @__PURE__ */ import_react.default.createElement(Icon, { name: "refresh" }))), status && /* @__PURE__ */ import_react.default.createElement("div", { className: "note", role: "status" }, status), !found.length ? /* @__PURE__ */ import_react.default.createElement("div", { className: "empty" }, /* @__PURE__ */ import_react.default.createElement(Icon, { name: "stack" }), query.trim() ? t("noneFound") : hidden ? t("noneHidden") : t("noneVisible")) : /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment, null, /* @__PURE__ */ import_react.default.createElement("div", { className: "note" }, hidden ? t("restoreHint") : t("hiddenHint")), groups(found, (p) => catalog.get(p.preset)?.group, t).map(([group, items]) => /* @__PURE__ */ import_react.default.createElement("div", { key: group }, /* @__PURE__ */ import_react.default.createElement("div", { className: "caption" }, group, " · ", items.length), items.map((p) => {
     const concealed = p.models.filter((m) => m.hidden);
     const visible = p.models.filter((m) => !m.hidden);
     const partial = hidden && !p.hidden;
-    return /* @__PURE__ */ import_react.default.createElement("div", { className: "entry", key: p.id }, /* @__PURE__ */ import_react.default.createElement("div", { className: "line wrap" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "grow summary" }, /* @__PURE__ */ import_react.default.createElement("strong", null, p.name), /* @__PURE__ */ import_react.default.createElement("span", { className: "note" }, p.hidden ? "服务商已隐藏" : `${visible.length}/${p.models.length} 个模型可见`), /* @__PURE__ */ import_react.default.createElement("div", { className: "clip note" }, p.baseUrl)), /* @__PURE__ */ import_react.default.createElement("div", { className: "line" }, /* @__PURE__ */ import_react.default.createElement(Button, { onClick: () => edit(p) }, "编辑"), !partial && /* @__PURE__ */ import_react.default.createElement(Button, { className: "plain", onClick: () => update(
+    return /* @__PURE__ */ import_react.default.createElement("div", { className: "entry", key: p.id }, /* @__PURE__ */ import_react.default.createElement("div", { className: "line wrap" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "grow summary" }, /* @__PURE__ */ import_react.default.createElement("strong", null, p.name), /* @__PURE__ */ import_react.default.createElement("span", { className: "note" }, p.hidden ? t("providerHidden") : `${visible.length}/${p.models.length} ${t("visible")}`), /* @__PURE__ */ import_react.default.createElement("div", { className: "clip note" }, p.baseUrl)), /* @__PURE__ */ import_react.default.createElement("div", { className: "line" }, /* @__PURE__ */ import_react.default.createElement(Button, { onClick: () => edit(p) }, t("edit")), !partial && /* @__PURE__ */ import_react.default.createElement(Button, { className: "plain", onClick: () => update(
       { ...p, hidden: !p.hidden },
-      p.hidden ? "服务商已恢复" : "服务商已隐藏，可在“已隐藏”中恢复"
-    ) }, p.hidden ? "恢复" : "隐藏"))), partial ? concealed.map((m) => /* @__PURE__ */ import_react.default.createElement("div", { className: "line", key: m.id }, /* @__PURE__ */ import_react.default.createElement("span", { className: "mono muted grow" }, m.id), /* @__PURE__ */ import_react.default.createElement(Button, { className: "plain", onClick: () => update({ ...p, models: toggleModel(p.models, m.id) }, "模型已恢复") }, "恢复模型"))) : /* @__PURE__ */ import_react.default.createElement("div", { className: "line wrap samples" }, p.models.map((m) => /* @__PURE__ */ import_react.default.createElement("span", { className: m.hidden ? "muted" : "", key: m.id }, m.id, m.hidden && " · 已隐藏"))));
+      p.hidden ? t("restored") : t("undo")
+    ) }, p.hidden ? t("restore") : t("hide")))), partial ? concealed.map((m) => /* @__PURE__ */ import_react.default.createElement("div", { className: "line", key: m.id }, /* @__PURE__ */ import_react.default.createElement("span", { className: "mono muted grow" }, m.id), /* @__PURE__ */ import_react.default.createElement(Button, { className: "plain", onClick: () => update({ ...p, models: toggleModel(p.models, m.id) }, t("modelRestored")) }, t("restoreModel")))) : /* @__PURE__ */ import_react.default.createElement("div", { className: "line wrap samples" }, p.models.map((m) => /* @__PURE__ */ import_react.default.createElement("span", { className: m.hidden ? "muted" : "", key: m.id }, m.id, m.hidden && t("hiddenTag")))));
   })))));
 }
-function Deck({ request: request2, presets: presets2 = [] }) {
+function Deck({ t, request: request2, presets: presets2 = [] }) {
   const [data, setData] = import_react.default.useState(null);
   const [hidden, setHidden] = import_react.default.useState(false);
   const [adding, setAdding] = import_react.default.useState(false);
@@ -9064,8 +9065,8 @@ function Deck({ request: request2, presets: presets2 = [] }) {
       }
       setStatus(message || "");
     } catch (cause) {
-      const text = cause?.message || "操作失败，请重试。";
-      setError(payload.key ? text.replaceAll(payload.key, "••••") : text);
+      const text2 = cause?.message || t("failed");
+      setError(payload.key ? text2.replaceAll(payload.key, "••••") : text2);
     } finally {
       active.current = false;
       setBusy(false);
@@ -9075,9 +9076,10 @@ function Deck({ request: request2, presets: presets2 = [] }) {
   import_react.default.useEffect(() => {
     refresh();
   }, []);
-  return /* @__PURE__ */ import_react.default.createElement("section", { className: "mdk", "aria-label": "模型库" }, /* @__PURE__ */ import_react.default.createElement("style", null, styles), initial || adding ? /* @__PURE__ */ import_react.default.createElement("fieldset", { disabled: busy, "aria-busy": busy }, initial && error.includes("配置已更新") && /* @__PURE__ */ import_react.default.createElement(Button, { onClick: refresh }, "放弃本次编辑并重新加载"), initial ? /* @__PURE__ */ import_react.default.createElement(
+  return /* @__PURE__ */ import_react.default.createElement("section", { className: "mdk", "aria-label": t("api") }, /* @__PURE__ */ import_react.default.createElement("style", null, styles), initial || adding ? /* @__PURE__ */ import_react.default.createElement("fieldset", { disabled: busy, "aria-busy": busy }, initial && error.includes("配置已更新") && /* @__PURE__ */ import_react.default.createElement(Button, { onClick: refresh }, t("discard")), initial ? /* @__PURE__ */ import_react.default.createElement(
     Editor,
     {
+      t,
       initial,
       preset: presets2.find((p) => p.id === initial.preset) || custom,
       busy,
@@ -9086,12 +9088,13 @@ function Deck({ request: request2, presets: presets2 = [] }) {
         resetMessages();
         setInitial(null);
       },
-      save: (draft, key) => run(savePayload(data.revision, draft, key), "已保存"),
-      remove: (id) => run({ action: "delete", id, revision: data.revision }, "服务商已删除")
+      save: (draft, key) => run(savePayload(data.revision, draft, key), t("saved")),
+      remove: (id) => run({ action: "delete", id, revision: data.revision }, t("deleted"))
     }
   ) : /* @__PURE__ */ import_react.default.createElement(
     Catalog,
     {
+      t,
       presets: presets2,
       cancel: () => setAdding(false),
       choose: (preset) => setInitial(newProvider(preset, data.providers))
@@ -9099,13 +9102,14 @@ function Deck({ request: request2, presets: presets2 = [] }) {
   )) : /* @__PURE__ */ import_react.default.createElement(
     Library,
     {
+      t,
       data,
       busy,
       error,
       presets: presets2,
       refresh,
       hidden,
-      status: busy ? "正在更新…" : status,
+      status: busy ? t("updating") : status,
       switchView: (value) => {
         resetMessages();
         setHidden(value);
@@ -9177,6 +9181,715 @@ var styles = `
 .mdk .empty svg { width:28px; height:28px }
 `;
 
+// ui/Panel.jsx
+var import_react3 = __toESM(require("react"), 1);
+
+// ui/NativeCodex.jsx
+var import_react2 = __toESM(require("react"), 1);
+
+// ui/native-session.js
+var MAX_NATIVE_TEXT = 16e3;
+var types = /* @__PURE__ */ new Set(["user", "assistant", "tool", "error", "info"]);
+function validSnapshot(value, sessionId) {
+  return value && (value.sessionId === void 0 || value.sessionId === sessionId) && typeof value.bound === "boolean" && typeof value.running === "boolean" && (value.stopping === void 0 || typeof value.stopping === "boolean") && Array.isArray(value.events) && value.events.every((event) => types.has(event?.type) && typeof event.text === "string");
+}
+function createNativeSession(sessionId, rpc, publish) {
+  let snapshot = null, pending = null, error = null;
+  let revision = 0, disposed = false, timer;
+  let reading = false;
+  async function request2(action, text2) {
+    if (disposed || pending || !sessionId?.trim()) return false;
+    if (action === "status" && reading) return false;
+    if (action === "send") {
+      if (!snapshot || snapshot.running || error || !text2?.trim() || text2.length > MAX_NATIVE_TEXT) return false;
+    } else if (action === "reset") {
+      if (!snapshot || snapshot.running || error || !(snapshot.bound || snapshot.events.length)) return false;
+    } else if (action === "stop") {
+      if (!snapshot?.running || snapshot.stopping) return false;
+    } else if (action !== "status") return false;
+    clearTimeout(timer);
+    reading = action === "status";
+    const id = ++revision;
+    const payload = { sessionId, action };
+    if (action === "send") payload.text = text2;
+    if (action !== "status" || !snapshot) {
+      pending = action;
+      publish({ snapshot, pending, error: null });
+    }
+    let result;
+    try {
+      result = await rpc.call("/model-deck", "native", payload, AbortSignal.timeout(12e3));
+    } catch {
+    }
+    if (disposed || id !== revision) return false;
+    reading = false;
+    pending = null;
+    const accepted = result?.ok === true && validSnapshot(result.value, sessionId);
+    if (accepted) {
+      snapshot = result.value;
+      error = null;
+    } else {
+      const reason = result?.ok === false && result.error?.message;
+      error = typeof reason === "string" && reason ? reason : true;
+    }
+    if (snapshot?.running) timer = setTimeout(() => request2("status"), error ? 1800 : 450);
+    publish({ snapshot, pending, error });
+    return accepted;
+  }
+  return {
+    request: request2,
+    dispose() {
+      disposed = true;
+      clearTimeout(timer);
+    }
+  };
+}
+
+// ui/NativeCodex.jsx
+var css = `
+.mdk-native { box-sizing:border-box; display:flex; flex-direction:column; gap:10px; padding:clamp(10px,3vw,24px);
+  height:100%; min-width:0; max-width:960px; margin:auto; overflow:auto; overflow-wrap:anywhere;
+  font-size:14px; line-height:1.55; color:var(--dsw-alias-label-primary) }
+.mdk-native > * { flex:none; min-width:0 }
+.mdk-native .mn-row { display:flex; flex-wrap:wrap; gap:8px; align-items:center }
+.mdk-native .mn-note { font-size:13px; color:var(--dsw-alias-label-secondary) }
+.mdk-native .mn-title { font-size:16px; margin-inline-end:auto }
+.mdk-native .mn-error { color:var(--dsw-alias-state-error-primary) }
+.mdk-native button,.mdk-native textarea,.mdk-native .mn-feed { border:1px solid var(--dsw-alias-border-l2); border-radius:9px }
+.mdk-native button,.mdk-native textarea { background:transparent; color:inherit; font:inherit; padding:6px 12px }
+.mdk-native button:enabled { cursor:pointer }
+.mdk-native button:enabled:hover { background:var(--dsw-alias-interactive-bg-hover) }
+.mdk-native button.mn-send { background:var(--dsw-alias-button-primary-fill); color:var(--dsw-alias-label-primary-inverted) }
+.mdk-native button.mn-send:enabled:hover { background:var(--dsw-alias-button-primary-hover) }
+.mdk-native button:disabled { opacity:.5 }
+.mdk-native textarea { box-sizing:border-box; width:100%; resize:vertical; min-height:64px; max-height:35vh }
+.mdk-native .mn-feed { flex:1 0 130px; min-height:130px; overflow:auto; overscroll-behavior:contain; padding:12px; user-select:text }
+.mdk-native .mn-feed article + article { margin-top:14px }
+.mdk-native .mn-feed article div { white-space:pre-wrap }
+.mdk-native .mn-feed article[data-type=user] { background:var(--dsw-alias-interactive-bg-hover); border-radius:8px; padding:8px 12px }
+.mdk-native .mn-feed article[data-type=tool] div { font:13px/1.55 ui-monospace,monospace }
+.mdk-native progress { width:64px; height:6px; accent-color:var(--dsw-alias-button-primary-fill) }
+`;
+function NativeCodex(props) {
+  return /* @__PURE__ */ import_react2.default.createElement(NativeThread, { key: props.sessionId, ...props });
+}
+function NativeThread({ sessionId, rpc, zh, onBack }) {
+  const t = (cn, en) => zh ? cn : en;
+  const [draft, setDraft] = import_react2.default.useState("");
+  const [confirm, setConfirm] = import_react2.default.useState(false);
+  const [{ snapshot, pending, error }, setState] = import_react2.default.useState({});
+  const owner = import_react2.default.useRef(null);
+  const feed = import_react2.default.useRef(null);
+  const follow = import_react2.default.useRef(true);
+  import_react2.default.useEffect(() => {
+    const session = createNativeSession(sessionId, rpc, setState);
+    owner.current = session;
+    session.request("status");
+    return () => session.dispose();
+  }, [sessionId, rpc]);
+  const { bound, running, stopping, events = [] } = snapshot ?? {};
+  import_react2.default.useLayoutEffect(() => {
+    if (follow.current && feed.current) feed.current.scrollTop = feed.current.scrollHeight;
+  }, [snapshot]);
+  const ready = snapshot && !pending && !error && !running;
+  const canSend = ready && !confirm && draft.trim() && draft.length <= MAX_NATIVE_TEXT;
+  async function send() {
+    if (!canSend) return;
+    follow.current = true;
+    if (await owner.current.request("send", draft)) setDraft("");
+  }
+  const labels = {
+    user: t("你", "You"),
+    assistant: "Codex",
+    tool: t("工具", "Tool"),
+    error: t("错误", "Error"),
+    info: t("提示", "Info")
+  };
+  const status = pending === "stop" || stopping ? t("正在停止…", "Stopping…") : pending === "send" ? t("正在发送…", "Sending…") : pending === "reset" ? t("正在解绑…", "Unlinking…") : running ? t("运行中 · 返回不会停止", "Running · continues if you leave") : bound ? t("已绑定", "Linked") : snapshot ? t("未绑定", "Not linked") : error ? t("状态未知", "Status unknown") : t("同步中…", "Syncing…");
+  return /* @__PURE__ */ import_react2.default.createElement("section", { className: "mdk-native" }, /* @__PURE__ */ import_react2.default.createElement("style", null, css), /* @__PURE__ */ import_react2.default.createElement("div", { className: "mn-row" }, /* @__PURE__ */ import_react2.default.createElement("strong", { className: "mn-title" }, t("原生 Codex · 只读", "Native Codex · Read-only")), /* @__PURE__ */ import_react2.default.createElement("button", { type: "button", onClick: onBack }, t("← 返回模型模式", "← Back to model mode"))), /* @__PURE__ */ import_react2.default.createElement("div", { className: "mn-note" }, t(
+    "仅下方原生输入框有效，不走主聊天或账号池。首次发送才启动，可能产生费用。",
+    "Only the input below sends to Codex, outside main chat and the account pool. First send starts the CLI and may incur charges."
+  ), /* @__PURE__ */ import_react2.default.createElement("br", null), t(
+    "当前支持 Windows 版 Codex CLI 0.179.0（npm）。请先在本机登录并配置只读沙箱。工具可能读取工作区内容并发给模型。",
+    "Requires Codex CLI 0.179.0 (Windows, npm), local sign-in and a configured read-only sandbox. Tools may send workspace contents to the model."
+  ), /* @__PURE__ */ import_react2.default.createElement("br", null), t(
+    "本会话的原生历史独立。重启后发送可续用原线程，面板只显示本次运行的近期消息。",
+    "Native history is separate for this session. Sending after restart resumes the linked thread. Only recent messages since startup appear here."
+  )), /* @__PURE__ */ import_react2.default.createElement("div", { className: "mn-row" }, /* @__PURE__ */ import_react2.default.createElement("span", { role: "status" }, status), (running || pending) && /* @__PURE__ */ import_react2.default.createElement("progress", { "aria-label": status }), running ? /* @__PURE__ */ import_react2.default.createElement(
+    "button",
+    {
+      type: "button",
+      disabled: !!pending || stopping,
+      onClick: () => owner.current.request("stop")
+    },
+    t("停止", "Stop")
+  ) : !confirm && (bound || events.length > 0) && /* @__PURE__ */ import_react2.default.createElement(
+    "button",
+    {
+      type: "button",
+      disabled: !ready,
+      onClick: () => setConfirm(true)
+    },
+    bound ? t("解绑", "Unlink") : t("清空面板", "Clear panel")
+  )), confirm && /* @__PURE__ */ import_react2.default.createElement("div", { className: "mn-row" }, t(
+    "清空面板并解除本会话绑定？不会删除 Codex 历史。",
+    "Clear this panel and unlink this session? Codex history will not be deleted."
+  ), /* @__PURE__ */ import_react2.default.createElement("button", { type: "button", onClick: () => setConfirm(false) }, t("取消", "Cancel")), /* @__PURE__ */ import_react2.default.createElement("button", { type: "button", disabled: !ready, onClick: () => {
+    setConfirm(false);
+    owner.current.request("reset");
+  } }, t("确认", "Confirm"))), error && /* @__PURE__ */ import_react2.default.createElement("div", { role: "alert", className: "mn-error mn-row" }, error === true ? t("未能确认结果，请刷新状态后核对。", "Result unknown. Refresh status before retrying.") : error, /* @__PURE__ */ import_react2.default.createElement("button", { type: "button", onClick: () => owner.current.request("status") }, t("刷新状态", "Refresh status"))), /* @__PURE__ */ import_react2.default.createElement(
+    "div",
+    {
+      className: "mn-feed",
+      ref: feed,
+      tabIndex: 0,
+      role: "log",
+      "aria-label": t("原生对话及工具结果", "Native conversation and tool results"),
+      onScroll: ({ currentTarget: el }) => {
+        follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 32;
+      }
+    },
+    !events.length && snapshot && !running && /* @__PURE__ */ import_react2.default.createElement("span", { className: "mn-note" }, bound ? t("发送消息继续原生对话。", "Send a message to resume this thread.") : t("发送第一条消息以新建原生对话。", "Send your first message to start a native thread.")),
+    events.map(({ type, text: text2 }, i) => /* @__PURE__ */ import_react2.default.createElement(
+      "article",
+      {
+        key: i,
+        "data-type": type,
+        className: type === "error" ? "mn-error" : void 0
+      },
+      /* @__PURE__ */ import_react2.default.createElement("strong", null, labels[type]),
+      /* @__PURE__ */ import_react2.default.createElement("div", null, text2)
+    ))
+  ), /* @__PURE__ */ import_react2.default.createElement(
+    "textarea",
+    {
+      rows: 3,
+      value: draft,
+      maxLength: MAX_NATIVE_TEXT,
+      readOnly: pending === "send",
+      "aria-label": t("原生 Codex 输入框", "Native Codex input"),
+      placeholder: t("输入消息，Ctrl / ⌘ + Enter 发送", "Message Codex · Ctrl / ⌘ + Enter to send"),
+      onChange: (event) => setDraft(event.target.value),
+      onKeyDown: (event) => {
+        if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey) || event.nativeEvent?.isComposing) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (!event.repeat) send();
+      }
+    }
+  ), /* @__PURE__ */ import_react2.default.createElement("div", { className: "mn-row", style: { justifyContent: "flex-end" } }, /* @__PURE__ */ import_react2.default.createElement("span", { className: "mn-note" }, draft.length, " / ", MAX_NATIVE_TEXT), /* @__PURE__ */ import_react2.default.createElement("button", { type: "button", className: "mn-send", disabled: !canSend, onClick: send }, t("发送到 Codex", "Send to Codex"))));
+}
+
+// ui/routing.js
+var text = (value) => typeof value === "string" && value.trim() ? value : null;
+function mainSession({ byId } = {}) {
+  const viewed = Object.values(byId || {}).filter((row) => row?.retainedBy?.mainView > 0);
+  return viewed.length === 1 ? text(viewed[0].id) : null;
+}
+var scopes = ["session", "workspace", "task"];
+function scopedRouting(data, sessionId) {
+  if (!Array.isArray(data?.accounts) || !Array.isArray(data.pools) || !Array.isArray(data.rules)) {
+    throw new Error("Invalid routing snapshot");
+  }
+  const { last, taskSource } = data;
+  const task = sessionId && ["agent", "user"].includes(taskSource) ? text(data.task) : null;
+  const targets = { session: sessionId || null, workspace: sessionId ? text(data.cwd) : null, task };
+  const accounts = data.accounts.filter((a) => text(a?.provider) && text(a.id));
+  const labels = /* @__PURE__ */ new Set(), duplicates = /* @__PURE__ */ new Set();
+  for (const account of accounts) {
+    const key = JSON.stringify([account.provider, account.label]);
+    if (labels.has(key)) duplicates.add(key);
+    labels.add(key);
+  }
+  return {
+    targets,
+    taskSource: task ? taskSource : null,
+    last: sessionId && text(last?.provider) && text(last.accountId) && text(last.model) ? last : null,
+    accounts: accounts.map((a) => ({
+      ...a,
+      pooled: a.pooled === true,
+      label: !text(a.label) ? a.id : duplicates.has(JSON.stringify([a.provider, a.label])) ? `${a.label} · ${a.id}` : a.label,
+      windows: Array.isArray(a.windows) ? a.windows.filter((w) => text(w?.label)) : []
+    })),
+    rules: data.rules.filter((r) => text(r?.provider) && text(r.accountId) && scopes.includes(r.scope) && text(r.value) && r.value === targets[r.scope]),
+    pools: data.pools.filter((p) => text(p?.provider) && text(p.model) && Number.isInteger(p.count) && p.count >= 0)
+  };
+}
+function routingClient(rpc, sessionId) {
+  async function call(method, payload) {
+    const response = await rpc.call("/api", method, payload);
+    if (!response?.ok) throw new Error(response?.error?.message || "Routing unavailable");
+    return response.value;
+  }
+  async function write(method, payload) {
+    if (!sessionId || !(await call(method, payload))?.ok) throw new Error("Routing update failed");
+  }
+  return {
+    async load() {
+      return scopedRouting(await call("model-deck/routing", sessionId ? { sessionId } : {}), sessionId);
+    },
+    setRoute({ provider, scope, value, accountId }) {
+      return write("model-deck/set-route", { provider, scope, value, accountId });
+    },
+    setTask(task) {
+      return write("model-deck/set-task", { sessionId, task: task.trim() });
+    }
+  };
+}
+function providerPlan(data, provider) {
+  const accounts = data.accounts.filter((a) => a.provider === provider);
+  const options = accounts.filter((a) => a.pooled);
+  const rules = scopes.map((scope) => data.rules.find((r) => r.provider === provider && r.scope === scope));
+  return { accounts, options, rules, priority: rules.find(Boolean), pools: data.pools.filter((p) => p.provider === provider) };
+}
+function poolFor(pools, current) {
+  const provider = current?.provider === "deck-codex" ? "codex" : current?.provider;
+  return pools.find((p) => p.provider === provider && p.model === current?.model);
+}
+function percent(value) {
+  return Number.isFinite(value) && value >= 0 && value <= 100 ? `${+value.toFixed(2)}%` : null;
+}
+function localTime(ms, locale) {
+  if (!Number.isFinite(ms) || ms <= 0 || ms > 864e13) return null;
+  return new Date(ms).toLocaleString(locale, { dateStyle: "short", timeStyle: "short" });
+}
+
+// ui/Panel.jsx
+function Panel({ Accounts, tPanel: t, models, ...props }) {
+  const sessionId = props.useSessions?.(mainSession) || null;
+  const [mode, setMode] = import_react3.default.useState(props.useSessions ? "model" : "manage");
+  if (mode === "native" && sessionId) return /* @__PURE__ */ import_react3.default.createElement("div", { style: { height: "100%", minHeight: 0, overflow: "auto" } }, /* @__PURE__ */ import_react3.default.createElement(NativeCodex, { key: sessionId, sessionId, rpc: props.rpc, zh: t("language") === "zh", onBack: () => setMode("model") }));
+  return /* @__PURE__ */ import_react3.default.createElement("div", { className: "mdk-panel" }, /* @__PURE__ */ import_react3.default.createElement("style", null, styles2), /* @__PURE__ */ import_react3.default.createElement("nav", { className: "mdk-nav", "aria-label": t("title") }, ["model", "native", "manage"].map((id) => /* @__PURE__ */ import_react3.default.createElement(
+    "button",
+    {
+      type: "button",
+      key: id,
+      "aria-pressed": mode === id,
+      disabled: id === "native" && !sessionId,
+      onClick: () => setMode(id)
+    },
+    t(id)
+  ))), /* @__PURE__ */ import_react3.default.createElement("div", { className: "mdk-body" }, mode === "manage" ? /* @__PURE__ */ import_react3.default.createElement(Accounts, { ...props }) : /* @__PURE__ */ import_react3.default.createElement(
+    Routing,
+    {
+      key: sessionId,
+      sessionId,
+      t,
+      models,
+      rpc: props.rpc,
+      bridge: props.modelDeck,
+      manage: () => setMode("manage")
+    }
+  )));
+}
+function poolLabel(count, t) {
+  return count ? `${count} · ${t(count > 1 ? "active" : "single")}` : t("off");
+}
+function Overview({ data, directory, t }) {
+  const { last } = data;
+  const actual = last && data.accounts.find((a) => a.provider === last.provider && a.id === last.accountId);
+  const model = directory?.current;
+  const pool = poolFor(data.pools, model);
+  return /* @__PURE__ */ import_react3.default.createElement("div", { className: "mdk-grid mdk-box" }, /* @__PURE__ */ import_react3.default.createElement("div", null, /* @__PURE__ */ import_react3.default.createElement("small", null, t("last")), last ? /* @__PURE__ */ import_react3.default.createElement(import_react3.default.Fragment, null, /* @__PURE__ */ import_react3.default.createElement("strong", null, actual?.label || last.accountId), /* @__PURE__ */ import_react3.default.createElement("div", null, last.provider, " / ", last.model, " · ", localTime(last.at, t("language")) || t("missing"))) : t("none")), /* @__PURE__ */ import_react3.default.createElement("div", null, /* @__PURE__ */ import_react3.default.createElement("small", null, t("current")), model ? /* @__PURE__ */ import_react3.default.createElement(import_react3.default.Fragment, null, /* @__PURE__ */ import_react3.default.createElement("strong", null, model.provider, " / ", model.model), /* @__PURE__ */ import_react3.default.createElement("div", null, directory.routable === false ? t("notRoutable") : poolLabel(pool?.count, t))) : t("unavailable")));
+}
+function Task({ task, source, save, t }) {
+  const [value, setValue] = import_react3.default.useState(task || "");
+  if (source === "agent") return /* @__PURE__ */ import_react3.default.createElement("div", null, t("agent"), " · ", /* @__PURE__ */ import_react3.default.createElement("strong", null, task));
+  return /* @__PURE__ */ import_react3.default.createElement("div", { className: "mdk-line" }, /* @__PURE__ */ import_react3.default.createElement("label", null, t("classify"), " ", /* @__PURE__ */ import_react3.default.createElement("input", { maxLength: 80, value, placeholder: t("taskHint"), onChange: (e) => setValue(e.target.value) })), /* @__PURE__ */ import_react3.default.createElement("button", { type: "button", disabled: !value.trim() || value.trim() === task, onClick: () => save(value) }, t("setTask")), task && /* @__PURE__ */ import_react3.default.createElement("button", { type: "button", onClick: () => save("") }, t("clearTask")));
+}
+function Account({ account, t }) {
+  const { windows, usage } = account;
+  return /* @__PURE__ */ import_react3.default.createElement("article", { className: "mdk-account" }, /* @__PURE__ */ import_react3.default.createElement("div", { className: "mdk-line" }, /* @__PURE__ */ import_react3.default.createElement("strong", null, account.label), /* @__PURE__ */ import_react3.default.createElement("span", null, t(account.pooled ? "pooled" : "separate"))), /* @__PURE__ */ import_react3.default.createElement("div", { className: "mdk-grid" }, windows.length ? windows.map((w, i) => {
+    const label = /^(weekly|week|7d)$/i.test(w.label) ? t("weekly") : w.label === "short" ? t("short") : w.label;
+    const remaining = percent(w.remaining);
+    return /* @__PURE__ */ import_react3.default.createElement("div", { key: i }, /* @__PURE__ */ import_react3.default.createElement("div", { className: "mdk-line" }, label, " · ", t("remaining"), " ", /* @__PURE__ */ import_react3.default.createElement("strong", null, remaining || t("missing"))), remaining && /* @__PURE__ */ import_react3.default.createElement("meter", { "aria-label": `${label} ${t("remaining")}`, max: 100, value: w.remaining }), /* @__PURE__ */ import_react3.default.createElement("small", null, t("reset"), " · ", localTime(w.resetAt, t("language")) || t("missing")));
+  }) : /* @__PURE__ */ import_react3.default.createElement("small", null, t("quotaMissing"))), /* @__PURE__ */ import_react3.default.createElement("div", { className: "mdk-stats" }, ["input", "output", "cached", "requests", "hitRate"].map((key) => {
+    const n = usage?.[key];
+    const value = key === "hitRate" ? percent(n) : Number.isFinite(n) && n >= 0 ? n.toLocaleString(t("language")) : null;
+    return /* @__PURE__ */ import_react3.default.createElement("div", { key }, /* @__PURE__ */ import_react3.default.createElement("small", null, t(key)), value || t("missing"));
+  })));
+}
+function Provider({ data, provider, t, save, visibility, toggle }) {
+  const { accounts, options, priority, rules, pools } = providerPlan(data, provider);
+  const selected = options.find((a) => a.id === priority?.accountId);
+  return /* @__PURE__ */ import_react3.default.createElement("section", { className: "mdk-box" }, /* @__PURE__ */ import_react3.default.createElement("div", { className: "mdk-line" }, /* @__PURE__ */ import_react3.default.createElement("strong", null, provider), visibility && /* @__PURE__ */ import_react3.default.createElement(
+    "button",
+    {
+      type: "button",
+      role: "switch",
+      "aria-checked": !visibility.hidden,
+      onClick: () => toggle(provider, !visibility.hidden)
+    },
+    t("visible")
+  )), /* @__PURE__ */ import_react3.default.createElement("details", null, /* @__PURE__ */ import_react3.default.createElement("summary", null, t("pool"), " · ", pools.length || t("off")), pools.map((p) => /* @__PURE__ */ import_react3.default.createElement("div", { key: p.model }, p.model, " · ", poolLabel(p.count, t)))), data.targets.session && (options.length > 0 || priority) && /* @__PURE__ */ import_react3.default.createElement(import_react3.default.Fragment, null, /* @__PURE__ */ import_react3.default.createElement("div", null, t("next"), " · ", /* @__PURE__ */ import_react3.default.createElement("strong", null, priority ? `${t(priority.scope)} → ${selected?.label || t("gone")}` : t("auto"))), /* @__PURE__ */ import_react3.default.createElement("div", { className: "mdk-grid" }, scopes.map((scope, index) => {
+    const value = data.targets[scope];
+    const id = rules[index]?.accountId || "";
+    return /* @__PURE__ */ import_react3.default.createElement("label", { key: scope }, t(scope), /* @__PURE__ */ import_react3.default.createElement("select", { value: id, disabled: !value, onChange: (e) => save({ provider, scope, value, accountId: e.target.value }) }, /* @__PURE__ */ import_react3.default.createElement("option", { value: "" }, t(value ? "auto" : scope === "task" ? "noTask" : "unavailable")), id && !options.some((a) => a.id === id) && /* @__PURE__ */ import_react3.default.createElement("option", { disabled: true, value: id }, t("gone")), options.map((a) => /* @__PURE__ */ import_react3.default.createElement("option", { key: a.id, value: a.id }, a.label))), /* @__PURE__ */ import_react3.default.createElement("small", null, value));
+  }))), /* @__PURE__ */ import_react3.default.createElement("div", { className: "mdk-cards" }, accounts.map((account) => /* @__PURE__ */ import_react3.default.createElement(Account, { key: account.id, account, t }))));
+}
+function Routing({ sessionId, models, rpc, bridge, t, manage }) {
+  const client = routingClient(rpc, sessionId);
+  const [snapshot, setSnapshot] = import_react3.default.useState(null);
+  const [status, setStatus] = import_react3.default.useState("loading");
+  const generation = import_react3.default.useRef(0);
+  const busy = status === "loading" || status === "saving";
+  async function refresh(write, failure = "saveError") {
+    const version = ++generation.current;
+    setStatus(write ? "saving" : "loading");
+    let saved = false;
+    try {
+      if (write) {
+        await write();
+        saved = true;
+        if (version !== generation.current) return;
+      }
+      const [data2, directory2, visibility2] = await Promise.all([
+        client.load(),
+        Promise.resolve().then(() => sessionId && models()?.directoryFor(sessionId).load()).catch(() => null),
+        bridge.listProviderVisibility().catch(() => [])
+      ]);
+      if (version !== generation.current) return;
+      setSnapshot({ data: data2, directory: directory2, visibility: visibility2 });
+      setStatus(saved ? "saved" : "");
+    } catch {
+      if (version !== generation.current) return;
+      if (saved || !write) setSnapshot(null);
+      setStatus(saved ? "stale" : write ? failure : "loadError");
+    }
+  }
+  import_react3.default.useEffect(() => {
+    refresh();
+    return () => {
+      generation.current++;
+    };
+  }, [rpc, sessionId]);
+  const { data, directory, visibility } = snapshot || {};
+  const providers = data && [...new Set([...data.accounts, ...data.rules, ...data.pools].map((item) => item.provider))];
+  return /* @__PURE__ */ import_react3.default.createElement("div", { className: "mdk-routing" }, /* @__PURE__ */ import_react3.default.createElement("header", { className: "mdk-line" }, /* @__PURE__ */ import_react3.default.createElement("strong", null, t("title")), /* @__PURE__ */ import_react3.default.createElement("button", { type: "button", disabled: busy, onClick: () => refresh() }, t("refresh"))), /* @__PURE__ */ import_react3.default.createElement("small", null, t("hint")), !sessionId && /* @__PURE__ */ import_react3.default.createElement("p", null, t("noSession")), status && /* @__PURE__ */ import_react3.default.createElement("div", { className: "mdk-notice", role: busy || status === "saved" ? "status" : "alert" }, busy && /* @__PURE__ */ import_react3.default.createElement("progress", null), " ", t(status)), data && /* @__PURE__ */ import_react3.default.createElement("fieldset", { disabled: busy, "aria-busy": busy }, sessionId && /* @__PURE__ */ import_react3.default.createElement(Overview, { t, data, directory }), !data.accounts.length && /* @__PURE__ */ import_react3.default.createElement("div", { className: "mdk-box" }, t("empty"), /* @__PURE__ */ import_react3.default.createElement("button", { type: "button", onClick: manage }, t("manage"))), sessionId && data.accounts.length > 0 && /* @__PURE__ */ import_react3.default.createElement(import_react3.default.Fragment, null, /* @__PURE__ */ import_react3.default.createElement(
+    Task,
+    {
+      key: data.targets.task,
+      task: data.targets.task,
+      source: data.taskSource,
+      t,
+      save: (value) => refresh(() => client.setTask(value))
+    }
+  ), /* @__PURE__ */ import_react3.default.createElement("small", null, t("order"))), providers.map((provider) => /* @__PURE__ */ import_react3.default.createElement(
+    Provider,
+    {
+      key: provider,
+      provider,
+      data,
+      t,
+      visibility: visibility.find((v) => v.provider === provider),
+      toggle: (name, hidden) => refresh(() => bridge.setProviderVisibility(name, hidden), "visibilityError"),
+      save: (rule) => refresh(() => client.setRoute(rule))
+    }
+  ))));
+}
+var styles2 = `
+.mdk-panel { --edge:var(--dsw-alias-border-l2); --hover:var(--dsw-alias-interactive-bg-hover); display:flex; flex-direction:column; height:100%; min-height:0; background:var(--dsw-alias-bg-base); color:var(--dsw-alias-label-primary); font-size:14px; line-height:1.55 }
+.mdk-nav, .mdk-line { display:flex; flex-wrap:wrap; gap:8px; align-items:center }
+.mdk-nav { padding:calc(12px + var(--dsh-frame-top-clearance,0px)) 16px 12px calc(16px + var(--dsh-frame-leading-clearance,0px)); border-bottom:1px solid var(--edge) }
+.mdk-body { flex:1; min-height:0; overflow:auto }
+.mdk-routing { max-width:1000px; margin:auto; padding:16px 20px 48px; overflow-wrap:anywhere; font-variant-numeric:tabular-nums }
+.mdk-routing *, .mdk-nav button { box-sizing:border-box; min-width:0 }
+.mdk-nav button, .mdk-routing :is(button,input,select) { color:inherit; font:inherit; background:var(--dsw-alias-bg-base); border:1px solid var(--edge); border-radius:8px; padding:6px 10px; max-width:100% }
+.mdk-nav button, .mdk-routing :is(button,summary,select) { cursor:pointer }
+.mdk-nav button:disabled, .mdk-routing :is(button,input,select):disabled { opacity:.55; cursor:default }
+.mdk-nav button[aria-pressed=true], .mdk-nav button:enabled:hover, .mdk-routing button:enabled:hover { background:var(--hover) }
+.mdk-nav button[aria-pressed=true] { border-color:var(--dsw-alias-border-selected); font-weight:600 }
+.mdk-routing small { display:block; color:var(--dsw-alias-label-secondary); font-size:13px }
+.mdk-routing strong { font-weight:600 }
+.mdk-routing header strong { font-size:18px }
+.mdk-routing .mdk-line > strong:first-child { margin-inline-end:auto }
+.mdk-routing fieldset, .mdk-box, .mdk-grid, .mdk-cards, .mdk-account { display:grid; gap:12px; margin:0; padding:0; border:0 }
+.mdk-routing fieldset { margin-top:16px }
+.mdk-box { border:1px solid var(--edge); border-radius:12px; padding:16px }
+.mdk-grid { grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr)) }
+.mdk-cards { grid-template-columns:repeat(auto-fit,minmax(min(360px,100%),1fr)) }
+.mdk-account { padding:12px; border-radius:8px; background:var(--hover); align-content:start }
+.mdk-stats { display:flex; flex-wrap:wrap; gap:8px 16px }
+.mdk-routing :is(select,meter) { width:100%; display:block; margin:4px 0 }
+.mdk-notice { position:sticky; top:0; background:var(--dsw-alias-bg-base); padding:8px 0 }
+.mdk-routing [role=switch]::before { content:'○'; margin-inline-end:6px }
+.mdk-routing [aria-checked=true]::before { content:'✓' }
+`;
+
+// ui/panel-locale.js
+var panelLocale = {
+  zh: {
+    language: "zh",
+    api: "自定义 API",
+    retry: "重试",
+    refresh: "刷新",
+    model: "模型模式 · 账号调度",
+    native: "原生 Codex · 独立对话",
+    manage: "账号与用量",
+    title: "订阅与调度",
+    hint: "主对话仍使用 DSH 所选模型。模型显隐只影响选择器，不会退出账号。",
+    noSession: "请先打开一个 DSH 会话，再指定账号或使用独立对话。",
+    loading: "正在读取调度信息…",
+    saving: "正在保存…",
+    saved: "已保存，后续请求使用新设置。",
+    loadError: "无法读取调度信息。请检查插件和连接后刷新。",
+    saveError: "未能确认修改。请刷新后重试。",
+    stale: "修改已保存，未能读取最新状态，请刷新。",
+    unavailable: "暂无数据",
+    missing: "未上报",
+    last: "本会话上次实际使用",
+    none: "本会话暂无已记录的订阅请求",
+    current: "当前所选模型",
+    off: "未匹配订阅池",
+    single: "单账号，不自动切换",
+    active: "可自动切换",
+    notRoutable: "模型当前不可用",
+    pool: "模型池",
+    pooled: "已入池",
+    separate: "独立账号",
+    next: "后续请求",
+    auto: "自动",
+    order: "优先级：会话 → 工作区 → 任务。选“自动”清除此级指定。仅适用于支持该模型的池内账号。",
+    session: "当前会话",
+    workspace: "当前工作区",
+    task: "同类任务",
+    agent: "任务标识（Agent）",
+    classify: "本会话的任务分类",
+    setTask: "保存分类",
+    clearTask: "清除分类",
+    noTask: "请先保存分类",
+    taskHint: "例如：代码审查",
+    gone: "账号不可用",
+    empty: "尚无订阅账号。请在“账号与用量”中打开“账号管理”登录。",
+    remaining: "剩余",
+    reset: "恢复（本地）",
+    quotaMissing: "服务商暂未上报额度",
+    weekly: "每周",
+    short: "短期",
+    input: "输入",
+    output: "输出",
+    cached: "缓存读取",
+    requests: "请求",
+    hitRate: "缓存占输入",
+    visible: "在模型选择器中显示",
+    visibilityError: "未能更新模型显隐，请刷新或前往“账号与用量”重试。"
+  },
+  en: {
+    language: "en",
+    api: "Custom API",
+    retry: "Retry",
+    refresh: "Refresh",
+    model: "Model mode · Routing",
+    native: "Native Codex · Separate chat",
+    manage: "Accounts & usage",
+    title: "Subscriptions & routing",
+    hint: "Main chat keeps your DSH model. Hiding a model only removes it from the picker, without signing out.",
+    noSession: "Open a DSH session to assign an account or start a separate chat.",
+    loading: "Loading routing…",
+    saving: "Saving…",
+    saved: "Saved for future requests.",
+    loadError: "Routing unavailable. Check the plugin and connection, then refresh.",
+    saveError: "Could not confirm the change. Refresh and try again.",
+    stale: "Saved, but the latest state is unavailable. Please refresh.",
+    unavailable: "Unavailable",
+    missing: "Not reported",
+    last: "Last used in this session",
+    none: "No subscription request recorded for this session",
+    current: "Selected model",
+    off: "No matching pool",
+    single: "Single account, no switching",
+    active: "Automatic switching available",
+    notRoutable: "Model unavailable",
+    pool: "Model pool",
+    pooled: "In pool",
+    separate: "Standalone",
+    next: "Future requests",
+    auto: "Automatic",
+    order: "Priority: session → workspace → task. Automatic clears only this assignment. Only pooled accounts supporting the model apply.",
+    session: "This session",
+    workspace: "This workspace",
+    task: "Matching tasks",
+    agent: "Task identity (agent)",
+    classify: "Session task category",
+    setTask: "Save category",
+    clearTask: "Clear category",
+    noTask: "Save a category first",
+    taskHint: "e.g. Code review",
+    gone: "Account unavailable",
+    empty: "No accounts yet. Open Accounts & usage → Account management to sign in.",
+    remaining: "remaining",
+    reset: "Resets (local)",
+    quotaMissing: "Quota not reported by provider",
+    weekly: "Weekly",
+    short: "Short term",
+    input: "Input",
+    output: "Output",
+    cached: "Cache read",
+    requests: "Requests",
+    hitRate: "Cached input share",
+    visible: "Show in model picker",
+    visibilityError: "Could not change visibility. Refresh or retry in Accounts & usage."
+  }
+};
+
+// ui/api-locale.js
+var apiLocale = {
+  zh: {
+    custom: "自定义兼容服务",
+    domestic: "国内",
+    global: "海外",
+    local: "本地",
+    other: "自定义",
+    urlRequired: "请输入完整的 API 基础地址。",
+    urlInvalid: "请填写 HTTP(S) 地址，不要包含凭据、空格、参数或片段。",
+    https: "远程服务必须使用 HTTPS，只有环回地址可使用 HTTP。",
+    path: "请移除 /chat/completions，保留版本路径。",
+    required: "远程服务需要 API 密钥。",
+    back: "返回",
+    addProvider: "添加服务商",
+    search: "搜索预设、模型或关键词",
+    presets: "选择预设后可修改地址和模型。同一服务商可以添加多次。",
+    noPreset: "没有匹配的预设，可选择自定义兼容服务。",
+    nameRequired: "请填写服务商名称。",
+    one: "请添加至少一个模型。",
+    editProvider: "编辑服务商",
+    hiddenTag: " · 已隐藏",
+    base: "API 基础地址",
+    baseHint: "保留 /v1 等路径，不含 /chat/completions。仅环回地址可用 HTTP。",
+    changed: "地址已变更，原密钥不再沿用。",
+    provider: "服务商名称",
+    name: "为此实例命名",
+    key: "API 密钥",
+    keyHint: "远程必填，本地可留空",
+    keep: "已配置，留空沿用",
+    clear: "清除本地服务密钥",
+    models: "模型 · ",
+    hideHint: "隐藏后不再出现在主模型选择中",
+    examples: "示例 · 可多选",
+    idHint: "自定义模型 ID，例如 org/model",
+    id: "自定义模型 ID",
+    added: "已添加",
+    addModel: "添加模型",
+    tokens: "上下文 (tokens)",
+    estimate: "估算 131072",
+    context: "上下文窗口",
+    restore: "恢复",
+    hide: "隐藏",
+    deleteModel: "删除模型",
+    delete: "删除",
+    keepOne: "请至少保留一个模型。如需全部移除，请删除服务商。",
+    choose: "请选择示例或输入模型 ID。",
+    cancel: "取消",
+    confirm: "确认删除",
+    remove: "删除服务商",
+    saving: "保存中…",
+    save: "保存",
+    reload: "重新加载",
+    loading: "正在加载 API 服务商…",
+    showProviders: "查看服务商",
+    providers: "API 服务商",
+    hidden: "已隐藏",
+    find: "搜索服务商或模型 ID",
+    refresh: "刷新列表",
+    noneFound: "没有匹配的 API 服务商或模型。",
+    noneHidden: "暂无隐藏的 API 服务商或模型。",
+    noneVisible: "暂无可见的 API 服务商。",
+    restoreHint: "恢复服务商时，单独隐藏的模型会保持隐藏。",
+    hiddenHint: "隐藏服务商或模型后，主模型选择中将不再显示。",
+    providerHidden: "服务商已隐藏",
+    visible: "个模型可见",
+    edit: "编辑",
+    restored: "服务商已恢复",
+    undo: "服务商已隐藏，可在“已隐藏”中恢复",
+    modelRestored: "模型已恢复",
+    restoreModel: "恢复模型",
+    failed: "操作失败，请重试。",
+    discard: "放弃本次编辑并重新加载",
+    saved: "已保存",
+    deleted: "服务商已删除",
+    updating: "正在更新…",
+    api: "自定义 API",
+    warning: "删除「{name}」及其所有模型和密钥？此操作无法撤销。"
+  },
+  en: {
+    custom: "Custom compatible service",
+    domestic: "China",
+    global: "International",
+    local: "Local",
+    other: "Custom",
+    urlRequired: "Enter a complete API base URL.",
+    urlInvalid: "Use an HTTP(S) URL without credentials, spaces, queries or fragments.",
+    https: "Remote services require HTTPS. HTTP is only allowed on loopback.",
+    path: "Remove /chat/completions but keep the version path.",
+    required: "Remote services require an API key.",
+    back: "Back",
+    addProvider: "Add provider",
+    search: "Search presets, models or keywords",
+    presets: "Edit the URL and models after choosing a preset. You can add a provider more than once.",
+    noPreset: "No matching presets. Try a custom compatible service.",
+    nameRequired: "Enter a provider name.",
+    one: "Add at least one model.",
+    editProvider: "Edit provider",
+    hiddenTag: " · Hidden",
+    base: "API base URL",
+    baseHint: "Keep /v1 or similar paths, without /chat/completions. HTTP is for loopback only.",
+    changed: "URL changed. The old API key will not be reused.",
+    provider: "Provider name",
+    name: "Name this instance",
+    key: "API key",
+    keyHint: "Required for remote services",
+    keep: "Leave blank to reuse the saved key",
+    clear: "Clear the local service key",
+    models: "Models · ",
+    hideHint: "Hidden models are excluded from the model picker",
+    examples: "Examples · select multiple",
+    idHint: "Custom model ID, e.g. org/model",
+    id: "Custom model ID",
+    added: "Already added",
+    addModel: "Add model",
+    tokens: "Context (tokens)",
+    estimate: "Estimate: 131072",
+    context: "context window",
+    restore: "Restore",
+    hide: "Hide",
+    deleteModel: "Remove model",
+    delete: "Remove",
+    keepOne: "Keep at least one model, or delete the provider.",
+    choose: "Choose an example or enter a model ID.",
+    cancel: "Cancel",
+    confirm: "Confirm deletion",
+    remove: "Delete provider",
+    saving: "Saving…",
+    save: "Save",
+    reload: "Reload",
+    loading: "Loading API providers…",
+    showProviders: "View providers",
+    providers: "API providers",
+    hidden: "Hidden",
+    find: "Search providers or model IDs",
+    refresh: "Refresh list",
+    noneFound: "No matching providers or models.",
+    noneHidden: "No hidden providers or models.",
+    noneVisible: "No visible API providers.",
+    restoreHint: "Individually hidden models stay hidden when a provider is restored.",
+    hiddenHint: "Hidden providers and models do not appear in the model picker.",
+    providerHidden: "Provider hidden",
+    visible: "models visible",
+    edit: "Edit",
+    restored: "Provider restored",
+    undo: "Provider hidden. Restore it under Hidden.",
+    modelRestored: "Model restored",
+    restoreModel: "Restore model",
+    failed: "Operation failed. Try again.",
+    discard: "Discard edits and reload",
+    saved: "Saved",
+    deleted: "Provider deleted",
+    updating: "Updating…",
+    api: "Custom API",
+    warning: "Delete {name}, all its models and its key? This cannot be undone."
+  }
+};
+
 // ui/quota-ui.js
 var dock = "conversation.composer.dock";
 var AUTH_CHANNEL = "/api";
@@ -9199,8 +9912,8 @@ function isUnloadedRouteError(error) {
   if (typeof error === "object") {
     if (error.status === 404 || error.code === "NOT_FOUND" || error.code === "not-found") return true;
   }
-  const text = typeof error === "string" ? error : error.message || String(error);
-  return /\b404\b|not\s+found|unmounted|unknown\s+\/subscriptions-auth/i.test(text);
+  const text2 = typeof error === "string" ? error : error.message || String(error);
+  return /\b404\b|not\s+found|unmounted|unknown\s+\/subscriptions-auth/i.test(text2);
 }
 function createBadgeState() {
   let hasSucceeded = false;
@@ -9429,6 +10142,9 @@ function createSubscriptionContext(ctx, options = {}) {
     },
     register(spec, component) {
       if (disposed) return skip();
+      if (spec.name === "main" && spec.key === "subscriptions" && options.wrapPage) {
+        return track(ctx.slots.register(spec, options.wrapPage(component)));
+      }
       if (spec.name !== dock || spec.id !== "subscription-usage") {
         return track(ctx.slots.register(spec, component));
       }
@@ -9509,7 +10225,7 @@ function createSubscriptionContext(ctx, options = {}) {
 }
 
 // ui/subscription-mount.js
-function mountSubscriptions(ctx, { modelDeck, loadSubscriptions: loadSubscriptions2, wrapBadge: wrapBadge2 }) {
+function mountSubscriptions(ctx, { modelDeck, loadSubscriptions: loadSubscriptions2, wrapBadge: wrapBadge2, wrapPage }) {
   let mounted, pending, timer, error = null;
   let disposed = false;
   const listeners = /* @__PURE__ */ new Set();
@@ -9525,6 +10241,7 @@ function mountSubscriptions(ctx, { modelDeck, loadSubscriptions: loadSubscriptio
       candidate = createSubscriptionContext(ctx, {
         modelDeck,
         wrapBadge: wrapBadge2,
+        wrapPage,
         onRouteUnavailable(delay) {
           clearTimeout(timer);
           timer = setTimeout(() => candidate.resetRoute({ keepBackoff: true }), delay);
@@ -9822,7 +10539,7 @@ var presets = [
 
 // ui/main.jsx
 var DEGRADED_STYLE = { fontSize: "12px", opacity: 0.72, padding: "1px 8px", whiteSpace: "nowrap" };
-var BadgeErrorBoundary = class extends import_react2.default.Component {
+var BadgeErrorBoundary = class extends import_react4.default.Component {
   constructor(props) {
     super(props);
     this.state = { failed: false };
@@ -9832,7 +10549,7 @@ var BadgeErrorBoundary = class extends import_react2.default.Component {
   }
   render() {
     if (this.state.failed) {
-      return /* @__PURE__ */ import_react2.default.createElement(
+      return /* @__PURE__ */ import_react4.default.createElement(
         "span",
         {
           className: "mdk-quota-degraded",
@@ -9848,9 +10565,9 @@ var BadgeErrorBoundary = class extends import_react2.default.Component {
 };
 function wrapBadge(Component, badgeState) {
   return function GuardedSubscriptionUsageBadge(props) {
-    const [status, setStatus] = import_react2.default.useState(() => badgeState.get());
-    import_react2.default.useEffect(() => badgeState.subscribe(setStatus), []);
-    return /* @__PURE__ */ import_react2.default.createElement(BadgeErrorBoundary, null, /* @__PURE__ */ import_react2.default.createElement(Component, { ...props }), status.degraded && status.showFallback && /* @__PURE__ */ import_react2.default.createElement(
+    const [status, setStatus] = import_react4.default.useState(() => badgeState.get());
+    import_react4.default.useEffect(() => badgeState.subscribe(setStatus), []);
+    return /* @__PURE__ */ import_react4.default.createElement(BadgeErrorBoundary, null, /* @__PURE__ */ import_react4.default.createElement(Component, { ...props }), status.degraded && status.showFallback && /* @__PURE__ */ import_react4.default.createElement(
       "span",
       {
         className: "mdk-quota-degraded",
@@ -9879,20 +10596,28 @@ async function request(payload) {
 var main_default = {
   inject: ["slots", "connection", "locale"],
   apply(ctx) {
+    const namespace = "modelDeck.panel";
+    ctx.effect(() => ctx.locale.register(namespace, panelLocale));
+    const t = ctx.locale.bind(namespace);
+    ctx.effect(() => ctx.locale.register("modelDeck.api", apiLocale));
+    const apiText = ctx.locale.bind("modelDeck.api");
     const modelDeck = createModelDeckBridge(request);
     const subscriptions = mountSubscriptions(ctx, {
       loadSubscriptions: () => loadSubscriptions(),
       wrapBadge,
-      modelDeck
+      modelDeck,
+      wrapPage: (Accounts) => function Subscriptions(props) {
+        return /* @__PURE__ */ import_react4.default.createElement(Panel, { ...props, Accounts, tPanel: t, models: () => ctx.get("modelDirectories") });
+      }
     });
     ctx.slots.inject("settings.section", () => ctx.slots.register({
       name: "settings.section",
       id: "model-deck",
       order: 73,
-      label: () => "模型库"
+      label: () => t("api")
     }, function Library2() {
-      const error = import_react2.default.useSyncExternalStore(subscriptions.subscribe, subscriptions.getError);
-      return /* @__PURE__ */ import_react2.default.createElement(import_react2.default.Fragment, null, error && /* @__PURE__ */ import_react2.default.createElement("p", { role: "alert" }, error, " ", /* @__PURE__ */ import_react2.default.createElement("button", { type: "button", onClick: subscriptions.retry }, "重试")), /* @__PURE__ */ import_react2.default.createElement(Deck, { request, presets }));
+      const error = import_react4.default.useSyncExternalStore(subscriptions.subscribe, subscriptions.getError);
+      return /* @__PURE__ */ import_react4.default.createElement(import_react4.default.Fragment, null, error && /* @__PURE__ */ import_react4.default.createElement("p", { role: "alert" }, error, " ", /* @__PURE__ */ import_react4.default.createElement("button", { type: "button", onClick: subscriptions.retry }, t("retry"))), /* @__PURE__ */ import_react4.default.createElement(Deck, { t: apiText, request, presets }));
     }));
   }
 };

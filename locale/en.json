@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Model Deck",
-    "description": "Manage OpenAI-compatible APIs, model visibility, and integrated five-provider subscription login, quota, and usage history in DSH."
+    "description": "Route subscriptions by session, workspace or task. View model pools, quotas and cache usage. Keep DSH model mode, open a separate read-only native Codex chat, or add custom APIs. MIT-NC, non-commercial use only."
   }
 }

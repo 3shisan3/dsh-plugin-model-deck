@@ -13,7 +13,7 @@ const vendor = await build({
 const vendorFactory = `() => { const module = {exports:{}}; const exports = module.exports;\n${vendor.outputFiles[0].text}\nreturn module.exports; }`
 
 await writeFile('client.js', [
-  '// Built from ui/main.jsx · MIT',
+  '// Built from ui/main.jsx · Model Deck MIT-NC (custom non-commercial; bundled subscriptions remain MIT)',
   'window.__ModuleLoader__.load({id: "dsh-plugin-model-deck", factory(require) {',
   `const loadSubscriptions = ${vendorFactory};`,
   'const module = {exports:{}};', result.outputFiles[0].text, 'return module.exports.default;', '}});', ''
