@@ -56,6 +56,7 @@ function createMiniReact({ onFocusTrack } = {}) {
       constructor(props) { this.props = props; this.state = {} }
       render() { return this.props.children ?? null }
     },
+    cloneElement(child, props) { return { ...child, props: { ...child.props, ...props } } },
     createElement(type, props, ...children) {
       const flat = children.flat(Infinity).filter(c => c !== null && c !== undefined && c !== false && c !== true)
       return {
@@ -431,7 +432,7 @@ function loadSourcePlugin({ fetchImpl, rpcCall, initialStorage = {}, withLayout 
     inject: () => () => {},
   }
   plugin.apply(ctx)
-  assert.ok(sections.some(entry => entry.spec.id === 'model-deck'), 'registers model-deck settings section')
+  assert.equal(slots.some(s => s.name.startsWith('settings.')), false, 'no settings entries')
   return {
     React, mount, sections, mainPages, sidebarEntries, dockSlots, slots, activeSlots,
     storageMap, win, selectedPanels, openedUrls, confirmCalls, focusedElements, load,
@@ -525,21 +526,27 @@ function okManageFetch(providerHidden = {
   }
 }
 
-test('model library section keeps custom API management only', async () => {
+test('custom API management loads only inside the Account management disclosure', async () => {
   const manageCalls = []
-  const fetchImpl = async (_url, init) => {
-    const payload = JSON.parse(init.body)
-    manageCalls.push(payload)
-    if (payload.action === 'list') return okJson({ revision: 1, providers: [] })
-    return errJson(400, { error: 'unexpected action' })
-  }
-
-  const { React, mount, sections } = loadSourcePlugin({ fetchImpl, rpcCall: subscriptionsRpc() })
-  const section = sections.find(entry => entry.spec.id === 'model-deck')
-  const rendered = mount(() => React.createElement(section.comp))
+  const { React, mount, mainPages } = loadSourcePlugin({
+    fetchImpl: okManageFetch(undefined, manageCalls), rpcCall: subscriptionsRpc(),
+  })
+  await settle()
+  const page = mainPages.find(entry => entry.spec.key === 'subscriptions')
+  const rendered = mount(() => React.createElement(page.comp, page.spec.inject()))
   await rendered.flush()
-
-  const tree = rendered.getTree()
+  const disclosure = () => findAll(rendered.getTree(), n => n.type === 'button' && textOf(n) === '自定义 API')
+  assert.equal(disclosure().length, 1)
+  assert.doesNotMatch(textOf(tabPanelOf(rendered.getTree(), 'usage')), /自定义 API|添加服务商/)
+  await openAccountsTab(rendered)
+  assert.equal(disclosure()[0].props['aria-expanded'], false)
+  assert.equal(manageCalls.some(call => call.action === 'list'), false)
+  disclosure()[0].props.onClick()
+  await rendered.flush()
+  assert.equal(disclosure()[0].props['aria-expanded'], true)
+  const tree = findAll(tabPanelOf(rendered.getTree(), 'accounts'), n => n.props.id === disclosure()[0].props['aria-controls'])[0]
+  assert.equal(tree.props.hidden, false)
+  assert.equal(manageCalls.filter(call => call.action === 'list').length, 1)
   assert.equal(findAll(tree, n => n.props.role === 'switch').length, 0, 'no visibility switch in the model library')
   assert.equal(findAll(tree, n => n.type === 'section' && n.props['aria-label'] === '用量总览').length, 0, 'no usage overview panel')
   assert.equal(findAll(tree, n => n.type === 'section' && n.props['aria-label'] === '服务商显示').length, 0, 'no provider visibility panel')
@@ -563,7 +570,7 @@ test('registers left-sidebar main Subscriptions page only, never global Settings
   })
   await settle()
 
-  assert.deepEqual(sections.map(s => s.spec.id), ['model-deck'], 'global settings only registers model-deck')
+  assert.deepEqual(sections, [], 'no global settings section for either subscriptions or custom API')
   assert.equal(slots.some(s => s.name === 'settings.section' && s.id === 'subscriptions'), false, 'no global settings.section for subscriptions')
   assert.equal(slots.some(s => s.name === 'settings.section.icon' && s.id === 'subscriptions'), false, 'no global settings.section.icon for subscriptions')
 
@@ -638,6 +645,8 @@ test('main Subscriptions page renders five provider cards with visibility switch
   // Default open to Usage dashboard tab; Account management tabpanel is mounted but hidden.
   const tablist = findAll(initialTree, n => n.props.role === 'tablist' && n.props.className === 'dsh-subscriptions-page-tabs')[0]
   assert.ok(tablist, 'renders top-level Subscriptions tablist')
+  assert.deepEqual(findAll(initialTree, n => n.props.role === 'tab').map(textOf), ['用量看板', '账号管理'])
+  assert.equal(findAll(initialTree, n => n.props.className === 'mdk-nav').length, 0)
   assert.equal(pageTabOf(initialTree, 'usage').props['aria-selected'], true, 'opens Usage dashboard by default')
   assert.equal(pageTabOf(initialTree, 'accounts').props['aria-selected'], false)
   assert.equal(tabPanelOf(initialTree, 'usage').props.hidden, false, 'Usage tabpanel visible initially')
@@ -972,6 +981,7 @@ test('failed visibility toggle shows a readable error and retries through the ma
   const props = mainPage.spec.inject()
   const rendered = mount(() => React.createElement(mainPage.comp, props))
   await rendered.flush()
+  await openAccountsTab(rendered)
 
   const card = () => findAll(rendered.getTree(), n => n.props['data-subscription-provider'] === 'codex')[0]
   const toggle = () => findAll(card(), n => n.props.role === 'switch')[0]
@@ -1012,6 +1022,7 @@ test('failed visibility read shows a readable hint with a retry button', async (
   const props = mainPage.spec.inject()
   const rendered = mount(() => React.createElement(mainPage.comp, props))
   await rendered.flush()
+  await openAccountsTab(rendered)
 
   const card = findAll(rendered.getTree(), n => n.props['data-subscription-provider'] === 'codex')[0]
   assert.equal(findAll(card, n => n.props.role === 'switch')[0].props.disabled, true)
@@ -1030,22 +1041,16 @@ test('failed visibility read shows a readable hint with a retry button', async (
   rendered.unmount()
 })
 
-test('provider conflict blocks subscription UI but not API management', async () => {
+test('provider conflict registers neither duplicate subscription slots nor a separate API entry', async () => {
+  const actions = []
   const fetchImpl = async (_url, init) => {
-    const payload = JSON.parse(init.body)
-    if (payload.action === 'list') return okJson({ revision: 1, providers: [] })
+    actions.push(JSON.parse(init.body).action)
     return errJson(409, { error: '插件冲突' })
   }
-  const { React, mount, sections, mainPages, sidebarEntries } = loadSourcePlugin({ fetchImpl, rpcCall: subscriptionsRpc() })
-  const section = sections.find(entry => entry.spec.id === 'model-deck')
-  const rendered = mount(() => React.createElement(section.comp))
-  await rendered.flush()
-  assert.match(textOf(rendered.getTree()), /插件冲突/)
-  assert.equal(sections.length, 1)
-  assert.equal(mainPages.length, 0)
-  assert.equal(sidebarEntries.length, 0)
-  assert.match(textOf(rendered.getTree()), /添加服务商/)
-  rendered.unmount()
+  const { slots } = loadSourcePlugin({ fetchImpl, rpcCall: subscriptionsRpc() })
+  await settle()
+  assert.deepEqual(actions, ['subscription-provider-list'])
+  assert.deepEqual(slots, [])
 })
 
 test('connected-first card display: show/hide unbound providers, show all, reset auto, persist, and never touch model visibility', async () => {
@@ -1204,6 +1209,7 @@ test('busy and errored unbound providers promote to visible cards and cannot be 
   const mainPage = mainPages.find(entry => entry.spec.key === 'subscriptions')
   const rendered = mount(() => React.createElement(mainPage.comp, mainPage.spec.inject()))
   await rendered.flush()
+  await openAccountsTab(rendered)
 
   // Direct login from More providers promotes Claude while busy and locks hiding.
   const claudeMoreLogin = findAll(rendered.getTree(), n => n.type === 'button' && n.props['data-more-login'] === 'claude')[0]
@@ -1263,6 +1269,7 @@ test('first-time empty state offers direct binding entry and tolerates broken/bl
   const mainPage = plugin.mainPages.find(entry => entry.spec.key === 'subscriptions')
   const rendered = plugin.mount(() => plugin.React.createElement(mainPage.comp, mainPage.spec.inject()))
   await rendered.flush()
+  await openAccountsTab(rendered)
 
   const emptyBanner = findAll(rendered.getTree(), n => n.props['data-subscriptions-empty-state'] === 'true')[0]
   assert.ok(emptyBanner, 'renders direct-binding empty state when zero accounts are connected')

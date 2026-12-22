@@ -4,13 +4,16 @@ import { EventEmitter } from 'node:events'
 import { PassThrough } from 'node:stream'
 import { setImmediate as tick } from 'node:timers/promises'
 import { resolve } from 'node:path'
+import { createRequire, registerHooks } from 'node:module'
+import { pathToFileURL } from 'node:url'
 import { registerNative } from '../host/native.js'
 
 const owner = { principal: { kind: 'owner' } }
 const profile = 'model_deck_readonly'
-function fixture(t, mode = '', store = {}) {
+function fixture(t, mode = '', store = {}, mount) {
   const children = [], calls = []
-  let handler, dispose, disposeSession
+  let handler, dispose, turn = 0
+  const hooks = {}
   const sessions = new Map(['a', 'b'].map(id => [id, { id, cwd: resolve(id) }]))
   const scope = {
     sessions, workingDirectory: { get: session => session.cwd },
@@ -19,13 +22,13 @@ function fixture(t, mode = '', store = {}) {
       async modifyRecord(key, update) { store[key] = await update(store[key]) },
     },
     connection: { rpc: { handle(channel, fn) { assert.equal(channel, '/model-deck'); handler = fn } } },
-    on(name, fn) { assert.equal(name, 'session/disposed'); disposeSession = fn },
+    on(name, fn) { hooks[name] = fn },
     effect(start) { dispose = start() },
   }
   function spawn(cwd) {
     const child = Object.assign(new EventEmitter(), { stdin: new PassThrough(), stdout: new PassThrough() })
     children.push(child)
-    const threadId = 'thread-' + children.length
+    let threadId = 'thread-' + children.length
     const turnId = 'turn-1'
     const write = obj => child.stdout.write(JSON.stringify(obj) + '\n')
     child.notify = (method, params, id) => write({ id, method, params: { threadId, turnId, ...params } })
@@ -45,6 +48,7 @@ function fixture(t, mode = '', store = {}) {
       } })
       if (method === 'windowsSandbox/readiness') reply({ status: mode === 'unsafe' ? 'updateRequired' : 'ready' })
       if (method === 'thread/resume' && mode === 'lost') return write({ id, error: { message: 'PRIVATE' } })
+      if (method === 'thread/resume') threadId = params.threadId
       if (method === 'thread/start' || method === 'thread/resume') reply({
         cwd, runtimeWorkspaceRoots: [cwd], thread: { id: params.threadId ?? threadId, status: { type: 'idle' }, ephemeral: false, cwd },
         sandbox: { type: 'readOnly', networkAccess: mode === 'network' }, approvalPolicy: 'never',
@@ -59,90 +63,133 @@ function fixture(t, mode = '', store = {}) {
     })
     return child
   }
-  registerNative({ inject: (_, fn) => fn(scope) }, spawn)
-  t.after(() => dispose())
-  const rpc = (action, sessionId = 'a', extra = {}, peer = owner) => handler('native', { action, sessionId, ...extra }, undefined, peer)
-  const send = id => rpc('send', id, { text: 'hello' })
-  const status = async id => { await tick(); return (await rpc('status', id)).value }
-  return { calls, rpc, send, status, children, store, sessions, dispose, disposeSession }
+  if (mount) mount(scope, spawn)
+  else {
+    registerNative({ inject: (_, fn) => fn(scope) }, request => request.loop, spawn)
+    t.after(() => dispose())
+  }
+  const rpc = (action, sessionId = 'a', extra = {}, peer = owner) => handler('native',
+    { action, sessionId, provider: 'codex', ...extra }, undefined, peer)
+  const enable = (sessionId, enabled = true) => rpc('set-mode', sessionId, { enabled })
+  const status = async id => (await rpc('status', id)).value
+  async function chat({ sessionId = 'a', text = 'hello', controller = new AbortController(), step = 1,
+    source = {}, request = {}, number = ++turn, chunks = [] } = {}) {
+    const signal = controller.signal
+    const message = { id: 'msg-' + number, role: 'user', content: [{ type: 'text', text }],
+      source: { kind: 'user', rpcId: 'rpc-' + number, ...source } }
+    const messages = [message]
+    const agent = { session: sessions.get(sessionId) }
+    await hooks['agent/pre-step']({ agent, signal, turn: number, step, messages, modelSelection: { provider: 'codex' } },
+      async () => ({ kind: 'enter', messages }))
+    const stream = hooks['llm/stream']({ loop: true, sessionId, signal, provider: 'codex', messages, ...request }, () => ['pool'])
+    for await (const chunk of stream) chunks.push(chunk)
+    return chunks
+  }
+  return { calls, rpc, chat, enable, status, children, store, sessions, dispose, disposeSession: hooks['session/disposed'] }
 }
 
-test('native: lazy, owner only; forbid parameters, unknown sessions and oversized requests', async t => {
+test('native: owner and provider required, old endpoints removed, no arbitrary inputs', async t => {
   const f = fixture(t)
-  for (const action of ['status', 'reset', 'stop']) assert.equal((await f.rpc(action)).value.running, false)
-  for (const extra of [{ cwd: '/' }, { command: 'test' }, { threadId: 'test' }, { text: 'x'.repeat(16001) }]) {
-    assert.equal((await f.rpc('send', 'a', { text: 'test', ...extra })).ok, false)
+  assert.deepEqual(await f.status(), { running: false, enabled: false, bound: false })
+  for (const extra of [{ cwd: '/' }, { command: 'test' }, { threadId: 'test' }, { text: 'x' }, { provider: 'grok' }, { enabled: 1 }]) {
+    assert.equal((await f.rpc('set-mode', 'a', { enabled: true, ...extra })).ok, false)
   }
-  assert.equal((await f.rpc('send', 'a', { text: 'test' }, { principal: { kind: 'guest' } })).ok, false)
-  assert.equal((await f.send('unknown')).ok, false)
+  assert.equal((await f.rpc('set-mode', 'a', { enabled: true }, { principal: { kind: 'guest' } })).ok, false)
+  assert.equal((await f.rpc('send', 'a', { text: 'hello' })).ok, false)
+  assert.equal((await f.rpc('stop')).ok, false)
+  assert.equal((await f.enable('unknown')).ok, false)
+  assert.deepEqual(await f.chat(), ['pool'])
+  await f.enable()
+  assert.equal((await f.chat({ text: 'x'.repeat(16001) })).at(-1).reason.kind, 'error')
   assert.equal(f.children.length, 0)
 })
 
-test('native: live deltas, tool output, thread isolation and serialized admission', async t => {
+test('native: exclude non-owner, retry, timer, subagent, tools, other providers and auxiliary requests', async t => {
   const f = fixture(t)
-  const [first, duplicate, second] = await Promise.all([f.send(), f.send(), f.send('b')])
-  assert.ok(first.value.running && !duplicate.ok && second.value.running)
+  await f.enable()
+  for (const opts of [{ source: { principal: { kind: 'guest' } } }, { source: { rpcId: undefined } },
+    { source: { kind: 'retry' } }, { source: { kind: 'schedule' } }, { step: 2 }, { sessionId: 'b' },
+    { request: { provider: 'deck-codex' } }, { request: { provider: 'grok' } }, { request: { loop: false } },
+    { request: { purpose: 'title' } }, { request: { purpose: 'compaction' } }]) {
+    assert.deepEqual(await f.chat(opts), ['pool'])
+  }
+  f.sessions.get('a').header = { origin: 'subagent' }
+  assert.equal((await f.enable()).ok, false)
+  assert.deepEqual(await f.chat(), ['pool'])
+  assert.equal(f.children.length, 0)
+})
+
+test('native: stream, isolate sessions, serialize admission, reject replay and interrupt', async t => {
+  const f = fixture(t)
+  await f.enable(); await f.enable('b')
+  const chunks = [], controller = new AbortController()
+  const first = f.chat({ chunks }), duplicate = f.chat({ number: 1 }), second = f.chat({ sessionId: 'b', controller })
+  await tick()
+  assert.equal((await duplicate).at(-1).reason.kind, 'error')
+  assert.equal((await f.status()).running, true)
   assert.equal((await f.rpc('reset')).ok, false)
-  assert.equal((await f.status()).events.at(-1).text, 'early')
+  assert.equal((await f.enable('a', false)).ok, false)
+  assert.equal(chunks.at(-1).text, 'early')
   const [a, b] = f.children
   a.notify('item/agentMessage/delta', { itemId: 'msg', delta: ' more' })
   a.notify('item/agentMessage/delta', { itemId: 'x', turnId: 'other', delta: 'PRIVATE' })
   a.notify('item/agentMessage/delta', { itemId: 'x', threadId: 'other', delta: 'PRIVATE' })
-  assert.equal((await f.status()).events.at(-1).text, 'early more')
-  a.notify('item/completed', { item: { type: 'agentMessage', id: 'msg', text: 'final' } })
-  const item = { type: 'commandExecution', command: 'dir', id: 'cmd' }
-  a.notify('item/started', { item })
-  a.notify('item/commandExecution/outputDelta', { itemId: 'cmd', delta: 'partial' })
-  assert.match((await f.status()).events.at(-1).text, /partial/)
-  a.notify('item/completed', { item: { ...item, aggregatedOutput: 'result', status: 'completed', exitCode: 0 } })
+  a.notify('item/completed', { item: { type: 'agentMessage', id: 'msg', text: 'early more!' } })
+  a.notify('item/commandExecution/outputDelta', { itemId: 'cmd', delta: 'PRIVATE' })
   a.complete()
-  const value = await f.status()
-  assert.equal(value.running, false)
-  assert.deepEqual(value.events.map(e => e.text), ['hello', 'final', '$ dir\nresult\n[completed 0]'])
-  assert.equal((await f.status('b')).events.length, 2)
-  assert.equal((await f.rpc('stop', 'b')).value.stopping, true)
-  assert.equal((await f.status('b')).running, false)
+  assert.equal((await first).at(-1).reason.kind, 'stop')
+  assert.equal(chunks.at(-2).block.text, 'early more!')
+  assert.doesNotMatch(JSON.stringify(chunks), /PRIVATE/)
+  assert.equal((await f.status()).running, false)
+  assert.equal((await f.status('b')).running, true)
+  controller.abort()
+  assert.equal((await second).at(-1).reason.kind, 'aborted')
   assert.deepEqual(f.calls.find(c => c.method === 'turn/interrupt').params, { threadId: 'thread-2', turnId: 'turn-1' })
   assert.equal(b.exitCode, 0)
 })
 
-test('native: persistent binding only, no history replay, fail closed on resume, reset', async t => {
+test('native: persistent choice, legacy binding opt-in, no fallback, reset after cwd change', async t => {
   const f = fixture(t)
-  await f.send(); await tick(); f.children[0].complete(); await tick(); await f.dispose()
+  await f.enable()
+  const result = f.chat(); await tick(); f.children[0].complete(); await result; await f.dispose()
   assert.doesNotMatch(JSON.stringify(f.store), /hello|early/)
   const g = fixture(t, 'lost', f.store)
-  assert.equal((await g.status()).bound, true)
-  await g.send()
-  const failed = await g.status()
-  assert.match(failed.events.at(-1).text, /恢复/)
+  assert.deepEqual(await g.status(), { enabled: true, bound: true, running: false })
+  const failed = await g.chat()
+  assert.match(failed.at(-1).reason.failure.message, /恢复/)
   assert.doesNotMatch(JSON.stringify(failed), /PRIVATE|thread-1/)
   assert.ok(!g.calls.some(c => c.method === 'thread/start'))
   await g.dispose()
+  const row = Object.values(f.store['model-deck/native'].payload)[0]
+  delete row.enabled; delete row.provider
   const h = fixture(t, '', f.store)
-  await h.send(); await tick()
+  assert.deepEqual(await h.chat(), ['pool'])
+  await h.enable()
+  const resumed = h.chat(); await tick()
   assert.equal(h.calls.find(c => c.method === 'thread/resume').params.threadId, 'thread-1')
   const turn = h.calls.find(c => c.method === 'turn/start').params
   assert.equal(turn.cwd, resolve('a'))
   assert.equal(turn.permissions, profile)
   assert.equal(turn.approvalPolicy, 'never')
   assert.deepEqual(turn.input, [{ type: 'text', text: 'hello', text_elements: [] }])
-  h.children[0].complete(); await tick()
+  h.children[0].complete(); await resumed
   h.sessions.get('a').cwd = resolve('changed')
-  assert.equal((await h.send()).ok, false)
-  assert.equal((await h.rpc('reset')).value.bound, false)
+  assert.match((await h.chat()).at(-1).reason.failure.message, /目录/)
+  assert.deepEqual((await h.rpc('reset')).value, { enabled: true, bound: false, running: false })
 })
 
 for (const mode of ['network', 'unsafe', 'mcp', 'profile']) test(`native: reject ${mode} before turn`, async t => {
   const f = fixture(t, mode)
-  await f.send()
-  assert.equal((await f.status()).events.at(-1).type, 'error')
+  await f.enable()
+  assert.equal((await f.chat()).at(-1).reason.kind, 'error')
   assert.ok(!f.calls.some(c => c.method === 'turn/start'))
   assert.equal(f.children[0].exitCode, 0)
 })
 
 test('native: deny all approvals and unknown methods, bound output, suppress errors', async t => {
   const f = fixture(t)
-  await f.send(); await tick()
+  await f.enable()
+  const result = f.chat(); await tick()
   const a = f.children[0]
   a.notify('item/commandExecution/requestApproval', {}, 'cmd')
   a.notify('item/fileChange/requestApproval', {}, 'file')
@@ -152,19 +199,95 @@ test('native: deny all approvals and unknown methods, bound output, suppress err
     { decision: 'decline' }, { decision: 'decline' }, { permissions: {}, scope: 'turn' }, -32601,
   ])
   for (let i = 0; i < 80; i++) a.notify('item/agentMessage/delta', { itemId: 'a' + i, delta: 'x'.repeat(20000) })
-  a.notify('error', { error: { message: 'PRIVATE' }, willRetry: false })
-  const value = await f.status()
-  assert.ok(value.events.length <= 64 && value.events.reduce((n, e) => n + e.text.length, 0) <= 64000)
-  assert.equal(value.events.at(-1).type, 'error')
+  const value = await result
+  assert.equal(value.at(-1).reason.kind, 'error')
   assert.doesNotMatch(JSON.stringify(value), /PRIVATE/)
 })
 
 test('native: stop during initialize and dispose live processes', async t => {
   const f = fixture(t, 'stall')
-  await f.send(); await f.rpc('stop')
-  assert.equal((await f.status()).running, false)
-  await f.send(); await f.send('b')
+  await f.enable(); await f.enable('b')
+  const controller = new AbortController()
+  const first = f.chat({ controller }); await tick(); controller.abort()
+  assert.equal((await first).at(-1).reason.kind, 'aborted')
+  const more = Promise.all([f.chat(), f.chat({ sessionId: 'b' })]); await tick()
   f.disposeSession(f.sessions.get('a'))
-  await f.dispose()
+  await f.dispose(); await more
   assert.ok(f.children.every(c => c.exitCode === 0))
+})
+
+const cli = process.env.DSH_ROOT && resolve(process.env.DSH_ROOT, 'apps/cli')
+test('DSH: real agent pre-step → prepared llm/stream → two native turns, toggle and resume', {
+  skip: !cli && 'Set DSH_ROOT to a built DSH checkout',
+}, async t => {
+  const req = createRequire(resolve(cli, 'package.json'))
+  const modules = new Map(['cordis', 'dsh-llm', 'dsh-agent'].map(name => {
+    const id = '@deepseek-ai/' + name
+    return [id, pathToFileURL(req.resolve(id)).href]
+  }))
+  const hooks = registerHooks({ resolve(id, ctx, next) {
+    return modules.has(id) ? { shortCircuit: true, url: modules.get(id) } : next(id, ctx)
+  } })
+  t.after(() => hooks.deregister())
+  t.mock.method(globalThis, 'fetch', () => assert.fail('network forbidden'))
+  const { Context } = await import('@deepseek-ai/cordis')
+  const { LlmAdapter, LlmRuntime, isAgentLoopRequest, markAgentLoopRequest, createUserMessage } = await import('@deepseek-ai/dsh-llm')
+  const { agentEvents } = await import('@deepseek-ai/dsh-agent')
+  const ctx = new Context()
+  await ctx.plugin(LlmRuntime)
+  t.after(() => ctx.fiber.dispose())
+  let pooled = 0
+  class Pool extends LlmAdapter {
+    providerInfo(id) { return { id, name: id } }
+    async *stream() { pooled++; yield { type: 'finish', reason: { kind: 'stop' } } }
+  }
+  ctx.llm.registerAdapter(['codex'], new Pool())
+  const f = fixture(t, '', {}, (scope, spawn) => {
+    for (const name of ['sessions', 'credentials', 'connection', 'workingDirectory']) {
+      ctx.reflect.provide(name, scope[name])
+    }
+    registerNative(ctx, isAgentLoopRequest, spawn)
+  })
+  await tick()
+  const agent = { session: f.sessions.get('a') }
+  const modelSelection = { provider: 'codex', model: 'fixture' }
+  async function request(turn, text) {
+    const signal = new AbortController().signal
+    const input = createUserMessage({ content: [{ type: 'text', text }], source: { kind: 'user', rpcId: 'id-' + turn } })
+    const reminder = createUserMessage({ content: [{ type: 'text', text: 'PRIVATE CONTEXT' }], source: { kind: 'runtime-context' } })
+    const messages = [input, reminder]
+    await agentEvents(ctx, agent).waterfall('agent/pre-step', { modelSelection, turn, step: 1, signal, messages },
+      async () => ({ kind: 'enter', messages }))
+    const call = await ctx.llm.prepareCall(modelSelection, signal)
+    const history = ['system', 'user', 'assistant', 'tool'].map(role => ({ role, source: { kind: role === 'assistant' ? 'model' : role },
+      content: [{ type: 'text', text: 'PRIVATE' }] }))
+    const options = markAgentLoopRequest(Object.freeze({ ...call.config, signal, sessionId: 'a', messages: [...history, ...messages] }))
+    const chunks = []
+    for await (const chunk of call.stream(options)) chunks.push(chunk)
+    return chunks
+  }
+  assert.equal((await f.enable()).value.enabled, true)
+  for (const [turn, text] of [[1, 'first'], [2, 'second'], [4, 'again']]) {
+    if (turn === 4) {
+      assert.deepEqual((await f.enable('a', false)).value, { enabled: false, bound: true, running: false })
+      const result = await request(3, 'pool')
+      assert.equal(result.at(-1).reason.kind, 'stop', JSON.stringify(result))
+      assert.equal(pooled, 1)
+      await f.enable()
+    }
+    const answer = request(turn, text)
+    await tick()
+    const child = f.children.at(-1)
+    assert.ok(child && child.exitCode == null, 'native route entered')
+    child.complete()
+    const chunks = await answer
+    assert.deepEqual(chunks.map(c => c.type), ['block-start', 'text-delta', 'block-end', 'finish'])
+    assert.equal(chunks.at(-1).reason.kind, 'stop')
+  }
+  assert.equal(pooled, 1)
+  assert.equal(f.calls.filter(c => c.method === 'thread/start').length, 1)
+  assert.deepEqual(f.calls.filter(c => c.method === 'thread/resume').map(c => c.params.threadId), ['thread-1', 'thread-1'])
+  assert.deepEqual(f.calls.filter(c => c.method === 'turn/start').map(c => c.params.input),
+    ['first', 'second', 'again'].map(text => [{ type: 'text', text, text_elements: [] }]))
+  assert.doesNotMatch(JSON.stringify(f.calls), /PRIVATE/)
 })

@@ -313,7 +313,23 @@ function Providers({ t, providers, presets, add, edit, update, refresh, hidden, 
   </>
 }
 
-export default function Deck({ t, request, presets = [] }) {
+export default function Deck(props) {
+  const controls = React.useId()
+  const [expanded, setExpanded] = React.useState(false)
+  const [mounted, setMounted] = React.useState(false)
+  return <section className="mdk">
+    <style>{styles}</style>
+    <Button className="disclosure" aria-expanded={expanded} aria-controls={controls}
+      onClick={() => { setMounted(true); setExpanded(value => !value) }}>
+      <Icon name="next" />{props.t('api')}
+    </Button>
+    <div id={controls} hidden={!expanded}>
+      {mounted && <ApiManager {...props} />}
+    </div>
+  </section>
+}
+
+function ApiManager({ t, request, presets = [] }) {
   const [data, setData] = React.useState(null)
   const [hidden, setHidden] = React.useState(false)
   const [adding, setAdding] = React.useState(false)
@@ -354,8 +370,7 @@ export default function Deck({ t, request, presets = [] }) {
   const refresh = () => run({ action: 'list' })
   React.useEffect(() => { refresh() }, [])
 
-  return <section className="mdk" aria-label={t('api')}>
-    <style>{styles}</style>
+  return <>
     {initial || adding ? <fieldset disabled={busy} aria-busy={busy}>
       {initial && error.includes('配置已更新') && <Button onClick={refresh}>{t('discard')}</Button>}
       {initial ? <Editor t={t} initial={initial} preset={presets.find(p => p.id === initial.preset) || custom}
@@ -371,7 +386,7 @@ export default function Deck({ t, request, presets = [] }) {
       add={() => { resetMessages(); setAdding(true) }}
       edit={p => { resetMessages(); setInitial(p) }}
       update={(p, message) => run(savePayload(data.revision, p), message)} />}
-  </section>
+  </>
 }
 
 const styles = `
@@ -404,6 +419,9 @@ const styles = `
 .mdk :is(input,button) { font:inherit; color:inherit; background:transparent; border:1px solid var(--edge); border-radius:8px; padding:6px 10px }
 .mdk button { display:inline-flex; justify-content:center; align-items:center; gap:5px; cursor:pointer; font-size:.94em; max-width:100%; line-height:1.4 }
 .mdk button.plain { border-color:transparent; padding:6px 8px }
+.mdk button.disclosure { width:100%; justify-content:flex-start; padding:9px 12px; font-weight:600 }
+.mdk button.disclosure[aria-expanded=true] { margin-bottom:10px }
+.mdk button.disclosure[aria-expanded=true] svg { transform:rotate(90deg) }
 .mdk button.option { text-align:start; padding:9px 8px }
 .mdk button:enabled:hover, .mdk button[aria-pressed=true] { background:var(--tint) }
 .mdk button.primary { background:var(--dsw-alias-button-primary-fill,var(--ink)); color:var(--dsw-alias-label-primary-inverted,Canvas); font-weight:600; padding:7px 12px }

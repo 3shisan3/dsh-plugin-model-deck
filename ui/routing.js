@@ -6,6 +6,11 @@ export function mainSession({ byId } = {}) {
   return viewed.length === 1 ? text(viewed[0].id) : null
 }
 
+export const providerNames = new Map([
+  ['codex', 'Codex'], ['claude', 'Claude'], ['grok', 'Grok'],
+  ['copilot', 'GitHub Copilot'], ['google-ai-ultra', 'Google AI Ultra'],
+])
+
 export const scopes = ['session', 'workspace', 'task']
 export function scopedRouting(data, sessionId) {
   if (!Array.isArray(data?.accounts) || !Array.isArray(data.pools) || !Array.isArray(data.rules)) {

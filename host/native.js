@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { isAbsolute } from 'node:path'
 import { NativeError, requireSafe, launch } from './native-rpc.js'
-import { append, run } from './native-turn.js'
+import { interceptChat, mainSession, promptText, startJob } from './native-chat.js'
 
 const endpoint = 'native'
 const hash = value => createHash('sha256').update(value).digest('hex')
@@ -12,108 +12,124 @@ function bindings(record) {
   return { ...map }
 }
 
-function snapshot(sessionId, state) {
-  const events = []
-  let remaining = 64000
-  for (let i = state.events.length - 1; i >= 0; i--) {
-    const { type, text } = state.events[i]
-    remaining -= text.length
-    if (remaining < 0) break
-    events.unshift({ type, text })
-  }
-  return { sessionId, running: !!state.job, stopping: !!state.job?.stopping, bound: !!state.threadId, events }
+const key = 'model-deck/native'
+const moved = '工作目录已变更，请手动重置绑定。'
+
+// 0.4.0 rows contain only {threadId, directory}. Never opt those users in.
+function decode(row) {
+  if (row === undefined) return { enabled: false }
+  requireSafe(row && typeof row.directory === 'string' && /^[a-f0-9]{64}$/.test(row.directory) &&
+    (row.provider === 'codex' && typeof row.enabled === 'boolean' ||
+      row.provider === undefined && row.enabled === undefined && row.threadId !== undefined) &&
+    (row.threadId === undefined || typeof row.threadId === 'string' && /^[a-z0-9_-]{1,128}$/i.test(row.threadId)),
+  '线程记录异常。')
+  return { ...row, enabled: row.enabled === true }
 }
 
-export function registerNative(ctx, spawn = launch) {
+export function registerNative(ctx, isLoop, spawn = launch) {
   ctx.inject(['connection', 'sessions', 'workingDirectory'], scope => {
     if (!scope.connection?.rpc?.handle || !scope.sessions || !scope.workingDirectory) return
-    const states = new Map()
+    const jobs = new Map()
+    const attempts = new WeakMap()
     let closed = false, queue = Promise.resolve()
-    const key = 'model-deck/native'
-    async function processAction({ sessionId, action, text }, signal) {
-      const session = scope.sessions.get(sessionId)
-      requireSafe(session && session.id === sessionId, '请先打开当前会话。')
+    function serialize(operation) {
+      const task = queue.then(operation)
+      queue = task.catch(() => {})
+      return task
+    }
+
+    async function access(session, signal) {
+      const id = hash(session.id)
       const cwd = scope.workingDirectory.get(session)
-      requireSafe(typeof cwd === 'string' && isAbsolute(cwd), '会话缺少工作目录。')
+      const state = decode(bindings(await scope.credentials.readRecord(key))[id])
       function check() {
-        requireSafe(!closed && scope.sessions.get(sessionId) === session && scope.workingDirectory.get(session) === cwd,
+        signal?.throwIfAborted()
+        requireSafe(!closed && scope.sessions.get(session.id) === session && scope.workingDirectory.get(session) === cwd,
           '会话或目录已变更。')
       }
-      const id = hash(sessionId)
-      const directory = hash(cwd)
-      let state = states.get(sessionId)
-      if (!state) {
-        const stored = bindings(await scope.credentials.readRecord(key))[id]
-        if (stored !== undefined) requireSafe(typeof stored?.threadId === 'string' && /^[a-z0-9_-]{1,128}$/i.test(stored.threadId), '线程记录异常。')
-        state = { cwd, directory: stored ? stored.directory : directory, threadId: stored?.threadId, events: [] }
-      }
       check()
-      signal?.throwIfAborted()
-      states.set(sessionId, state)
-      async function bind(threadId) {
+      const directory = typeof cwd === 'string' && isAbsolute(cwd) ? hash(cwd) : undefined
+      async function save(enabled, threadId, target = directory) {
+        requireSafe(target, '会话缺少工作目录。')
         await scope.credentials.modifyRecord(key, async current => {
           check()
           const map = bindings(current)
-          if (threadId) {
-            requireSafe(!map[id] && !Object.values(map).some(entry => entry.threadId === threadId), '原生线程绑定冲突。')
-            map[id] = { threadId, directory }
-          } else {
-            requireSafe(map[id]?.threadId === state.threadId, '原生线程绑定已变更，请重新打开会话。')
-            delete map[id]
-          }
+          const prior = decode(map[id])
+          requireSafe(prior.threadId === state.threadId && prior.enabled === state.enabled && prior.directory === state.directory,
+            '原生线程绑定已变更，请刷新。')
+          if (threadId) requireSafe(!Object.entries(map).some(([k, v]) => k !== id && v.threadId === threadId),
+            '原生线程绑定冲突。')
+          if (enabled || threadId) map[id] = { provider: 'codex', enabled, directory: target, ...(threadId && { threadId }) }
+          else delete map[id]
           return { kind: 'grant', payload: map }
         })
-        state.threadId = threadId
+        Object.assign(state, { enabled, threadId, directory: target })
       }
-      if (action === 'stop') state.job?.stop()
-      if (action === 'reset') {
-        requireSafe(!state.job, '请先停止当前回合。')
-        if (state.threadId) await bind(undefined)
-        state.events.length = 0
-        state.directory = directory
-        state.cwd = cwd
-      }
-      if (action === 'send') {
-        requireSafe(!state.job, '当前会话的原生回合仍在运行。')
-        requireSafe(state.directory === directory, '工作目录已变更，请手动重置绑定。')
-        requireSafe([...states.values()].filter(s => s.job).length < 4, '原生会话并发已达上限。')
-        append(state.events, 'user', text)
-        const job = state.job = {}
-        job.done = run({ job, state, text, spawn, bind, check })
-          .catch(() => append(state.events, 'error', '原生回合异常。'))
-          .finally(() => { state.job = null })
-      }
-      return snapshot(sessionId, state)
+      return { state, check, save, cwd, directory }
     }
+
+    async function processAction({ sessionId, action, enabled }, signal) {
+      const session = scope.sessions.get(sessionId)
+      requireSafe(mainSession(session) && session.id === sessionId, '请先打开当前主会话。')
+      const { state, save, directory } = await access(session, signal)
+      const running = jobs.has(sessionId)
+      if (action === 'status' && state.enabled) {
+        requireSafe(typeof isLoop === 'function', '当前 DSH 不支持原生主聊天，请升级。')
+      }
+      if (action !== 'status') {
+        requireSafe(!running, '请先停止当前回合。')
+        if (action === 'reset') await save(state.enabled, undefined)
+        else {
+          if (enabled) {
+            requireSafe(typeof isLoop === 'function', '当前 DSH 不支持原生主聊天，请升级。')
+            requireSafe(!state.directory || state.directory === directory, moved)
+          }
+          await save(enabled, state.threadId, state.directory ?? directory)
+        }
+      }
+      return { enabled: state.enabled, bound: !!state.threadId, running }
+    }
+
+    async function admit({ session, message, turn }, signal) {
+      const { state, check, save, cwd, directory } = await access(session, signal)
+      const last = attempts.get(session)
+      requireSafe(!last || last.turn < turn && last.rpcId !== message.source.rpcId, '已处理此回合，请发送新消息。')
+      if (!state.enabled) return
+      attempts.set(session, { turn, rpcId: message.source.rpcId })
+      requireSafe(directory && state.directory === directory, moved)
+      requireSafe(!jobs.has(session.id), '当前会话的原生回合仍在运行。')
+      requireSafe(jobs.size < 4, '原生会话并发已达上限。')
+      const text = promptText(message)
+      const bind = threadId => save(true, threadId)
+      const job = startJob({ cwd, previous: state.threadId, text, spawn, bind, check }, signal, () => jobs.delete(session.id))
+      jobs.set(session.id, job)
+      return job
+    }
+
     async function handle(method, payload, signal, peer) {
       try {
         requireSafe(!closed && method === endpoint && peer?.principal?.kind === 'owner', '需要宿主所有者权限。')
-        const { sessionId, action, text } = payload ?? {}
+        const { sessionId, action, provider, enabled } = payload ?? {}
         requireSafe(typeof sessionId === 'string' && sessionId.length > 0 && sessionId.length <= 256 &&
-          ['status', 'send', 'stop', 'reset'].includes(action) && Object.keys(payload).every(k =>
-            k === 'sessionId' || k === 'action' || (action === 'send' && k === 'text')), '无效原生请求。')
-        if (action === 'send') requireSafe(typeof text === 'string' && text.trim() && text.length <= 16000, '请输入 1–16000 字符。')
-        // Serialize admission and reset, not turns: separate sessions can stream concurrently.
-        const task = queue.then(() => processAction(payload, signal))
-        queue = task.catch(() => {})
-        return { ok: true, value: await task }
+          provider === 'codex' && ['status', 'set-mode', 'reset'].includes(action) &&
+          (action !== 'set-mode' || typeof enabled === 'boolean') && Object.keys(payload).every(k =>
+            ['sessionId', 'provider', 'action'].includes(k) || action === 'set-mode' && k === 'enabled'), '无效原生请求。')
+        return { ok: true, value: await serialize(() => processAction(payload, signal)) }
       } catch (e) {
         const message = e instanceof NativeError ? e.message : '原生请求失败，请检查会话和线程存储。'
         return { ok: false, error: { code: 'model-deck/native', message, details: {} } }
       }
     }
-    scope.on('session/disposed', session => {
-      const state = states.get(session.id)
-      state?.job?.stop(true)
-      states.delete(session.id)
-    }, { global: true })
+    if (typeof isLoop === 'function') {
+      interceptChat(scope, isLoop, (claim, signal) => serialize(() => admit(claim, signal)))
+    }
+    scope.on('session/disposed', session => jobs.get(session.id)?.stop(true), { global: true })
     scope.connection.rpc.handle('/model-deck', handle)
     scope.effect(() => async () => {
       closed = true
-      for (const state of states.values()) state.job?.stop(true)
+      for (const job of jobs.values()) job.stop(true)
       await queue
-      await Promise.all([...states.values()].map(state => state.job?.done))
-      states.clear()
+      await Promise.all([...jobs.values()].map(job => job.done))
     })
   })
 }
