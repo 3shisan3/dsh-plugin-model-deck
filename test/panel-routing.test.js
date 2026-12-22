@@ -64,6 +64,21 @@ test('priority is session > cwd > explicit task; excludes unpooled accounts and 
   assert.equal(scopedRouting({ ...noCwd, taskSource: null }, 'child').rules.length, 0)
 })
 
+test('changing provider then session scopes both the account choices and the pinned rule', () => {
+  const snapshot = {
+    ...data,
+    accounts: [...data.accounts, { provider: 'claude', id: 'c', pooled: true }],
+    rules: [{ ...rule('session', 'A', 'c'), provider: 'claude' }, rule('session', 'B', 'b')],
+  }
+  const a = scopedRouting(snapshot, 'A'), b = scopedRouting(snapshot, 'B')
+  assert.equal(providerPlan(a, 'codex').priority, undefined)
+  assert.equal(providerPlan(a, 'claude').priority.accountId, 'c')
+  assert.deepEqual(providerPlan(a, 'claude').options.map(o => o.id), ['c'])
+  assert.equal(providerPlan(b, 'claude').priority, undefined)
+  assert.deepEqual(providerPlan(b, 'codex').options.map(o => o.id), ['b'])
+  assert.equal(providerPlan(b, 'codex').priority.accountId, 'b')
+})
+
 test('match exact provider and model, including legacy alias; not provider totals', () => {
   assert.equal(poolFor(data.pools, data.last).count, 1)
   assert.equal(poolFor(data.pools, { provider: 'deck-codex', model: 'two' }).count, 2)

@@ -16,7 +16,7 @@ assert.ok(root, 'Set DSH_ROOT to a built DSH checkout')
 const req = createRequire(resolve(root, 'apps/cli/package.json'))
 const cli = req('./package.json')
 assert.equal(cli.name, '@deepseek-ai/dsh')
-assert.match(cli.version, /^0\.3\.0-rc\.[12]$/)
+assert.match(cli.version, /^0\.3\.0-rc\.[124]$/)
 const modules = new Map()
 for (const name of ['cordis', 'dsh-llm', 'dsh-agent', 'dsh-compaction-basic']) {
   const id = '@deepseek-ai/' + name

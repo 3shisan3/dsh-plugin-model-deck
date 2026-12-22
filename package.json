@@ -1,7 +1,7 @@
 {
   "name": "dsh-plugin-model-deck",
-  "version": "0.4.0",
-  "description": "Route DSH subscriptions across authorized accounts, inspect quotas and cache usage, or switch to a separate read-only native Codex thread.",
+  "version": "0.4.2",
+  "description": "Manage DSH subscription accounts and quotas, and opt into a persistent read-only Codex thread in the main chat.",
   "author": "3shisan3",
   "homepage": "https://github.com/3shisan3/dsh-plugin-model-deck#readme",
   "repository": { "type": "git", "url": "git+https://github.com/3shisan3/dsh-plugin-model-deck.git" },
@@ -75,7 +75,6 @@
       "platform": "web",
       "immediately": true,
       "inject": [
-        "@deepseek-ai/dsh-client-ui-settings",
         "@deepseek-ai/dsh-client-ui-renderer",
         "@deepseek-ai/dsh-client-locale"
       ]

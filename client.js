@@ -42,11 +42,91 @@ module.exports = __toCommonJS(index_exports);
 
 // vendor/subscriptions/lib/client/ImageGenerateToolview.js
 var import_jsx_runtime2 = require("react/jsx-runtime");
-var primitives = __toESM(require("@deepseek-ai/dsh-client-ui-primitives"), 1);
+
+// ui/primitives.jsx
+var primitives_exports = {};
+__export(primitives_exports, {
+  IconDataOutlineRegular: () => IconDataOutlineRegular,
+  IconSparkleRegular: () => IconSparkleRegular,
+  Tooltip: () => Tooltip,
+  useDismissOnOutsidePointer: () => useDismissOnOutsidePointer
+});
+var import_react = __toESM(require("react"), 1);
+var import_react_dom = require("react-dom");
+function useDismissOnOutsidePointer(anchor, open, setOpen, panel) {
+  import_react.default.useEffect(() => {
+    if (!open) return;
+    function outside(event) {
+      if (!anchor.current?.contains(event.target) && !panel?.current?.contains(event.target)) setOpen(false);
+    }
+    document.addEventListener("pointerdown", outside, true);
+    return () => document.removeEventListener("pointerdown", outside, true);
+  }, [anchor, open, setOpen, panel]);
+}
+function Tooltip({ label, children, maxWidth = 340, portal = true }) {
+  const id = import_react.default.useId();
+  const anchor = import_react.default.useRef(null);
+  const tip = import_react.default.useRef(null);
+  const [open, setOpen] = import_react.default.useState(false);
+  useDismissOnOutsidePointer(anchor, open, setOpen, tip);
+  import_react.default.useLayoutEffect(() => {
+    if (!open) return;
+    function position() {
+      const box = anchor.current.getBoundingClientRect();
+      const { width, height } = tip.current.getBoundingClientRect();
+      const x = Math.max(8, Math.min(box.left + (box.width - width) / 2, window.innerWidth - width - 8));
+      const y = box.bottom + 6 + height > window.innerHeight ? box.top - height - 6 : box.bottom + 6;
+      tip.current.style.left = `${x}px`;
+      tip.current.style.top = `${Math.max(8, y)}px`;
+    }
+    function escape(e) {
+      if (e.key === "Escape") setOpen(false);
+    }
+    position();
+    window.addEventListener("resize", position);
+    window.addEventListener("scroll", position, true);
+    document.addEventListener("keydown", escape);
+    return () => {
+      window.removeEventListener("resize", position);
+      window.removeEventListener("scroll", position, true);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [open, label]);
+  const help = open && /* @__PURE__ */ import_react.default.createElement("span", { ref: tip, id, role: "tooltip", style: {
+    position: "fixed",
+    zIndex: 1e4,
+    maxWidth: `min(${maxWidth}px, 100vw - 16px)`,
+    boxSizing: "border-box",
+    padding: "8px 12px",
+    fontSize: 13,
+    lineHeight: 1.5,
+    overflowWrap: "anywhere",
+    pointerEvents: "none",
+    background: "var(--dsw-alias-bg-base)",
+    color: "var(--dsw-alias-label-primary)",
+    border: "1px solid var(--dsw-alias-border-l2)",
+    borderRadius: 8
+  } }, label);
+  return /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment, null, import_react.default.cloneElement(children, {
+    ref: anchor,
+    "aria-describedby": open ? id : void 0,
+    onFocus: () => setOpen(true),
+    onBlur: () => setOpen(false),
+    onMouseEnter: () => setOpen(true),
+    onMouseLeave: () => setOpen(false),
+    onClick: () => setOpen(true)
+  }), portal && open ? (0, import_react_dom.createPortal)(help, document.body) : help);
+}
+function IconSparkleRegular(props) {
+  return /* @__PURE__ */ import_react.default.createElement("svg", { width: "16", height: "16", viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", "aria-hidden": "true", ...props }, /* @__PURE__ */ import_react.default.createElement("path", { d: "M7 2 9 7 14 9 9 11 7 15 5 11 1 9 5 7Z M13 1v5m-2.5-2.5h5" }));
+}
+function IconDataOutlineRegular(props) {
+  return /* @__PURE__ */ import_react.default.createElement("svg", { width: "16", height: "16", viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", "aria-hidden": "true", ...props }, /* @__PURE__ */ import_react.default.createElement("path", { d: "M2 9h2v5H2z M7 5h2v9H7z M12 2h2v12h-2z" }));
+}
 
 // vendor/subscriptions/lib/client/ImageGallery.js
 var import_jsx_runtime = require("react/jsx-runtime");
-var import_react = require("react");
+var import_react2 = require("react");
 function singleFit(attachment) {
   const natural = attachment.width / attachment.height;
   const ratio = Math.min(4, Math.max(0.25, natural));
@@ -110,7 +190,7 @@ var styles = {
   }
 };
 function ImageLightbox({ src, alt, labels, onClose }) {
-  (0, import_react.useEffect)(() => {
+  (0, import_react2.useEffect)(() => {
     const onKey = (event) => {
       if (event.key === "Escape")
         onClose();
@@ -125,18 +205,18 @@ function ImageLightbox({ src, alt, labels, onClose }) {
   } }), (0, import_jsx_runtime.jsx)("button", { type: "button", "aria-label": labels.close, style: styles.close, onClick: onClose, children: "×" })] });
 }
 function MessageImage({ attachment, load, variant, labels }) {
-  const [src, setSrc] = (0, import_react.useState)(null);
-  const [error, setError] = (0, import_react.useState)(false);
-  const [open, setOpen] = (0, import_react.useState)(false);
-  const [attempt, setAttempt] = (0, import_react.useState)(0);
-  const retry = (0, import_react.useCallback)(() => {
+  const [src, setSrc] = (0, import_react2.useState)(null);
+  const [error, setError] = (0, import_react2.useState)(false);
+  const [open, setOpen] = (0, import_react2.useState)(false);
+  const [attempt, setAttempt] = (0, import_react2.useState)(0);
+  const retry = (0, import_react2.useCallback)(() => {
     setAttempt((a) => a + 1);
   }, []);
-  const close = (0, import_react.useCallback)(() => {
+  const close = (0, import_react2.useCallback)(() => {
     setOpen(false);
   }, []);
-  const fit = (0, import_react.useMemo)(() => variant === "single" ? singleFit(attachment) : void 0, [attachment, variant]);
-  (0, import_react.useEffect)(() => {
+  const fit = (0, import_react2.useMemo)(() => variant === "single" ? singleFit(attachment) : void 0, [attachment, variant]);
+  (0, import_react2.useEffect)(() => {
     let live = true;
     setError(false);
     setSrc(null);
@@ -1317,7 +1397,7 @@ var zh = {
 };
 
 // vendor/subscriptions/lib/client/ImageGenerateToolview.js
-var SparkleIcon = hostIcon(primitives, "Sparkle");
+var SparkleIcon = hostIcon(primitives_exports, "Sparkle");
 function createImageLoader(rpc) {
   return (attachment) => callSubscriptionsAuth(rpc, "image", { ...attachment }).then((result) => `data:${result.mediaType};base64,${result.dataBase64}`);
 }
@@ -1396,9 +1476,8 @@ function ImageGenerateToolview(props) {
 
 // vendor/subscriptions/lib/client/VideoGenerateToolview.js
 var import_jsx_runtime3 = require("react/jsx-runtime");
-var import_react2 = require("react");
-var primitives2 = __toESM(require("@deepseek-ai/dsh-client-ui-primitives"), 1);
-var SparkleIcon2 = hostIcon(primitives2, "Sparkle");
+var import_react3 = require("react");
+var SparkleIcon2 = hostIcon(primitives_exports, "Sparkle");
 function createVideoLoader(rpc) {
   return (name) => callSubscriptionsAuth(rpc, "video", { name });
 }
@@ -1479,8 +1558,8 @@ function VideoGenerateToolview(props) {
   const settled = block !== void 0 && "kind" in block;
   const isError = settled && block.isError;
   const fileName = block !== void 0 && settled && !isError ? resolveFileName(block) : void 0;
-  const [load, setLoad] = (0, import_react2.useState)({ phase: "loading" });
-  (0, import_react2.useEffect)(() => {
+  const [load, setLoad] = (0, import_react3.useState)({ phase: "loading" });
+  (0, import_react3.useEffect)(() => {
     if (fileName === void 0 || loadVideo === void 0)
       return;
     let cancelled = false;
@@ -1513,14 +1592,14 @@ function VideoGenerateToolview(props) {
 
 // vendor/subscriptions/lib/client/SpeedSelect.js
 var import_jsx_runtime14 = require("react/jsx-runtime");
-var import_react12 = require("react");
+var import_react13 = require("react");
 
 // vendor/subscriptions/lib/client/SubscriptionsSection.js
 var import_jsx_runtime13 = require("react/jsx-runtime");
 
 // vendor/subscriptions/lib/client/quota-display.js
 var import_jsx_runtime4 = require("react/jsx-runtime");
-var import_react3 = require("react");
+var import_react4 = require("react");
 function quotaPercent(used, mode) {
   if (typeof used !== "number" || !Number.isFinite(used))
     return void 0;
@@ -1558,8 +1637,8 @@ function quotaIsStale(usage, now = Date.now()) {
   return usage.stale === true || usage.refreshFailed === true || validTimestamp(usage.staleAt) && now >= usage.staleAt;
 }
 function useQuotaClock() {
-  const [now, setNow] = (0, import_react3.useState)(Date.now);
-  (0, import_react3.useEffect)(() => {
+  const [now, setNow] = (0, import_react4.useState)(Date.now);
+  (0, import_react4.useEffect)(() => {
     const timer = setInterval(() => setNow(Date.now()), 3e4);
     return () => clearInterval(timer);
   }, []);
@@ -1595,7 +1674,7 @@ function UsageFreshness({ usage, failed = false, t }) {
 }
 
 // vendor/subscriptions/lib/client/usage-badge-preferences.js
-var import_react4 = require("react");
+var import_react5 = require("react");
 var MODE_KEY = "dsh.subscriptions.usageBadgeMode";
 var MODE_EVENT = "dsh:subscriptions:usage-badge-mode";
 function readUsageBadgeMode() {
@@ -1628,7 +1707,7 @@ function subscribeUsageBadgeMode(notify) {
   };
 }
 function useUsageBadgeMode() {
-  return (0, import_react4.useSyncExternalStore)(subscribeUsageBadgeMode, readUsageBadgeMode, () => "recent");
+  return (0, import_react5.useSyncExternalStore)(subscribeUsageBadgeMode, readUsageBadgeMode, () => "recent");
 }
 var QUOTA_KEY = "dsh.subscriptions.quotaDisplayMode";
 var QUOTA_EVENT = "dsh:subscriptions:quota-display-mode";
@@ -1662,11 +1741,11 @@ function subscribeQuotaDisplayMode(notify) {
   };
 }
 function useQuotaDisplayMode() {
-  return (0, import_react4.useSyncExternalStore)(subscribeQuotaDisplayMode, readQuotaDisplayMode, () => "used");
+  return (0, import_react5.useSyncExternalStore)(subscribeQuotaDisplayMode, readQuotaDisplayMode, () => "used");
 }
 
 // vendor/subscriptions/lib/client/SubscriptionsSection.js
-var import_react11 = require("react");
+var import_react12 = require("react");
 
 // vendor/subscriptions/lib/client/reset-action.js
 function resetActionBlock(usage, now = Date.now()) {
@@ -1686,7 +1765,7 @@ function resetActionBlock(usage, now = Date.now()) {
 
 // vendor/subscriptions/lib/client/ProviderAccountManager.js
 var import_jsx_runtime10 = require("react/jsx-runtime");
-var import_react7 = require("react");
+var import_react8 = require("react");
 
 // vendor/subscriptions/lib/client/account-preferences.js
 function accountPoolSelection(account, models) {
@@ -1710,7 +1789,7 @@ function mergeAccountChanges(latest, changes) {
 
 // vendor/subscriptions/lib/client/ProviderModelEditor.js
 var import_jsx_runtime8 = require("react/jsx-runtime");
-var import_react5 = require("react");
+var import_react6 = require("react");
 
 // vendor/subscriptions/lib/client/model-filter.js
 function modelListState(total, matched) {
@@ -1774,9 +1853,8 @@ function pruneDefaultContextOverrides(windows, models) {
 
 // vendor/subscriptions/lib/client/SettingHelp.js
 var import_jsx_runtime5 = require("react/jsx-runtime");
-var import_dsh_client_ui_primitives = require("@deepseek-ai/dsh-client-ui-primitives");
 function SettingHelp({ title, hint, t, portal = true }) {
-  return (0, import_jsx_runtime5.jsx)(import_dsh_client_ui_primitives.Tooltip, { label: hint, side: "bottom", portal, openOnClick: true, maxWidth: 340, children: (0, import_jsx_runtime5.jsx)("button", { type: "button", className: "dsh-subscription-setting-help", "aria-label": t("settingsHelpLabel", { setting: title }), children: (0, import_jsx_runtime5.jsxs)("svg", { "aria-hidden": "true", width: "16", height: "16", viewBox: "0 0 16 16", fill: "none", children: [(0, import_jsx_runtime5.jsx)("circle", { cx: "8", cy: "8", r: "6.25", stroke: "currentColor", strokeWidth: "1.3" }), (0, import_jsx_runtime5.jsx)("path", { d: "M8 7v4M8 4.75v.1", stroke: "currentColor", strokeWidth: "1.5", strokeLinecap: "round" })] }) }) });
+  return (0, import_jsx_runtime5.jsx)(Tooltip, { label: hint, side: "bottom", portal, openOnClick: true, maxWidth: 340, children: (0, import_jsx_runtime5.jsx)("button", { type: "button", className: "dsh-subscription-setting-help", "aria-label": t("settingsHelpLabel", { setting: title }), children: (0, import_jsx_runtime5.jsxs)("svg", { "aria-hidden": "true", width: "16", height: "16", viewBox: "0 0 16 16", fill: "none", children: [(0, import_jsx_runtime5.jsx)("circle", { cx: "8", cy: "8", r: "6.25", stroke: "currentColor", strokeWidth: "1.3" }), (0, import_jsx_runtime5.jsx)("path", { d: "M8 7v4M8 4.75v.1", stroke: "currentColor", strokeWidth: "1.5", strokeLinecap: "round" })] }) }) });
 }
 
 // vendor/subscriptions/lib/client/ProviderRefreshButton.js
@@ -1799,29 +1877,29 @@ var actions = { display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" 
 function ToolIcon({ tool }) {
   return (0, import_jsx_runtime8.jsx)("svg", { "aria-hidden": "true", width: "16", height: "16", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.7", strokeLinecap: "round", strokeLinejoin: "round", style: { flex: "0 0 auto", marginTop: 2 }, children: tool === "image_generate" ? (0, import_jsx_runtime8.jsxs)(import_jsx_runtime8.Fragment, { children: [(0, import_jsx_runtime8.jsx)("rect", { x: "3", y: "4", width: "18", height: "16", rx: "2" }), (0, import_jsx_runtime8.jsx)("circle", { cx: "8", cy: "9", r: "1.5" }), (0, import_jsx_runtime8.jsx)("path", { d: "m4 18 5-5 3 3 3-4 5 6" })] }) : tool === "video_generate" ? (0, import_jsx_runtime8.jsxs)(import_jsx_runtime8.Fragment, { children: [(0, import_jsx_runtime8.jsx)("rect", { x: "3", y: "5", width: "13", height: "14", rx: "2" }), (0, import_jsx_runtime8.jsx)("path", { d: "m16 10 5-3v10l-5-3z" })] }) : tool === "web_search" ? (0, import_jsx_runtime8.jsxs)(import_jsx_runtime8.Fragment, { children: [(0, import_jsx_runtime8.jsx)("circle", { cx: "12", cy: "12", r: "9" }), (0, import_jsx_runtime8.jsx)("path", { d: "M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18" })] }) : (0, import_jsx_runtime8.jsxs)(import_jsx_runtime8.Fragment, { children: [(0, import_jsx_runtime8.jsx)("path", { d: "M5 4 19 20M19 4 5 20" }), (0, import_jsx_runtime8.jsx)("circle", { cx: "18", cy: "18", r: "3" }), (0, import_jsx_runtime8.jsx)("path", { d: "m20.2 20.2 1.8 1.8" })] }) });
 }
-var ProviderModelEditor = (0, import_react5.forwardRef)(function ProviderModelEditor2({ provider, rpc, t, disabled = false, globalContextWindow, onDirtyChange, externalCatalog, externalLoading = false, managed = false, onCatalogLoaded }, ref) {
-  const [catalog, setCatalog] = (0, import_react5.useState)();
-  const [draft, setDraft] = (0, import_react5.useState)({});
-  const [contexts, setContexts] = (0, import_react5.useState)({});
-  const [efforts, setEfforts] = (0, import_react5.useState)({});
-  const [query, setQuery] = (0, import_react5.useState)("");
-  const [expanded, setExpanded] = (0, import_react5.useState)(() => /* @__PURE__ */ new Set());
-  const [revealedInvalidModel, setRevealedInvalidModel] = (0, import_react5.useState)();
-  const [editingName, setEditingName] = (0, import_react5.useState)();
-  const idPrefix = (0, import_react5.useId)();
-  const [busy, setBusy] = (0, import_react5.useState)(false);
-  const [dirty, setDirty] = (0, import_react5.useState)(false);
-  const [error, setError] = (0, import_react5.useState)("");
-  const generation = (0, import_react5.useRef)(0);
-  const dirtyRef = (0, import_react5.useRef)(false);
+var ProviderModelEditor = (0, import_react6.forwardRef)(function ProviderModelEditor2({ provider, rpc, t, disabled = false, globalContextWindow, onDirtyChange, externalCatalog, externalLoading = false, managed = false, onCatalogLoaded }, ref) {
+  const [catalog, setCatalog] = (0, import_react6.useState)();
+  const [draft, setDraft] = (0, import_react6.useState)({});
+  const [contexts, setContexts] = (0, import_react6.useState)({});
+  const [efforts, setEfforts] = (0, import_react6.useState)({});
+  const [query, setQuery] = (0, import_react6.useState)("");
+  const [expanded, setExpanded] = (0, import_react6.useState)(() => /* @__PURE__ */ new Set());
+  const [revealedInvalidModel, setRevealedInvalidModel] = (0, import_react6.useState)();
+  const [editingName, setEditingName] = (0, import_react6.useState)();
+  const idPrefix = (0, import_react6.useId)();
+  const [busy, setBusy] = (0, import_react6.useState)(false);
+  const [dirty, setDirty] = (0, import_react6.useState)(false);
+  const [error, setError] = (0, import_react6.useState)("");
+  const generation = (0, import_react6.useRef)(0);
+  const dirtyRef = (0, import_react6.useRef)(false);
   dirtyRef.current = dirty;
-  const catalogRef = (0, import_react5.useRef)(void 0);
+  const catalogRef = (0, import_react6.useRef)(void 0);
   catalogRef.current = catalog;
-  const lastExternalCatalog = (0, import_react5.useRef)(void 0);
-  (0, import_react5.useEffect)(() => () => {
+  const lastExternalCatalog = (0, import_react6.useRef)(void 0);
+  (0, import_react6.useEffect)(() => () => {
     generation.current++;
   }, []);
-  (0, import_react5.useEffect)(() => {
+  (0, import_react6.useEffect)(() => {
     onDirtyChange?.(dirty);
   }, [dirty]);
   function reset(data) {
@@ -1870,12 +1948,12 @@ var ProviderModelEditor = (0, import_react5.forwardRef)(function ProviderModelEd
       max: formatWindowLabel(model.maxContextWindow)
     }) })] });
   }
-  (0, import_react5.useEffect)(() => {
+  (0, import_react6.useEffect)(() => {
     lastExternalCatalog.current = void 0;
     if (!managed)
       void load();
   }, [provider, rpc, managed]);
-  (0, import_react5.useEffect)(() => {
+  (0, import_react6.useEffect)(() => {
     if (!managed || externalCatalog === void 0 || externalCatalog === lastExternalCatalog.current)
       return;
     lastExternalCatalog.current = externalCatalog;
@@ -1884,7 +1962,7 @@ var ProviderModelEditor = (0, import_react5.forwardRef)(function ProviderModelEd
     else
       setCatalog(externalCatalog);
   }, [managed, externalCatalog]);
-  (0, import_react5.useImperativeHandle)(ref, () => ({
+  (0, import_react6.useImperativeHandle)(ref, () => ({
     collect() {
       if (!catalog || !dirty)
         return { efforts: [] };
@@ -3030,7 +3108,7 @@ var subscriptionChromeCss = `
 
 // vendor/subscriptions/lib/client/SubscriptionTabs.js
 var import_jsx_runtime9 = require("react/jsx-runtime");
-var import_react6 = require("react");
+var import_react7 = require("react");
 var EDGE = 44;
 var EPSILON = 1;
 function revealDelta(el, tab) {
@@ -3052,12 +3130,12 @@ function Chevron({ direction }) {
   return (0, import_jsx_runtime9.jsx)("svg", { "aria-hidden": "true", width: "14", height: "14", viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", strokeLinejoin: "round", children: (0, import_jsx_runtime9.jsx)("path", { d: direction === -1 ? "M10 3.5 5.5 8l4.5 4.5" : "M6 3.5 10.5 8 6 12.5" }) });
 }
 function SubscriptionTabs({ tabs, active, onSelect, prefix, label, scrollLeftLabel, scrollRightLabel, tabRefs }) {
-  const internalRefs = (0, import_react6.useRef)({});
+  const internalRefs = (0, import_react7.useRef)({});
   const refs = tabRefs ?? internalRefs;
-  const list = (0, import_react6.useRef)(null);
-  const track = (0, import_react6.useRef)(null);
-  const [edges, setEdges] = (0, import_react6.useState)({ left: false, right: false });
-  const updateEdges = (0, import_react6.useCallback)(() => {
+  const list = (0, import_react7.useRef)(null);
+  const track = (0, import_react7.useRef)(null);
+  const [edges, setEdges] = (0, import_react7.useState)({ left: false, right: false });
+  const updateEdges = (0, import_react7.useCallback)(() => {
     const el = list.current;
     if (!el)
       return;
@@ -3065,11 +3143,11 @@ function SubscriptionTabs({ tabs, active, onSelect, prefix, label, scrollLeftLab
     const right = el.scrollWidth - el.clientWidth - el.scrollLeft > EPSILON;
     setEdges((previous) => previous.left === left && previous.right === right ? previous : { left, right });
   }, []);
-  const activeRef = (0, import_react6.useRef)(active);
+  const activeRef = (0, import_react7.useRef)(active);
   activeRef.current = active;
   const tabOrder = tabs.map((tab) => tab.key).join("\0");
-  const lastOrderRef = (0, import_react6.useRef)(tabOrder);
-  const reveal = (0, import_react6.useCallback)((tab, behavior = "auto") => {
+  const lastOrderRef = (0, import_react7.useRef)(tabOrder);
+  const reveal = (0, import_react7.useCallback)((tab, behavior = "auto") => {
     const el = list.current;
     if (!el || !tab)
       return;
@@ -3077,7 +3155,7 @@ function SubscriptionTabs({ tabs, active, onSelect, prefix, label, scrollLeftLab
     if (Math.abs(delta) > EPSILON)
       el.scrollBy({ left: delta, behavior });
   }, []);
-  (0, import_react6.useLayoutEffect)(() => {
+  (0, import_react7.useLayoutEffect)(() => {
     updateEdges();
     let lastWidth = list.current?.clientWidth ?? 0;
     const observer = new ResizeObserver(() => {
@@ -3096,7 +3174,7 @@ function SubscriptionTabs({ tabs, active, onSelect, prefix, label, scrollLeftLab
       observer.observe(track.current);
     return () => observer.disconnect();
   }, [refs, reveal, updateEdges]);
-  (0, import_react6.useLayoutEffect)(() => {
+  (0, import_react7.useLayoutEffect)(() => {
     const orderChanged = lastOrderRef.current !== tabOrder;
     lastOrderRef.current = tabOrder;
     const tab = active === void 0 ? void 0 : refs.current?.[active];
@@ -3791,47 +3869,47 @@ function diagBadgeClass(tone) {
   return "dsh-codex-badge";
 }
 function ProviderAccountManager({ provider, name, accountsVersion, statusAccounts, onAddWorkspace, onRefreshStatus, rpc, t, onClose }) {
-  const dialog = (0, import_react7.useRef)(null);
-  const title = (0, import_react7.useId)();
-  const description = (0, import_react7.useId)();
-  const cacheTtlId = (0, import_react7.useId)();
-  const displayNameId = (0, import_react7.useId)();
-  const tabIdPrefix = (0, import_react7.useId)();
-  const [selectedAccount, setSelectedAccount] = (0, import_react7.useState)();
-  const selectedAccountRef = (0, import_react7.useRef)();
+  const dialog = (0, import_react8.useRef)(null);
+  const title = (0, import_react8.useId)();
+  const description = (0, import_react8.useId)();
+  const cacheTtlId = (0, import_react8.useId)();
+  const displayNameId = (0, import_react8.useId)();
+  const tabIdPrefix = (0, import_react8.useId)();
+  const [selectedAccount, setSelectedAccount] = (0, import_react8.useState)();
+  const selectedAccountRef = (0, import_react8.useRef)();
   selectedAccountRef.current = selectedAccount;
-  const tabRefs = (0, import_react7.useRef)({});
-  const restoreAccountFocus = (0, import_react7.useRef)(false);
-  const initialized = (0, import_react7.useRef)(false);
-  const contextWindowId = (0, import_react7.useId)();
-  const outputReserveId = (0, import_react7.useId)();
-  const [catalog, setCatalog] = (0, import_react7.useState)();
-  const [changes, setChanges] = (0, import_react7.useState)({});
-  const [loading, setLoading] = (0, import_react7.useState)(true);
-  const [saving, setSaving] = (0, import_react7.useState)(false);
-  const [error, setError] = (0, import_react7.useState)("");
-  const [saveError, setSaveError] = (0, import_react7.useState)("");
-  const [attempt, setAttempt] = (0, import_react7.useState)(0);
-  const [modelsDirty, setModelsDirty] = (0, import_react7.useState)(false);
-  const [displayName, setDisplayName] = (0, import_react7.useState)("");
-  const [nameDirty, setNameDirty] = (0, import_react7.useState)(false);
-  const [cacheTtl, setCacheTtl] = (0, import_react7.useState)("");
-  const [cacheTtlDirty, setCacheTtlDirty] = (0, import_react7.useState)(false);
-  const [contextWindow, setContextWindow] = (0, import_react7.useState)("");
-  const [outputReserve, setOutputReserve] = (0, import_react7.useState)("");
-  const [contextDirty, setContextDirty] = (0, import_react7.useState)(false);
-  const [reserveDirty, setReserveDirty] = (0, import_react7.useState)(false);
-  const [budgetSubmitted, setBudgetSubmitted] = (0, import_react7.useState)(false);
-  const [diagUsages, setDiagUsages] = (0, import_react7.useState)({});
-  const [diagErrors, setDiagErrors] = (0, import_react7.useState)({});
-  const [diagLoading, setDiagLoading] = (0, import_react7.useState)({});
-  const [defaultOverride, setDefaultOverride] = (0, import_react7.useState)(void 0);
-  const [defaultBusyKey, setDefaultBusyKey] = (0, import_react7.useState)(void 0);
-  const [defaultErrors, setDefaultErrors] = (0, import_react7.useState)({});
-  const [addWorkspaceBusy, setAddWorkspaceBusy] = (0, import_react7.useState)(false);
-  const [addWorkspaceError, setAddWorkspaceError] = (0, import_react7.useState)("");
-  const alive = (0, import_react7.useRef)(true);
-  (0, import_react7.useEffect)(() => {
+  const tabRefs = (0, import_react8.useRef)({});
+  const restoreAccountFocus = (0, import_react8.useRef)(false);
+  const initialized = (0, import_react8.useRef)(false);
+  const contextWindowId = (0, import_react8.useId)();
+  const outputReserveId = (0, import_react8.useId)();
+  const [catalog, setCatalog] = (0, import_react8.useState)();
+  const [changes, setChanges] = (0, import_react8.useState)({});
+  const [loading, setLoading] = (0, import_react8.useState)(true);
+  const [saving, setSaving] = (0, import_react8.useState)(false);
+  const [error, setError] = (0, import_react8.useState)("");
+  const [saveError, setSaveError] = (0, import_react8.useState)("");
+  const [attempt, setAttempt] = (0, import_react8.useState)(0);
+  const [modelsDirty, setModelsDirty] = (0, import_react8.useState)(false);
+  const [displayName, setDisplayName] = (0, import_react8.useState)("");
+  const [nameDirty, setNameDirty] = (0, import_react8.useState)(false);
+  const [cacheTtl, setCacheTtl] = (0, import_react8.useState)("");
+  const [cacheTtlDirty, setCacheTtlDirty] = (0, import_react8.useState)(false);
+  const [contextWindow, setContextWindow] = (0, import_react8.useState)("");
+  const [outputReserve, setOutputReserve] = (0, import_react8.useState)("");
+  const [contextDirty, setContextDirty] = (0, import_react8.useState)(false);
+  const [reserveDirty, setReserveDirty] = (0, import_react8.useState)(false);
+  const [budgetSubmitted, setBudgetSubmitted] = (0, import_react8.useState)(false);
+  const [diagUsages, setDiagUsages] = (0, import_react8.useState)({});
+  const [diagErrors, setDiagErrors] = (0, import_react8.useState)({});
+  const [diagLoading, setDiagLoading] = (0, import_react8.useState)({});
+  const [defaultOverride, setDefaultOverride] = (0, import_react8.useState)(void 0);
+  const [defaultBusyKey, setDefaultBusyKey] = (0, import_react8.useState)(void 0);
+  const [defaultErrors, setDefaultErrors] = (0, import_react8.useState)({});
+  const [addWorkspaceBusy, setAddWorkspaceBusy] = (0, import_react8.useState)(false);
+  const [addWorkspaceError, setAddWorkspaceError] = (0, import_react8.useState)("");
+  const alive = (0, import_react8.useRef)(true);
+  (0, import_react8.useEffect)(() => {
     setDefaultOverride(void 0);
   }, [statusAccounts, catalog]);
   async function handleSetDefault(accountKey) {
@@ -3890,9 +3968,9 @@ function ProviderAccountManager({ provider, name, accountsVersion, statusAccount
         setAddWorkspaceBusy(false);
     }
   }
-  const saveLock = (0, import_react7.useRef)(false);
-  const editor = (0, import_react7.useRef)(null);
-  (0, import_react7.useEffect)(() => {
+  const saveLock = (0, import_react8.useRef)(false);
+  const editor = (0, import_react8.useRef)(null);
+  (0, import_react8.useEffect)(() => {
     if (provider !== "codex" || !rpc || !catalog)
       return;
     const initial = {};
@@ -3941,7 +4019,7 @@ function ProviderAccountManager({ provider, name, accountsVersion, statusAccount
         setDiagLoading((prev) => ({ ...prev, [accountKey]: false }));
     }
   }
-  (0, import_react7.useEffect)(() => {
+  (0, import_react8.useEffect)(() => {
     alive.current = true;
     const element = dialog.current;
     const previous = document.activeElement;
@@ -3972,7 +4050,7 @@ function ProviderAccountManager({ provider, name, accountsVersion, statusAccount
       setSelectedAccount(data.accounts[0]?.key);
     setCatalog(data);
   }
-  (0, import_react7.useEffect)(() => {
+  (0, import_react8.useEffect)(() => {
     let current = true;
     setLoading(true);
     setError("");
@@ -3990,7 +4068,7 @@ function ProviderAccountManager({ provider, name, accountsVersion, statusAccount
       current = false;
     };
   }, [provider, rpc, attempt, accountsVersion]);
-  (0, import_react7.useLayoutEffect)(() => {
+  (0, import_react8.useLayoutEffect)(() => {
     if (!restoreAccountFocus.current)
       return;
     restoreAccountFocus.current = false;
@@ -4173,16 +4251,16 @@ function ProviderAccountManager({ provider, name, accountsVersion, statusAccount
 
 // vendor/subscriptions/lib/client/UsageBadgeDisplaySetting.js
 var import_jsx_runtime11 = require("react/jsx-runtime");
-var import_react8 = require("react");
+var import_react9 = require("react");
 function SelectChevron() {
   return (0, import_jsx_runtime11.jsx)("svg", { "aria-hidden": "true", className: "dsh-subscription-select-chevron", width: "14", height: "14", viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: "1.6", strokeLinecap: "round", strokeLinejoin: "round", children: (0, import_jsx_runtime11.jsx)("path", { d: "m4 6 4 4 4-4" }) });
 }
 function UsageBadgeDisplaySetting({ t }) {
   const mode = useUsageBadgeMode();
   const quotaMode = useQuotaDisplayMode();
-  const [failed, setFailed] = (0, import_react8.useState)(false);
-  const badgeId = (0, import_react8.useId)();
-  const quotaId = (0, import_react8.useId)();
+  const [failed, setFailed] = (0, import_react9.useState)(false);
+  const badgeId = (0, import_react9.useId)();
+  const quotaId = (0, import_react9.useId)();
   return (0, import_jsx_runtime11.jsxs)("div", { className: "dsh-subscription-settings-card", style: styles4.card, children: [(0, import_jsx_runtime11.jsxs)("div", { style: styles4.field, children: [(0, import_jsx_runtime11.jsxs)("div", { style: styles4.labelRow, children: [(0, import_jsx_runtime11.jsx)("label", { htmlFor: badgeId, children: t("usageBadgeDisplay") }), (0, import_jsx_runtime11.jsx)(SettingHelp, { title: t("usageBadgeDisplay"), hint: t("usageBadgeDisplayHint"), t })] }), (0, import_jsx_runtime11.jsxs)("div", { className: "dsh-subscription-select-wrap", children: [(0, import_jsx_runtime11.jsxs)("select", { id: badgeId, className: "dsh-subscription-select", style: styles4.select, "aria-label": t("usageBadgeDisplay"), value: mode, onChange: (event) => {
     const value = event.currentTarget.value;
     if (value !== "recent" && value !== "hidden")
@@ -4227,7 +4305,7 @@ var styles4 = {
 
 // vendor/subscriptions/lib/client/provider-visibility.js
 var import_jsx_runtime12 = require("react/jsx-runtime");
-var import_react9 = require("react");
+var import_react10 = require("react");
 var FALLBACK_COPY = {
   modelSelectorVisibility: "Show in model selector",
   modelSelectorVisibilityHint: "Hidden providers keep their accounts and quota; only their models leave the main model picker.",
@@ -4384,8 +4462,8 @@ var styles5 = {
 function ProviderVisibilitySwitch({ provider, bridge, t }) {
   const translate = resolveT(t);
   const store = bridge && typeof bridge.listProviderVisibility === "function" ? getStore(bridge) : null;
-  const [state, setState] = (0, import_react9.useState)(void 0);
-  const [catalog, setCatalog] = (0, import_react9.useState)(null);
+  const [state, setState] = (0, import_react10.useState)(void 0);
+  const [catalog, setCatalog] = (0, import_react10.useState)(null);
   async function refreshCatalog() {
     setCatalog("busy");
     try {
@@ -4394,7 +4472,7 @@ function ProviderVisibilitySwitch({ provider, bridge, t }) {
       setCatalog("failed");
     }
   }
-  (0, import_react9.useEffect)(() => {
+  (0, import_react10.useEffect)(() => {
     if (!store)
       return;
     setState(store.getState());
@@ -4466,7 +4544,7 @@ function ProviderVisibilitySwitch({ provider, bridge, t }) {
 }
 
 // vendor/subscriptions/lib/client/provider-display-preferences.js
-var import_react10 = require("react");
+var import_react11 = require("react");
 var SUBSCRIPTION_PROVIDER_IDS = Object.freeze([
   "codex",
   "claude",
@@ -4629,7 +4707,7 @@ function subscribeProviderCardDisplay(notify) {
   };
 }
 function useProviderCardDisplay() {
-  return (0, import_react10.useSyncExternalStore)(
+  return (0, import_react11.useSyncExternalStore)(
     subscribeProviderCardDisplay,
     readProviderCardDisplay,
     () => DEFAULT_PROVIDER_CARD_DISPLAY
@@ -4917,14 +4995,14 @@ function hasAccount(status) {
   return (status?.accounts.length ?? 0) > 0;
 }
 function GoogleOAuthSettings({ status, rpc, t, refresh }) {
-  const [open, setOpen] = (0, import_react11.useState)(false);
-  const [clientId, setClientId] = (0, import_react11.useState)("");
-  const [clientSecret, setClientSecret] = (0, import_react11.useState)("");
-  const [busy, setBusy] = (0, import_react11.useState)(false);
-  const [error, setError] = (0, import_react11.useState)("");
-  const dialog = (0, import_react11.useRef)(null);
-  const title = (0, import_react11.useId)();
-  (0, import_react11.useEffect)(() => {
+  const [open, setOpen] = (0, import_react12.useState)(false);
+  const [clientId, setClientId] = (0, import_react12.useState)("");
+  const [clientSecret, setClientSecret] = (0, import_react12.useState)("");
+  const [busy, setBusy] = (0, import_react12.useState)(false);
+  const [error, setError] = (0, import_react12.useState)("");
+  const dialog = (0, import_react12.useRef)(null);
+  const title = (0, import_react12.useId)();
+  (0, import_react12.useEffect)(() => {
     if (open)
       dialog.current?.showModal();
     else
@@ -5022,22 +5100,22 @@ function SubscriptionsSection(props) {
   const quotaMode = useQuotaDisplayMode();
   const quotaNow = useQuotaClock();
   const displayPref = useProviderCardDisplay();
-  const displayPanelId = (0, import_react11.useId)();
-  const accountsSectionId = (0, import_react11.useId)();
-  const [displayPanelOpen, setDisplayPanelOpen] = (0, import_react11.useState)(false);
-  const [displayStorageWarn, setDisplayStorageWarn] = (0, import_react11.useState)(() => isProviderCardStorageUnavailable());
-  const [expandedAccounts, setExpandedAccounts] = (0, import_react11.useState)({});
-  const toggleAccountGroup = (0, import_react11.useCallback)((groupKey) => {
+  const displayPanelId = (0, import_react12.useId)();
+  const accountsSectionId = (0, import_react12.useId)();
+  const [displayPanelOpen, setDisplayPanelOpen] = (0, import_react12.useState)(false);
+  const [displayStorageWarn, setDisplayStorageWarn] = (0, import_react12.useState)(() => isProviderCardStorageUnavailable());
+  const [expandedAccounts, setExpandedAccounts] = (0, import_react12.useState)({});
+  const toggleAccountGroup = (0, import_react12.useCallback)((groupKey) => {
     setExpandedAccounts((prev) => ({ ...prev, [groupKey]: !prev[groupKey] }));
   }, []);
   const { rpc, embedded = false, modelDeck, preferencesOpen = false, preferencesId, onClosePreferences, onAccountsChange, accountsTabId, accountsPanelId, accountsHidden = false } = props;
   const t = props.t ?? fallbackTranslate3;
-  const [statuses, setStatuses] = (0, import_react11.useState)({});
-  const cardRefs = (0, import_react11.useRef)({});
-  const focusToRestore = (0, import_react11.useRef)(null);
-  const lastAccountsSigRef = (0, import_react11.useRef)(void 0);
-  const codexRevision = (0, import_react11.useRef)();
-  (0, import_react11.useEffect)(() => {
+  const [statuses, setStatuses] = (0, import_react12.useState)({});
+  const cardRefs = (0, import_react12.useRef)({});
+  const focusToRestore = (0, import_react12.useRef)(null);
+  const lastAccountsSigRef = (0, import_react12.useRef)(void 0);
+  const codexRevision = (0, import_react12.useRef)();
+  (0, import_react12.useEffect)(() => {
     const current = statuses.codex;
     if (!current || current.busy || !modelDeck?.refreshCatalog) return;
     const signature = JSON.stringify(current.accounts.map((a) => [a.key, a.expiresAt, a.isDefault]));
@@ -5053,7 +5131,7 @@ function SubscriptionsSection(props) {
     }, 1200);
     return () => clearTimeout(timer);
   }, [statuses.codex, modelDeck]);
-  (0, import_react11.useLayoutEffect)(() => {
+  (0, import_react12.useLayoutEffect)(() => {
     const previous = focusToRestore.current;
     focusToRestore.current = null;
     if (!previous || document.activeElement !== document.body && document.activeElement !== previous.element)
@@ -5064,54 +5142,54 @@ function SubscriptionsSection(props) {
       cardRefs.current[previous.provider]?.focus();
   }, [statuses]);
   const sortedProviders = sortedSubscriptionProviders(statuses);
-  const [actionErrors, setErrors] = (0, import_react11.useState)({});
-  const [pollError, setPollError] = (0, import_react11.useState)();
+  const [actionErrors, setErrors] = (0, import_react12.useState)({});
+  const [pollError, setPollError] = (0, import_react12.useState)();
   const errors = pollError ? { ...Object.fromEntries(PROVIDERS.map(({ id }) => [id, pollError])), ...actionErrors } : actionErrors;
-  const statusSequence = (0, import_react11.useRef)(0);
-  const appliedSequence = (0, import_react11.useRef)(0);
-  const [manualDrafts, setManualDrafts] = (0, import_react11.useState)({
+  const statusSequence = (0, import_react12.useRef)(0);
+  const appliedSequence = (0, import_react12.useRef)(0);
+  const [manualDrafts, setManualDrafts] = (0, import_react12.useState)({
     codex: "",
     claude: "",
     grok: "",
     copilot: "",
     "google-ai-ultra": ""
   });
-  const [deviceCodes, setDeviceCodes] = (0, import_react11.useState)({});
-  const [copiedCode, setCopiedCode] = (0, import_react11.useState)(void 0);
-  const [usages, setUsages] = (0, import_react11.useState)({});
-  const [usageErrors, setUsageErrors] = (0, import_react11.useState)({});
-  const [usageLoading, setUsageLoading] = (0, import_react11.useState)({});
-  const [resetConfirmation, setResetConfirmation] = (0, import_react11.useState)();
-  const [resetBusy, setResetBusy] = (0, import_react11.useState)(false);
-  const [resetAcknowledged, setResetAcknowledged] = (0, import_react11.useState)(false);
-  const [resetMessage, setResetMessage] = (0, import_react11.useState)("");
-  const [resetAccount, setResetAccount] = (0, import_react11.useState)();
-  const resetDialogRef = (0, import_react11.useRef)(null);
-  (0, import_react11.useEffect)(() => {
+  const [deviceCodes, setDeviceCodes] = (0, import_react12.useState)({});
+  const [copiedCode, setCopiedCode] = (0, import_react12.useState)(void 0);
+  const [usages, setUsages] = (0, import_react12.useState)({});
+  const [usageErrors, setUsageErrors] = (0, import_react12.useState)({});
+  const [usageLoading, setUsageLoading] = (0, import_react12.useState)({});
+  const [resetConfirmation, setResetConfirmation] = (0, import_react12.useState)();
+  const [resetBusy, setResetBusy] = (0, import_react12.useState)(false);
+  const [resetAcknowledged, setResetAcknowledged] = (0, import_react12.useState)(false);
+  const [resetMessage, setResetMessage] = (0, import_react12.useState)("");
+  const [resetAccount, setResetAccount] = (0, import_react12.useState)();
+  const resetDialogRef = (0, import_react12.useRef)(null);
+  (0, import_react12.useEffect)(() => {
     if (resetConfirmation)
       resetDialogRef.current?.showModal();
     else
       resetDialogRef.current?.close();
   }, [resetConfirmation]);
-  const resetInflight = (0, import_react11.useRef)(false);
-  const mountedRef = (0, import_react11.useRef)(true);
-  const pollersRef = (0, import_react11.useRef)(/* @__PURE__ */ new Map());
-  const usageInflightRef = (0, import_react11.useRef)(/* @__PURE__ */ new Set());
-  const [proxy, setProxy] = (0, import_react11.useState)(void 0);
-  const [proxyLoadError, setProxyLoadError] = (0, import_react11.useState)(void 0);
-  const [proxyOpen, setProxyOpen] = (0, import_react11.useState)(false);
-  const [managedProvider, setManagedProvider] = (0, import_react11.useState)();
-  const [proxyEnabled, setProxyEnabled] = (0, import_react11.useState)(false);
-  const [proxyUrl, setProxyUrl] = (0, import_react11.useState)("");
-  const [proxyUsername, setProxyUsername] = (0, import_react11.useState)("");
-  const [proxyPassword, setProxyPassword] = (0, import_react11.useState)("");
-  const [proxyClearPassword, setProxyClearPassword] = (0, import_react11.useState)(false);
-  const [proxyBypass, setProxyBypass] = (0, import_react11.useState)("");
-  const [proxySaving, setProxySaving] = (0, import_react11.useState)(false);
-  const [proxyTesting, setProxyTesting] = (0, import_react11.useState)(false);
-  const [proxyMessage, setProxyMessage] = (0, import_react11.useState)(void 0);
-  const [proxyTestResult, setProxyTestResult] = (0, import_react11.useState)(void 0);
-  const setProviderError = (0, import_react11.useCallback)((provider, message) => {
+  const resetInflight = (0, import_react12.useRef)(false);
+  const mountedRef = (0, import_react12.useRef)(true);
+  const pollersRef = (0, import_react12.useRef)(/* @__PURE__ */ new Map());
+  const usageInflightRef = (0, import_react12.useRef)(/* @__PURE__ */ new Set());
+  const [proxy, setProxy] = (0, import_react12.useState)(void 0);
+  const [proxyLoadError, setProxyLoadError] = (0, import_react12.useState)(void 0);
+  const [proxyOpen, setProxyOpen] = (0, import_react12.useState)(false);
+  const [managedProvider, setManagedProvider] = (0, import_react12.useState)();
+  const [proxyEnabled, setProxyEnabled] = (0, import_react12.useState)(false);
+  const [proxyUrl, setProxyUrl] = (0, import_react12.useState)("");
+  const [proxyUsername, setProxyUsername] = (0, import_react12.useState)("");
+  const [proxyPassword, setProxyPassword] = (0, import_react12.useState)("");
+  const [proxyClearPassword, setProxyClearPassword] = (0, import_react12.useState)(false);
+  const [proxyBypass, setProxyBypass] = (0, import_react12.useState)("");
+  const [proxySaving, setProxySaving] = (0, import_react12.useState)(false);
+  const [proxyTesting, setProxyTesting] = (0, import_react12.useState)(false);
+  const [proxyMessage, setProxyMessage] = (0, import_react12.useState)(void 0);
+  const [proxyTestResult, setProxyTestResult] = (0, import_react12.useState)(void 0);
+  const setProviderError = (0, import_react12.useCallback)((provider, message) => {
     if (!mountedRef.current)
       return;
     setErrors((prev) => {
@@ -5123,14 +5201,14 @@ function SubscriptionsSection(props) {
       return next;
     });
   }, []);
-  const stopPolling = (0, import_react11.useCallback)((provider) => {
+  const stopPolling = (0, import_react12.useCallback)((provider) => {
     const poller = pollersRef.current.get(provider);
     if (poller !== void 0) {
       clearInterval(poller);
       pollersRef.current.delete(provider);
     }
   }, []);
-  const refresh = (0, import_react11.useCallback)(async () => {
+  const refresh = (0, import_react12.useCallback)(async () => {
     if (rpc === void 0)
       return;
     const seq = ++statusSequence.current;
@@ -5171,14 +5249,14 @@ function SubscriptionsSection(props) {
       }
     }
   }, [rpc, stopPolling, onAccountsChange]);
-  const startPolling = (0, import_react11.useCallback)((provider) => {
+  const startPolling = (0, import_react12.useCallback)((provider) => {
     if (pollersRef.current.has(provider))
       return;
     pollersRef.current.set(provider, setInterval(() => {
       void refresh();
     }, POLL_INTERVAL_MS));
   }, [refresh]);
-  (0, import_react11.useEffect)(() => {
+  (0, import_react12.useEffect)(() => {
     mountedRef.current = true;
     void refresh().then(() => {
       if (!mountedRef.current)
@@ -5199,7 +5277,7 @@ function SubscriptionsSection(props) {
       pollersRef.current.clear();
     };
   }, [refresh, startPolling]);
-  const loadUsage = (0, import_react11.useCallback)(async (provider, account, force = false) => {
+  const loadUsage = (0, import_react12.useCallback)(async (provider, account, force = false) => {
     const key = `${provider}:${account}`;
     if (rpc === void 0 || usageInflightRef.current.has(key))
       return;
@@ -5224,7 +5302,7 @@ function SubscriptionsSection(props) {
         setUsageLoading((prev) => ({ ...prev, [key]: false }));
     }
   }, [rpc]);
-  (0, import_react11.useEffect)(() => {
+  (0, import_react12.useEffect)(() => {
     if (!rpc)
       return;
     const sync = (key, usage) => {
@@ -5293,7 +5371,7 @@ function SubscriptionsSection(props) {
       setResetBusy(false);
     }
   }
-  (0, import_react11.useEffect)(() => {
+  (0, import_react12.useEffect)(() => {
     const live = /* @__PURE__ */ new Set();
     for (const { id } of PROVIDERS) {
       if (id === "google-ai-ultra")
@@ -5308,7 +5386,7 @@ function SubscriptionsSection(props) {
     setUsages((prev) => dropStale(prev, live));
     setUsageErrors((prev) => dropStale(prev, live));
   }, [statuses, usages, usageErrors, loadUsage]);
-  const login = (0, import_react11.useCallback)(async (provider, method) => {
+  const login = (0, import_react12.useCallback)(async (provider, method) => {
     if (rpc === void 0)
       return;
     setProviderError(provider, void 0);
@@ -5341,7 +5419,7 @@ function SubscriptionsSection(props) {
       setProviderError(provider, messageOf2(error));
     }
   }, [rpc, t, setProviderError, startPolling]);
-  const cancel = (0, import_react11.useCallback)(async (provider) => {
+  const cancel = (0, import_react12.useCallback)(async (provider) => {
     if (rpc === void 0)
       return;
     stopPolling(provider);
@@ -5352,7 +5430,7 @@ function SubscriptionsSection(props) {
     }
     await refresh();
   }, [rpc, stopPolling, setProviderError, refresh]);
-  const submitManual = (0, import_react11.useCallback)(async (provider) => {
+  const submitManual = (0, import_react12.useCallback)(async (provider) => {
     if (rpc === void 0)
       return;
     const input = manualDrafts[provider].trim();
@@ -5368,7 +5446,7 @@ function SubscriptionsSection(props) {
     }
     await refresh();
   }, [rpc, manualDrafts, setProviderError, refresh]);
-  const logout = (0, import_react11.useCallback)(async (provider, account, display, name, revoke = false) => {
+  const logout = (0, import_react12.useCallback)(async (provider, account, display, name, revoke = false) => {
     if (rpc === void 0)
       return;
     if (!window.confirm(t(revoke ? "googleDisconnectConfirm" : "logoutAccountConfirm", { provider: name, account: display })))
@@ -5383,9 +5461,9 @@ function SubscriptionsSection(props) {
     }
     await refresh();
   }, [rpc, t, setProviderError, refresh]);
-  const switching = (0, import_react11.useRef)(/* @__PURE__ */ new Set());
-  const [defaultPending, setDefaultPending] = (0, import_react11.useState)({});
-  const setDefault = (0, import_react11.useCallback)(async (provider, account) => {
+  const switching = (0, import_react12.useRef)(/* @__PURE__ */ new Set());
+  const [defaultPending, setDefaultPending] = (0, import_react12.useState)({});
+  const setDefault = (0, import_react12.useCallback)(async (provider, account) => {
     if (!rpc || switching.current.has(provider)) return;
     switching.current.add(provider);
     setDefaultPending((curr) => ({ ...curr, [provider]: true }));
@@ -5401,7 +5479,7 @@ function SubscriptionsSection(props) {
         setDefaultPending((curr) => ({ ...curr, [provider]: false }));
     }
   }, [rpc, setProviderError, refresh]);
-  const copyDeviceCode = (0, import_react11.useCallback)((provider, userCode) => {
+  const copyDeviceCode = (0, import_react12.useCallback)((provider, userCode) => {
     void navigator.clipboard?.writeText(userCode).then(() => {
       if (!mountedRef.current)
         return;
@@ -5413,7 +5491,7 @@ function SubscriptionsSection(props) {
       }, 1500);
     }).catch(() => void 0);
   }, []);
-  (0, import_react11.useEffect)(() => {
+  (0, import_react12.useEffect)(() => {
     if (rpc === void 0)
       return;
     let alive = true;
@@ -5430,7 +5508,7 @@ function SubscriptionsSection(props) {
       alive = false;
     };
   }, [rpc]);
-  (0, import_react11.useEffect)(() => {
+  (0, import_react12.useEffect)(() => {
     if (!proxyOpen)
       return;
     const onKey = (event) => {
@@ -5440,7 +5518,7 @@ function SubscriptionsSection(props) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [proxyOpen]);
-  (0, import_react11.useEffect)(() => {
+  (0, import_react12.useEffect)(() => {
     if (!preferencesOpen || proxyOpen || managedProvider !== void 0 || resetConfirmation !== void 0 || onClosePreferences === void 0)
       return;
     const onKey = (event) => {
@@ -5450,7 +5528,7 @@ function SubscriptionsSection(props) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [preferencesOpen, proxyOpen, managedProvider, resetConfirmation, onClosePreferences]);
-  (0, import_react11.useEffect)(() => {
+  (0, import_react12.useEffect)(() => {
     if (!displayPanelOpen || accountsHidden || proxyOpen || managedProvider !== void 0 || resetConfirmation !== void 0)
       return;
     const onKey = (event) => {
@@ -5460,23 +5538,23 @@ function SubscriptionsSection(props) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [displayPanelOpen, accountsHidden, proxyOpen, managedProvider, resetConfirmation]);
-  const handleShowProvider = (0, import_react11.useCallback)((provider) => {
+  const handleShowProvider = (0, import_react12.useCallback)((provider) => {
     const res = showProviderCard(provider, displayPref);
     setDisplayStorageWarn(!res.saved);
   }, [displayPref]);
-  const handleHideProvider = (0, import_react11.useCallback)((provider) => {
+  const handleHideProvider = (0, import_react12.useCallback)((provider) => {
     const res = hideProviderCard(provider, displayPref);
     setDisplayStorageWarn(!res.saved);
   }, [displayPref]);
-  const handleShowAllProviders = (0, import_react11.useCallback)(() => {
+  const handleShowAllProviders = (0, import_react12.useCallback)(() => {
     const res = showAllProviderCards();
     setDisplayStorageWarn(!res.saved);
   }, []);
-  const handleResetAutoProviders = (0, import_react11.useCallback)(() => {
+  const handleResetAutoProviders = (0, import_react12.useCallback)(() => {
     const res = resetProviderCardDisplay();
     setDisplayStorageWarn(!res.saved);
   }, []);
-  const openProxyDialog = (0, import_react11.useCallback)(() => {
+  const openProxyDialog = (0, import_react12.useCallback)(() => {
     if (proxy === void 0)
       return;
     setProxyEnabled(proxy.enabled);
@@ -5489,7 +5567,7 @@ function SubscriptionsSection(props) {
     setProxyTestResult(void 0);
     setProxyOpen(true);
   }, [proxy]);
-  const saveProxy = (0, import_react11.useCallback)(async () => {
+  const saveProxy = (0, import_react12.useCallback)(async () => {
     if (rpc === void 0)
       return;
     setProxySaving(true);
@@ -5512,7 +5590,7 @@ function SubscriptionsSection(props) {
       setProxySaving(false);
     }
   }, [rpc, proxyEnabled, proxyUrl, proxyUsername, proxyPassword, proxyClearPassword, proxyBypass, t]);
-  const testProxy = (0, import_react11.useCallback)(async () => {
+  const testProxy = (0, import_react12.useCallback)(async () => {
     if (rpc === void 0 || proxyTesting)
       return;
     setProxyTesting(true);
@@ -5541,7 +5619,7 @@ function SubscriptionsSection(props) {
   const wrapAccountsPanel = (content) => {
     if (accountsPanelId === void 0)
       return content;
-    return (0, import_jsx_runtime13.jsx)("div", { id: accountsPanelId, role: "tabpanel", "aria-labelledby": accountsTabId, "data-subscriptions-tabpanel": "accounts", className: "dsh-subscriptions-accounts-panel", hidden: accountsHidden, children: content });
+    return (0, import_jsx_runtime13.jsxs)("div", { id: accountsPanelId, role: "tabpanel", "aria-labelledby": accountsTabId, "data-subscriptions-tabpanel": "accounts", className: "dsh-subscriptions-accounts-panel", hidden: accountsHidden, children: [content, props.accountExtras] });
   };
   if (rpc === void 0) {
     return (0, import_jsx_runtime13.jsxs)("div", { className: outerClassName, style: outerStyle, children: [(0, import_jsx_runtime13.jsx)("style", { children: providerSettingsCss }), preferencesOpen && preferencesNode, wrapAccountsPanel((0, import_jsx_runtime13.jsx)("p", { style: styles6.intro, children: t("unavailable") }))] });
@@ -5791,14 +5869,14 @@ var TIERS = ["standard", "fast"];
 var POLL_INTERVAL_MS2 = 3e3;
 function SpeedSelect({ loadSpeed, setSpeed, t }) {
   const translate = t ?? fallbackTranslate4;
-  const [state, setState] = (0, import_react12.useState)(null);
-  const [open, setOpen] = (0, import_react12.useState)(false);
-  const [busy, setBusy] = (0, import_react12.useState)(false);
-  const rootRef = (0, import_react12.useRef)(null);
-  const loadRef = (0, import_react12.useRef)(loadSpeed);
+  const [state, setState] = (0, import_react13.useState)(null);
+  const [open, setOpen] = (0, import_react13.useState)(false);
+  const [busy, setBusy] = (0, import_react13.useState)(false);
+  const rootRef = (0, import_react13.useRef)(null);
+  const loadRef = (0, import_react13.useRef)(loadSpeed);
   loadRef.current = loadSpeed;
-  const generation = (0, import_react12.useRef)(0);
-  const mounted = (0, import_react12.useRef)(false);
+  const generation = (0, import_react13.useRef)(0);
+  const mounted = (0, import_react13.useRef)(false);
   const refresh = async () => {
     if (!mounted.current)
       return;
@@ -5810,7 +5888,7 @@ function SpeedSelect({ loadSpeed, setSpeed, t }) {
     } catch {
     }
   };
-  (0, import_react12.useEffect)(() => {
+  (0, import_react13.useEffect)(() => {
     if (loadRef.current === void 0)
       return;
     mounted.current = true;
@@ -5834,7 +5912,7 @@ function SpeedSelect({ loadSpeed, setSpeed, t }) {
       clearInterval(timer);
     };
   }, []);
-  (0, import_react12.useEffect)(() => {
+  (0, import_react13.useEffect)(() => {
     if (!open)
       return;
     const closeOutside = (event) => {
@@ -5949,13 +6027,11 @@ var styles7 = {
 
 // vendor/subscriptions/lib/client/SubscriptionUsageBadge.js
 var import_jsx_runtime15 = require("react/jsx-runtime");
-var import_react14 = require("react");
-var import_react_dom = require("react-dom");
-var primitives3 = __toESM(require("@deepseek-ai/dsh-client-ui-primitives"), 1);
-var import_dsh_client_ui_primitives2 = require("@deepseek-ai/dsh-client-ui-primitives");
+var import_react15 = require("react");
+var import_react_dom2 = require("react-dom");
 
 // vendor/subscriptions/lib/client/use-badge-position.js
-var import_react13 = require("react");
+var import_react14 = require("react");
 function badgePosition(anchor, panel, viewport, gap, margin) {
   const clamp = (value, max) => Math.max(margin, Math.min(value, Math.max(margin, max)));
   const above = anchor.top - gap - panel.height;
@@ -5966,8 +6042,8 @@ function badgePosition(anchor, panel, viewport, gap, margin) {
   };
 }
 function useBadgePosition(open, anchorRef, panelRef, gap, margin) {
-  const [position, setPosition] = (0, import_react13.useState)(null);
-  (0, import_react13.useLayoutEffect)(() => {
+  const [position, setPosition] = (0, import_react14.useState)(null);
+  (0, import_react14.useLayoutEffect)(() => {
     if (!open) {
       setPosition(null);
       return;
@@ -5999,7 +6075,7 @@ function useBadgePosition(open, anchorRef, panelRef, gap, margin) {
 function usageBadgeIcon(icons) {
   return hostIcon(icons, "DataOutline");
 }
-var UsageBadgeIcon = usageBadgeIcon(primitives3);
+var UsageBadgeIcon = usageBadgeIcon(primitives_exports);
 var USAGE_POLL_INTERVAL_MS = 15 * 6e4;
 var MODEL_POLL_INTERVAL_MS = 3e3;
 var PANEL_GAP = 8;
@@ -6134,30 +6210,30 @@ function usageWindowLabel2(t, window2) {
 }
 function SubscriptionUsageBadge({ rpc, currentModel, openSubscriptions, t }) {
   const translate = t ?? fallbackTranslate5;
-  const [displays, setDisplays] = (0, import_react14.useState)([]);
-  const [selection, setSelection] = (0, import_react14.useState)(void 0);
-  const [lastSubscription, setLastSubscription] = (0, import_react14.useState)(void 0);
+  const [displays, setDisplays] = (0, import_react15.useState)([]);
+  const [selection, setSelection] = (0, import_react15.useState)(void 0);
+  const [lastSubscription, setLastSubscription] = (0, import_react15.useState)(void 0);
   const displayMode = useUsageBadgeMode();
   const quotaMode = useQuotaDisplayMode();
   useQuotaClock();
   const current = selection?.provider;
   const badgeSelection = retainSubscriptionSelection(lastSubscription, selection);
-  const [open, setOpen] = (0, import_react14.useState)(false);
-  const [hover, setHover] = (0, import_react14.useState)(false);
-  const inflightRef = (0, import_react14.useRef)(false);
-  const cacheSyncRequested = (0, import_react14.useRef)(false);
-  const mountedRef = (0, import_react14.useRef)(true);
-  const rootRef = (0, import_react14.useRef)(null);
-  const panelRef = (0, import_react14.useRef)(null);
-  const seatRef = (0, import_react14.useRef)(null);
-  const currentRef = (0, import_react14.useRef)(currentModel);
+  const [open, setOpen] = (0, import_react15.useState)(false);
+  const [hover, setHover] = (0, import_react15.useState)(false);
+  const inflightRef = (0, import_react15.useRef)(false);
+  const cacheSyncRequested = (0, import_react15.useRef)(false);
+  const mountedRef = (0, import_react15.useRef)(true);
+  const rootRef = (0, import_react15.useRef)(null);
+  const panelRef = (0, import_react15.useRef)(null);
+  const seatRef = (0, import_react15.useRef)(null);
+  const currentRef = (0, import_react15.useRef)(currentModel);
   currentRef.current = currentModel;
-  const lastKnownRef = (0, import_react14.useRef)(/* @__PURE__ */ new Map());
-  const failedAccountsRef = (0, import_react14.useRef)(/* @__PURE__ */ new Set());
-  const namesRevision = (0, import_react14.useRef)(0);
-  const recentNames = (0, import_react14.useRef)(/* @__PURE__ */ new Map());
-  const statusRef = (0, import_react14.useRef)();
-  const refresh = (0, import_react14.useCallback)(async (cacheOnly = false) => {
+  const lastKnownRef = (0, import_react15.useRef)(/* @__PURE__ */ new Map());
+  const failedAccountsRef = (0, import_react15.useRef)(/* @__PURE__ */ new Set());
+  const namesRevision = (0, import_react15.useRef)(0);
+  const recentNames = (0, import_react15.useRef)(/* @__PURE__ */ new Map());
+  const statusRef = (0, import_react15.useRef)();
+  const refresh = (0, import_react15.useCallback)(async (cacheOnly = false) => {
     if (rpc === void 0)
       return;
     if (inflightRef.current) {
@@ -6262,7 +6338,7 @@ function SubscriptionUsageBadge({ rpc, currentModel, openSubscriptions, t }) {
       }
     }
   }, [rpc]);
-  (0, import_react14.useEffect)(() => {
+  (0, import_react15.useEffect)(() => {
     if (!rpc || displayMode === "hidden")
       return;
     const sync = () => {
@@ -6275,7 +6351,7 @@ function SubscriptionUsageBadge({ rpc, currentModel, openSubscriptions, t }) {
       window.removeEventListener("focus", sync);
     };
   }, [rpc, displayMode, refresh]);
-  (0, import_react14.useEffect)(() => {
+  (0, import_react15.useEffect)(() => {
     const update = (event) => {
       const { provider, displayName } = event.detail;
       recentNames.current.set(provider, { revision: ++namesRevision.current, name: displayName || PROVIDER_NAMES[provider] });
@@ -6286,13 +6362,13 @@ function SubscriptionUsageBadge({ rpc, currentModel, openSubscriptions, t }) {
       window.removeEventListener(DISPLAY_NAME_CHANGED, update);
     };
   }, []);
-  (0, import_react14.useEffect)(() => {
+  (0, import_react15.useEffect)(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
     };
   }, []);
-  (0, import_react14.useEffect)(() => {
+  (0, import_react15.useEffect)(() => {
     if (displayMode === "hidden")
       return;
     void refresh();
@@ -6303,7 +6379,7 @@ function SubscriptionUsageBadge({ rpc, currentModel, openSubscriptions, t }) {
       clearInterval(timer);
     };
   }, [refresh, displayMode]);
-  (0, import_react14.useEffect)(() => {
+  (0, import_react15.useEffect)(() => {
     if (currentRef.current === void 0)
       return;
     let cancelled = false;
@@ -6331,8 +6407,8 @@ function SubscriptionUsageBadge({ rpc, currentModel, openSubscriptions, t }) {
     };
   }, []);
   const pos = useBadgePosition(open, rootRef, panelRef, PANEL_GAP, PANEL_MARGIN);
-  (0, import_dsh_client_ui_primitives2.useDismissOnOutsidePointer)(rootRef, open, setOpen, panelRef);
-  (0, import_react14.useEffect)(() => {
+  useDismissOnOutsidePointer(rootRef, open, setOpen, panelRef);
+  (0, import_react15.useEffect)(() => {
     if (!open)
       return;
     const onKeyDown = (event) => {
@@ -6344,8 +6420,8 @@ function SubscriptionUsageBadge({ rpc, currentModel, openSubscriptions, t }) {
       document.removeEventListener("keydown", onKeyDown);
     };
   }, [open]);
-  const [statsRow, setStatsRow] = (0, import_react14.useState)(null);
-  (0, import_react14.useEffect)(() => {
+  const [statsRow, setStatsRow] = (0, import_react15.useState)(null);
+  (0, import_react15.useEffect)(() => {
     const seat2 = seatRef.current;
     if (seat2 === null)
       return;
@@ -6365,7 +6441,7 @@ function SubscriptionUsageBadge({ rpc, currentModel, openSubscriptions, t }) {
   const seat = (0, import_jsx_runtime15.jsx)("span", { ref: seatRef, style: styles8.seat, "aria-hidden": true });
   const collapsed = collapsedDisplays(displays, badgeSelection?.provider);
   const visible = displayMode !== "hidden" && collapsed.length > 0;
-  (0, import_react14.useEffect)(() => {
+  (0, import_react15.useEffect)(() => {
     if (!visible)
       setOpen(false);
   }, [visible]);
@@ -6384,11 +6460,11 @@ function SubscriptionUsageBadge({ rpc, currentModel, openSubscriptions, t }) {
     setHover(true);
   }, onMouseLeave: () => {
     setHover(false);
-  }, onClick: toggle, children: [(0, import_jsx_runtime15.jsx)(UsageBadgeIcon, {}), (0, import_jsx_runtime15.jsx)("span", { style: styles8.label, children: label })] }), open && (0, import_react_dom.createPortal)((0, import_jsx_runtime15.jsxs)("div", { ref: panelRef, role: "dialog", "aria-label": title, className: "dsh-subscription-usage-panel", style: { ...styles8.panel, ...pos ?? MEASURE_STYLE }, children: [(0, import_jsx_runtime15.jsxs)("div", { style: styles8.title, children: [(0, import_jsx_runtime15.jsxs)("span", { style: styles8.titleLabel, children: [(0, import_jsx_runtime15.jsx)(UsageBadgeIcon, {}), title] }), openSubscriptions !== void 0 && (0, import_jsx_runtime15.jsx)("button", { type: "button", className: "dsh-subscription-usage-open-page", style: styles8.openPageButton, onClick: () => {
+  }, onClick: toggle, children: [(0, import_jsx_runtime15.jsx)(UsageBadgeIcon, {}), (0, import_jsx_runtime15.jsx)("span", { style: styles8.label, children: label })] }), open && (0, import_react_dom2.createPortal)((0, import_jsx_runtime15.jsxs)("div", { ref: panelRef, role: "dialog", "aria-label": title, className: "dsh-subscription-usage-panel", style: { ...styles8.panel, ...pos ?? MEASURE_STYLE }, children: [(0, import_jsx_runtime15.jsxs)("div", { style: styles8.title, children: [(0, import_jsx_runtime15.jsxs)("span", { style: styles8.titleLabel, children: [(0, import_jsx_runtime15.jsx)(UsageBadgeIcon, {}), title] }), openSubscriptions !== void 0 && (0, import_jsx_runtime15.jsx)("button", { type: "button", className: "dsh-subscription-usage-open-page", style: styles8.openPageButton, onClick: () => {
     setOpen(false);
     openSubscriptions();
   }, children: translate("openSubscriptionsPage") })] }), (0, import_jsx_runtime15.jsx)("div", { style: styles8.titleRule, "aria-hidden": true }), expanded.map((d, index) => (0, import_jsx_runtime15.jsxs)("section", { style: index === 0 ? void 0 : styles8.section, children: [(0, import_jsx_runtime15.jsxs)("div", { style: styles8.providerRow, children: [(0, import_jsx_runtime15.jsxs)("span", { style: styles8.providerName, children: [d.name, d.provider === current && (0, import_jsx_runtime15.jsx)("span", { style: styles8.currentTag, children: translate("usageBadgeCurrent") })] }), d.accounts.length === 1 && (0, import_jsx_runtime15.jsx)(AccountMeta, { account: d.accounts[0], translate })] }), (0, import_jsx_runtime15.jsx)("p", { style: { ...styles8.providerMeta, whiteSpace: "normal", overflow: "visible" }, children: translate("quotaAccountsHint") }), (0, import_jsx_runtime15.jsx)(CodexExhaustionNotice, { display: d, translate }), d.accounts.map((account, accountIndex) => (0, import_jsx_runtime15.jsxs)("div", { style: accountIndex === 0 ? void 0 : styles8.accountBlock, children: [d.accounts.length > 1 && (0, import_jsx_runtime15.jsx)("div", { style: styles8.accountRow, children: (0, import_jsx_runtime15.jsx)(AccountMeta, { account, translate }) }), (0, import_jsx_runtime15.jsx)(UsageFreshness, { usage: account.usage, failed: account.loadFailed === true, t: translate }), d.provider === "codex" && creditBalanceText(account.usage?.credits, translate) !== void 0 && (0, import_jsx_runtime15.jsx)("p", { style: styles8.providerMeta, children: creditBalanceText(account.usage?.credits, translate) }), !!account.usage?.windows?.length && (0, import_jsx_runtime15.jsx)(AccountWindows, { windows: account.windows, model: d.provider === badgeSelection?.provider ? badgeSelection.model : void 0, translate, mode: quotaMode }, `${d.provider}:${badgeSelection?.model ?? ""}`)] }, account.key))] }, d.provider))] }), document.body)] });
-  return (0, import_jsx_runtime15.jsxs)(import_jsx_runtime15.Fragment, { children: [seat, statsRow !== null && statsRow.isConnected ? (0, import_react_dom.createPortal)(pill, statsRow) : pill] });
+  return (0, import_jsx_runtime15.jsxs)(import_jsx_runtime15.Fragment, { children: [seat, statsRow !== null && statsRow.isConnected ? (0, import_react_dom2.createPortal)(pill, statsRow) : pill] });
 }
 function statsScopeOf(seat) {
   let node = seat.parentElement;
@@ -6566,11 +6642,11 @@ function SubscriptionNavIcon({ size }) {
 
 // vendor/subscriptions/lib/client/SubscriptionsPage.js
 var import_jsx_runtime22 = require("react/jsx-runtime");
-var import_react20 = require("react");
+var import_react21 = require("react");
 
 // vendor/subscriptions/lib/client/UsageDashboard.js
 var import_jsx_runtime21 = require("react/jsx-runtime");
-var import_react19 = require("react");
+var import_react20 = require("react");
 
 // vendor/subscriptions/lib/client/usage-dashboard-styles.js
 var usageDashboardCss = `
@@ -8046,18 +8122,18 @@ function buildHeatmapWeeks(days) {
 
 // vendor/subscriptions/lib/client/UsageHeatmap.js
 var import_jsx_runtime17 = require("react/jsx-runtime");
-var import_react15 = require("react");
+var import_react16 = require("react");
 var WEEKDAY_LABELS = ["", "Mon", "", "Wed", "", "Fri", ""];
 function UsageHeatmap({ days, selectedDate, onSelectDate, t }) {
-  const [hoveredDate, setHoveredDate] = (0, import_react15.useState)(void 0);
-  const grid = (0, import_react15.useMemo)(() => buildHeatmapWeeks(days), [days]);
-  const byDate = (0, import_react15.useMemo)(() => {
+  const [hoveredDate, setHoveredDate] = (0, import_react16.useState)(void 0);
+  const grid = (0, import_react16.useMemo)(() => buildHeatmapWeeks(days), [days]);
+  const byDate = (0, import_react16.useMemo)(() => {
     const map = /* @__PURE__ */ new Map();
     for (const day of days)
       map.set(day.date, day);
     return map;
   }, [days]);
-  const stats = (0, import_react15.useMemo)(() => {
+  const stats = (0, import_react16.useMemo)(() => {
     let activeDays = 0;
     let sum = 0;
     let peak;
@@ -8073,7 +8149,7 @@ function UsageHeatmap({ days, selectedDate, onSelectDate, t }) {
   }, [days]);
   const inspectedDate = selectedDate ?? hoveredDate;
   const inspected = inspectedDate !== void 0 ? byDate.get(inspectedDate) : void 0;
-  const monthByCol = (0, import_react15.useMemo)(() => {
+  const monthByCol = (0, import_react16.useMemo)(() => {
     const map = /* @__PURE__ */ new Map();
     for (const entry of grid.monthLabels)
       map.set(entry.col, entry.label);
@@ -8093,7 +8169,7 @@ function UsageHeatmap({ days, selectedDate, onSelectDate, t }) {
 
 // vendor/subscriptions/lib/client/UsageCharts.js
 var import_jsx_runtime18 = require("react/jsx-runtime");
-var import_react16 = require("react");
+var import_react17 = require("react");
 var CHART_W = 580;
 var CHART_H = 224;
 var PAD_LEFT = 48;
@@ -8103,8 +8179,8 @@ var PAD_BOTTOM = 28;
 var PLOT_W = CHART_W - PAD_LEFT - PAD_RIGHT;
 var PLOT_H = CHART_H - PAD_TOP - PAD_BOTTOM;
 function DailyTrendChart({ daily, onSelectDate, t }) {
-  const [hoveredIdx, setHoveredIdx] = (0, import_react16.useState)(void 0);
-  const { maxVal, ticks, hasData, xTickIndices } = (0, import_react16.useMemo)(() => {
+  const [hoveredIdx, setHoveredIdx] = (0, import_react17.useState)(void 0);
+  const { maxVal, ticks, hasData, xTickIndices } = (0, import_react17.useMemo)(() => {
     let max = 0;
     for (const day of daily) {
       if (day.totalTokens > max)
@@ -8166,7 +8242,7 @@ function TokenProgressBar({ totals, maxTokens }) {
   return (0, import_jsx_runtime18.jsxs)("div", { className: "dsh-usage-dist-track", "aria-hidden": "true", children: [totals.inputTokens > 0 && (0, import_jsx_runtime18.jsx)("div", { style: { width: widthPct(totals.inputTokens), background: "var(--dsh-tok-input)" } }), totals.outputTokens > 0 && (0, import_jsx_runtime18.jsx)("div", { style: { width: widthPct(totals.outputTokens), background: "var(--dsh-tok-output)" } }), totals.cacheReadTokens > 0 && (0, import_jsx_runtime18.jsx)("div", { style: { width: widthPct(totals.cacheReadTokens), background: "var(--dsh-tok-cache-read)" } }), totals.cacheWriteTokens > 0 && (0, import_jsx_runtime18.jsx)("div", { style: { width: widthPct(totals.cacheWriteTokens), background: "var(--dsh-tok-cache-write)" } })] });
 }
 function DistributionChart({ models, providerBreakdown, mode, onMode, t }) {
-  const [expanded, setExpanded] = (0, import_react16.useState)(false);
+  const [expanded, setExpanded] = (0, import_react17.useState)(false);
   const MAX_VISIBLE = 7;
   const rows = mode === "model" ? models : providerBreakdown;
   const visibleRows = mode === "model" && !expanded ? models.slice(0, MAX_VISIBLE) : rows;
@@ -8179,7 +8255,7 @@ function UsageCharts({ daily, models, providerBreakdown, distributionMode, onDis
 
 // vendor/subscriptions/lib/client/ActiveWindowsPanel.js
 var import_jsx_runtime19 = require("react/jsx-runtime");
-var import_react17 = require("react");
+var import_react18 = require("react");
 var MAX_CHART_CYCLES = 24;
 var CHART_W2 = 980;
 var CHART_H2 = 290;
@@ -8229,10 +8305,10 @@ function shortKindTag(win, t) {
   return kindLabel(t, win.scope === void 0 ? { kind: win.kind } : { kind: win.kind, scope: win.scope });
 }
 function ActiveWindowsPanel({ windows, now = Date.now(), initialKind = "all", initialSelectedId, t }) {
-  const [kindFilter, setKindFilter] = (0, import_react17.useState)(initialKind);
-  const [hoveredIdx, setHoveredIdx] = (0, import_react17.useState)(void 0);
-  const [selectedId, setSelectedId] = (0, import_react17.useState)(initialSelectedId);
-  const kindCounts = (0, import_react17.useMemo)(() => {
+  const [kindFilter, setKindFilter] = (0, import_react18.useState)(initialKind);
+  const [hoveredIdx, setHoveredIdx] = (0, import_react18.useState)(void 0);
+  const [selectedId, setSelectedId] = (0, import_react18.useState)(initialSelectedId);
+  const kindCounts = (0, import_react18.useMemo)(() => {
     let count5h = 0;
     let countWeekly = 0;
     for (const win of windows) {
@@ -8243,7 +8319,7 @@ function ActiveWindowsPanel({ windows, now = Date.now(), initialKind = "all", in
     }
     return { all: windows.length, "5h": count5h, weekly: countWeekly };
   }, [windows]);
-  const chartCycles = (0, import_react17.useMemo)(() => {
+  const chartCycles = (0, import_react18.useMemo)(() => {
     const matching = windows.filter((win) => {
       if (kindFilter === "5h")
         return win.kind === "5h";
@@ -8262,10 +8338,10 @@ function ActiveWindowsPanel({ windows, now = Date.now(), initialKind = "all", in
       return a.id.localeCompare(b.id);
     });
   }, [windows, kindFilter]);
-  const activePills = (0, import_react17.useMemo)(() => {
+  const activePills = (0, import_react18.useMemo)(() => {
     return chartCycles.filter((win) => win.isCurrent).sort((a, b) => (b.quotaUsedPercent ?? -1) - (a.quotaUsedPercent ?? -1) || b.totalTokens - a.totalTokens);
   }, [chartCycles]);
-  const { tokenTicks, maxTokens, xTickIndices, lineSegments } = (0, import_react17.useMemo)(() => {
+  const { tokenTicks, maxTokens, xTickIndices, lineSegments } = (0, import_react18.useMemo)(() => {
     let peakTok = 0;
     for (const win of chartCycles) {
       if (win.totalTokens > peakTok)
@@ -8307,7 +8383,7 @@ function ActiveWindowsPanel({ windows, now = Date.now(), initialKind = "all", in
       segments.push({ points: currentPts.join(" ") });
     return { tokenTicks: ticks, maxTokens: topTok, xTickIndices: xIndices, lineSegments: segments };
   }, [chartCycles]);
-  const selectedCycle = (0, import_react17.useMemo)(() => {
+  const selectedCycle = (0, import_react18.useMemo)(() => {
     if (selectedId === void 0)
       return void 0;
     return chartCycles.find((win, idx) => cycleKey(win, idx) === selectedId);
@@ -8401,7 +8477,7 @@ function ActiveWindowsPanel({ windows, now = Date.now(), initialKind = "all", in
 
 // vendor/subscriptions/lib/client/ClearUsageHistoryDialog.js
 var import_jsx_runtime20 = require("react/jsx-runtime");
-var import_react18 = require("react");
+var import_react19 = require("react");
 var { border: border3, stack: stack2, actions: actions3 } = dialogLayout;
 function summarizeTarget(target, clearInfo) {
   const list = target === "all" ? TRACKED_PROVIDERS.map((p) => clearInfo[p.id]).filter((info) => info !== void 0) : clearInfo[target] ? [clearInfo[target]] : [];
@@ -8426,12 +8502,12 @@ function summarizeTarget(target, clearInfo) {
   };
 }
 function ClearUsageHistoryDialog({ target, clearInfo, state, t, onTargetChange, onCancel, onConfirm }) {
-  const dialog = (0, import_react18.useRef)(null);
-  const cancelButton = (0, import_react18.useRef)(null);
-  const title = (0, import_react18.useId)();
-  const description = (0, import_react18.useId)();
+  const dialog = (0, import_react19.useRef)(null);
+  const cancelButton = (0, import_react19.useRef)(null);
+  const title = (0, import_react19.useId)();
+  const description = (0, import_react19.useId)();
   const clearing = state.phase === "clearing";
-  (0, import_react18.useEffect)(() => {
+  (0, import_react19.useEffect)(() => {
     const element = dialog.current;
     if (!element)
       return;
@@ -8529,24 +8605,24 @@ function UsageDashboardView({ state, t, onAction, onOpenClear, embedded = false 
 function UsageDashboard(props) {
   const { rpc, embedded = false, refreshKey = 0 } = props;
   const t = props.t ?? fallbackTranslate6;
-  const [state, dispatch] = (0, import_react19.useReducer)(usageDashboardReducer, void 0, initialUsageDashboardState);
-  const [clearTarget, setClearTarget] = (0, import_react19.useState)(void 0);
-  const [clearConfirm, setClearConfirm] = (0, import_react19.useState)(void 0);
-  const aliveRef = (0, import_react19.useRef)(true);
-  const lastRefreshKey = (0, import_react19.useRef)(refreshKey);
-  (0, import_react19.useEffect)(() => {
+  const [state, dispatch] = (0, import_react20.useReducer)(usageDashboardReducer, void 0, initialUsageDashboardState);
+  const [clearTarget, setClearTarget] = (0, import_react20.useState)(void 0);
+  const [clearConfirm, setClearConfirm] = (0, import_react20.useState)(void 0);
+  const aliveRef = (0, import_react20.useRef)(true);
+  const lastRefreshKey = (0, import_react20.useRef)(refreshKey);
+  (0, import_react20.useEffect)(() => {
     aliveRef.current = true;
     return () => {
       aliveRef.current = false;
     };
   }, []);
-  (0, import_react19.useEffect)(() => {
+  (0, import_react20.useEffect)(() => {
     if (refreshKey !== lastRefreshKey.current) {
       lastRefreshKey.current = refreshKey;
       dispatch({ type: "refresh" });
     }
   }, [refreshKey]);
-  (0, import_react19.useEffect)(() => {
+  (0, import_react20.useEffect)(() => {
     if (rpc === void 0)
       return;
     let active = true;
@@ -8611,12 +8687,12 @@ function fallbackTranslate7(key, params) {
 function SubscriptionsPage(props) {
   const { rpc, initialPreferencesOpen = false, initialTab = "usage" } = props;
   const t = props.t ?? fallbackTranslate7;
-  const [activeTab, setActiveTab] = (0, import_react20.useState)(initialTab === "accounts" ? "accounts" : "usage");
-  const [preferencesOpen, setPreferencesOpen] = (0, import_react20.useState)(Boolean(initialPreferencesOpen));
-  const [usageRefreshKey, setUsageRefreshKey] = (0, import_react20.useState)(0);
-  const preferencesId = (0, import_react20.useId)();
-  const tabsPrefix = (0, import_react20.useId)();
-  const tabRefs = (0, import_react20.useRef)({});
+  const [activeTab, setActiveTab] = (0, import_react21.useState)(initialTab === "accounts" ? "accounts" : "usage");
+  const [preferencesOpen, setPreferencesOpen] = (0, import_react21.useState)(Boolean(initialPreferencesOpen));
+  const [usageRefreshKey, setUsageRefreshKey] = (0, import_react21.useState)(0);
+  const preferencesId = (0, import_react21.useId)();
+  const tabsPrefix = (0, import_react21.useId)();
+  const tabRefs = (0, import_react21.useRef)({});
   const usageTabId = `${tabsPrefix}-tab-usage`;
   const usagePanelId = `${tabsPrefix}-panel-usage`;
   const accountsTabId = `${tabsPrefix}-tab-accounts`;
@@ -8625,13 +8701,13 @@ function SubscriptionsPage(props) {
     { key: "usage", label: t("pageTabUsage"), tabId: usageTabId, panelId: usagePanelId },
     { key: "accounts", label: t("pageTabAccounts"), tabId: accountsTabId, panelId: accountsPanelId }
   ];
-  const handleAccountsChange = (0, import_react20.useCallback)(() => {
+  const handleAccountsChange = (0, import_react21.useCallback)(() => {
     setUsageRefreshKey((k) => k + 1);
   }, []);
-  const closePreferences = (0, import_react20.useCallback)(() => {
+  const closePreferences = (0, import_react21.useCallback)(() => {
     setPreferencesOpen(false);
   }, []);
-  const handleTabKeyDown = (0, import_react20.useCallback)((event, index) => {
+  const handleTabKeyDown = (0, import_react21.useCallback)((event, index) => {
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
       setActiveTab(pageTabs[index].key);
@@ -8658,7 +8734,7 @@ function SubscriptionsPage(props) {
       tabRefs.current[tab.key] = node;
     else
       delete tabRefs.current[tab.key];
-  }, onClick: () => setActiveTab(tab.key), onKeyDown: (event) => handleTabKeyDown(event, index), children: tab.label }, tab.key)) }), (0, import_jsx_runtime22.jsx)("div", { className: "dsh-subscriptions-page-actions", children: (0, import_jsx_runtime22.jsx)("button", { type: "button", className: "dsh-subscriptions-prefs-toggle", "aria-expanded": preferencesOpen, "aria-controls": preferencesId, "aria-label": t("preferencesToggle"), title: t("preferencesToggle"), onClick: () => setPreferencesOpen((open) => !open), children: (0, import_jsx_runtime22.jsx)(ProviderActionIcon, { icon: "manage" }) }) })] }), (0, import_jsx_runtime22.jsx)(SubscriptionsSection, { modelDeck: props.modelDeck, ...rpc === void 0 ? {} : { rpc }, t, embedded: true, preferencesOpen, preferencesId, onClosePreferences: closePreferences, onAccountsChange: handleAccountsChange, accountsTabId, accountsPanelId, accountsHidden: activeTab !== "accounts" }), (0, import_jsx_runtime22.jsx)("div", { id: usagePanelId, role: "tabpanel", "aria-labelledby": usageTabId, "data-subscriptions-tabpanel": "usage", className: "dsh-subscriptions-usage-panel", hidden: activeTab !== "usage", children: (0, import_jsx_runtime22.jsx)(UsageDashboard, { ...rpc === void 0 ? {} : { rpc }, t, embedded: true, refreshKey: usageRefreshKey }) })] })] });
+  }, onClick: () => setActiveTab(tab.key), onKeyDown: (event) => handleTabKeyDown(event, index), children: tab.label }, tab.key)) }), (0, import_jsx_runtime22.jsx)("div", { className: "dsh-subscriptions-page-actions", children: (0, import_jsx_runtime22.jsx)("button", { type: "button", className: "dsh-subscriptions-prefs-toggle", "aria-expanded": preferencesOpen, "aria-controls": preferencesId, "aria-label": t("preferencesToggle"), title: t("preferencesToggle"), onClick: () => setPreferencesOpen((open) => !open), children: (0, import_jsx_runtime22.jsx)(ProviderActionIcon, { icon: "manage" }) }) })] }), (0, import_jsx_runtime22.jsx)(SubscriptionsSection, { modelDeck: props.modelDeck, accountExtras: props.accountExtras, ...rpc === void 0 ? {} : { rpc }, t, embedded: true, preferencesOpen, preferencesId, onClosePreferences: closePreferences, onAccountsChange: handleAccountsChange, accountsTabId, accountsPanelId, accountsHidden: activeTab !== "accounts" }), (0, import_jsx_runtime22.jsxs)("div", { id: usagePanelId, role: "tabpanel", "aria-labelledby": usageTabId, "data-subscriptions-tabpanel": "usage", className: "dsh-subscriptions-usage-panel", hidden: activeTab !== "usage", children: [props.usageControls ? (0, import_react21.cloneElement)(props.usageControls, { usageRefreshKey }) : null, (0, import_jsx_runtime22.jsx)(UsageDashboard, { ...rpc === void 0 ? {} : { rpc }, t, embedded: true, refreshKey: usageRefreshKey })] })] })] });
 }
 
 // vendor/subscriptions/lib/client/index.js
@@ -9037,7 +9113,26 @@ function Providers({ t, providers, presets: presets2, add, edit, update, refresh
     ) }, p.hidden ? t("restore") : t("hide")))), partial ? concealed.map((m) => /* @__PURE__ */ import_react.default.createElement("div", { className: "line", key: m.id }, /* @__PURE__ */ import_react.default.createElement("span", { className: "mono muted grow" }, m.id), /* @__PURE__ */ import_react.default.createElement(Button, { className: "plain", onClick: () => update({ ...p, models: toggleModel(p.models, m.id) }, t("modelRestored")) }, t("restoreModel")))) : /* @__PURE__ */ import_react.default.createElement("div", { className: "line wrap samples" }, p.models.map((m) => /* @__PURE__ */ import_react.default.createElement("span", { className: m.hidden ? "muted" : "", key: m.id }, m.id, m.hidden && t("hiddenTag")))));
   })))));
 }
-function Deck({ t, request: request2, presets: presets2 = [] }) {
+function Deck(props) {
+  const controls = import_react.default.useId();
+  const [expanded, setExpanded] = import_react.default.useState(false);
+  const [mounted, setMounted] = import_react.default.useState(false);
+  return /* @__PURE__ */ import_react.default.createElement("section", { className: "mdk" }, /* @__PURE__ */ import_react.default.createElement("style", null, styles), /* @__PURE__ */ import_react.default.createElement(
+    Button,
+    {
+      className: "disclosure",
+      "aria-expanded": expanded,
+      "aria-controls": controls,
+      onClick: () => {
+        setMounted(true);
+        setExpanded((value) => !value);
+      }
+    },
+    /* @__PURE__ */ import_react.default.createElement(Icon, { name: "next" }),
+    props.t("api")
+  ), /* @__PURE__ */ import_react.default.createElement("div", { id: controls, hidden: !expanded }, mounted && /* @__PURE__ */ import_react.default.createElement(ApiManager, { ...props })));
+}
+function ApiManager({ t, request, presets: presets2 = [] }) {
   const [data, setData] = import_react.default.useState(null);
   const [hidden, setHidden] = import_react.default.useState(false);
   const [adding, setAdding] = import_react.default.useState(false);
@@ -9056,7 +9151,7 @@ function Deck({ t, request: request2, presets: presets2 = [] }) {
     setBusy(true);
     resetMessages();
     try {
-      const next = await request2(payload);
+      const next = await request(payload);
       setData(next);
       if (initial) {
         setInitial(null);
@@ -9076,7 +9171,7 @@ function Deck({ t, request: request2, presets: presets2 = [] }) {
   import_react.default.useEffect(() => {
     refresh();
   }, []);
-  return /* @__PURE__ */ import_react.default.createElement("section", { className: "mdk", "aria-label": t("api") }, /* @__PURE__ */ import_react.default.createElement("style", null, styles), initial || adding ? /* @__PURE__ */ import_react.default.createElement("fieldset", { disabled: busy, "aria-busy": busy }, initial && error.includes("配置已更新") && /* @__PURE__ */ import_react.default.createElement(Button, { onClick: refresh }, t("discard")), initial ? /* @__PURE__ */ import_react.default.createElement(
+  return /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment, null, initial || adding ? /* @__PURE__ */ import_react.default.createElement("fieldset", { disabled: busy, "aria-busy": busy }, initial && error.includes("配置已更新") && /* @__PURE__ */ import_react.default.createElement(Button, { onClick: refresh }, t("discard")), initial ? /* @__PURE__ */ import_react.default.createElement(
     Editor,
     {
       t,
@@ -9156,6 +9251,9 @@ var styles = `
 .mdk :is(input,button) { font:inherit; color:inherit; background:transparent; border:1px solid var(--edge); border-radius:8px; padding:6px 10px }
 .mdk button { display:inline-flex; justify-content:center; align-items:center; gap:5px; cursor:pointer; font-size:.94em; max-width:100%; line-height:1.4 }
 .mdk button.plain { border-color:transparent; padding:6px 8px }
+.mdk button.disclosure { width:100%; justify-content:flex-start; padding:9px 12px; font-weight:600 }
+.mdk button.disclosure[aria-expanded=true] { margin-bottom:10px }
+.mdk button.disclosure[aria-expanded=true] svg { transform:rotate(90deg) }
 .mdk button.option { text-align:start; padding:9px 8px }
 .mdk button:enabled:hover, .mdk button[aria-pressed=true] { background:var(--tint) }
 .mdk button.primary { background:var(--dsw-alias-button-primary-fill,var(--ink)); color:var(--dsw-alias-label-primary-inverted,Canvas); font-weight:600; padding:7px 12px }
@@ -9188,196 +9286,86 @@ var import_react3 = __toESM(require("react"), 1);
 var import_react2 = __toESM(require("react"), 1);
 
 // ui/native-session.js
-var MAX_NATIVE_TEXT = 16e3;
-var types = /* @__PURE__ */ new Set(["user", "assistant", "tool", "error", "info"]);
-function validSnapshot(value, sessionId) {
-  return value && (value.sessionId === void 0 || value.sessionId === sessionId) && typeof value.bound === "boolean" && typeof value.running === "boolean" && (value.stopping === void 0 || typeof value.stopping === "boolean") && Array.isArray(value.events) && value.events.every((event) => types.has(event?.type) && typeof event.text === "string");
-}
 function createNativeSession(sessionId, rpc, publish) {
-  let snapshot = null, pending = null, error = null;
-  let revision = 0, disposed = false, timer;
-  let reading = false;
-  async function request2(action, text2) {
-    if (disposed || pending || !sessionId?.trim()) return false;
-    if (action === "status" && reading) return false;
-    if (action === "send") {
-      if (!snapshot || snapshot.running || error || !text2?.trim() || text2.length > MAX_NATIVE_TEXT) return false;
-    } else if (action === "reset") {
-      if (!snapshot || snapshot.running || error || !(snapshot.bound || snapshot.events.length)) return false;
-    } else if (action === "stop") {
-      if (!snapshot?.running || snapshot.stopping) return false;
-    } else if (action !== "status") return false;
-    clearTimeout(timer);
-    reading = action === "status";
-    const id = ++revision;
-    const payload = { sessionId, action };
-    if (action === "send") payload.text = text2;
-    if (action !== "status" || !snapshot) {
-      pending = action;
-      publish({ snapshot, pending, error: null });
+  let snapshot = null, pending = null, disposed = false;
+  async function request(action, enabled) {
+    if (!sessionId || disposed || pending) return false;
+    if (action !== "status") {
+      if (!snapshot || snapshot.running) return false;
+      if (action === "set-mode") {
+        if (typeof enabled !== "boolean" || enabled === snapshot.enabled) return false;
+      } else if (action !== "reset" || !snapshot.bound) return false;
     }
-    let result;
+    const payload = { sessionId, provider: "codex", action };
+    if (action === "set-mode") payload.enabled = enabled;
+    pending = new AbortController();
+    publish({ snapshot, pending: action });
     try {
-      result = await rpc.call("/model-deck", "native", payload, AbortSignal.timeout(12e3));
+      const result = await rpc.call("/model-deck", "native", payload, pending.signal);
+      if (disposed) return false;
+      const value = result?.value;
+      if (result?.ok !== true || !value || value.sessionId !== void 0 && value.sessionId !== sessionId || !["enabled", "bound", "running"].every((key) => typeof value[key] === "boolean")) {
+        throw new Error("Invalid native response");
+      }
+      const { enabled: active, bound, running } = value;
+      snapshot = { enabled: active, bound, running };
+      publish({ snapshot });
+      return true;
     } catch {
+      snapshot = null;
+      if (!disposed) publish({ snapshot, error: true });
+      return false;
+    } finally {
+      pending = null;
     }
-    if (disposed || id !== revision) return false;
-    reading = false;
-    pending = null;
-    const accepted = result?.ok === true && validSnapshot(result.value, sessionId);
-    if (accepted) {
-      snapshot = result.value;
-      error = null;
-    } else {
-      const reason = result?.ok === false && result.error?.message;
-      error = typeof reason === "string" && reason ? reason : true;
-    }
-    if (snapshot?.running) timer = setTimeout(() => request2("status"), error ? 1800 : 450);
-    publish({ snapshot, pending, error });
-    return accepted;
   }
-  return {
-    request: request2,
-    dispose() {
-      disposed = true;
-      clearTimeout(timer);
-    }
-  };
+  return { request, dispose() {
+    disposed = true;
+    pending?.abort();
+  } };
 }
 
 // ui/NativeCodex.jsx
-var css = `
-.mdk-native { box-sizing:border-box; display:flex; flex-direction:column; gap:10px; padding:clamp(10px,3vw,24px);
-  height:100%; min-width:0; max-width:960px; margin:auto; overflow:auto; overflow-wrap:anywhere;
-  font-size:14px; line-height:1.55; color:var(--dsw-alias-label-primary) }
-.mdk-native > * { flex:none; min-width:0 }
-.mdk-native .mn-row { display:flex; flex-wrap:wrap; gap:8px; align-items:center }
-.mdk-native .mn-note { font-size:13px; color:var(--dsw-alias-label-secondary) }
-.mdk-native .mn-title { font-size:16px; margin-inline-end:auto }
-.mdk-native .mn-error { color:var(--dsw-alias-state-error-primary) }
-.mdk-native button,.mdk-native textarea,.mdk-native .mn-feed { border:1px solid var(--dsw-alias-border-l2); border-radius:9px }
-.mdk-native button,.mdk-native textarea { background:transparent; color:inherit; font:inherit; padding:6px 12px }
-.mdk-native button:enabled { cursor:pointer }
-.mdk-native button:enabled:hover { background:var(--dsw-alias-interactive-bg-hover) }
-.mdk-native button.mn-send { background:var(--dsw-alias-button-primary-fill); color:var(--dsw-alias-label-primary-inverted) }
-.mdk-native button.mn-send:enabled:hover { background:var(--dsw-alias-button-primary-hover) }
-.mdk-native button:disabled { opacity:.5 }
-.mdk-native textarea { box-sizing:border-box; width:100%; resize:vertical; min-height:64px; max-height:35vh }
-.mdk-native .mn-feed { flex:1 0 130px; min-height:130px; overflow:auto; overscroll-behavior:contain; padding:12px; user-select:text }
-.mdk-native .mn-feed article + article { margin-top:14px }
-.mdk-native .mn-feed article div { white-space:pre-wrap }
-.mdk-native .mn-feed article[data-type=user] { background:var(--dsw-alias-interactive-bg-hover); border-radius:8px; padding:8px 12px }
-.mdk-native .mn-feed article[data-type=tool] div { font:13px/1.55 ui-monospace,monospace }
-.mdk-native progress { width:64px; height:6px; accent-color:var(--dsw-alias-button-primary-fill) }
-`;
-function NativeCodex(props) {
-  return /* @__PURE__ */ import_react2.default.createElement(NativeThread, { key: props.sessionId, ...props });
-}
-function NativeThread({ sessionId, rpc, zh, onBack }) {
-  const t = (cn, en) => zh ? cn : en;
-  const [draft, setDraft] = import_react2.default.useState("");
-  const [confirm, setConfirm] = import_react2.default.useState(false);
-  const [{ snapshot, pending, error }, setState] = import_react2.default.useState({});
-  const owner = import_react2.default.useRef(null);
-  const feed = import_react2.default.useRef(null);
-  const follow = import_react2.default.useRef(true);
+function useNativeCodex(sessionId, rpc) {
+  const controller = import_react2.default.useRef(null);
+  const [state, update] = import_react2.default.useState({});
   import_react2.default.useEffect(() => {
-    const session = createNativeSession(sessionId, rpc, setState);
-    owner.current = session;
+    const session = createNativeSession(sessionId, rpc, update);
+    controller.current = session;
     session.request("status");
-    return () => session.dispose();
-  }, [sessionId, rpc]);
-  const { bound, running, stopping, events = [] } = snapshot ?? {};
-  import_react2.default.useLayoutEffect(() => {
-    if (follow.current && feed.current) feed.current.scrollTop = feed.current.scrollHeight;
-  }, [snapshot]);
-  const ready = snapshot && !pending && !error && !running;
-  const canSend = ready && !confirm && draft.trim() && draft.length <= MAX_NATIVE_TEXT;
-  async function send() {
-    if (!canSend) return;
-    follow.current = true;
-    if (await owner.current.request("send", draft)) setDraft("");
-  }
-  const labels = {
-    user: t("你", "You"),
-    assistant: "Codex",
-    tool: t("工具", "Tool"),
-    error: t("错误", "Error"),
-    info: t("提示", "Info")
-  };
-  const status = pending === "stop" || stopping ? t("正在停止…", "Stopping…") : pending === "send" ? t("正在发送…", "Sending…") : pending === "reset" ? t("正在解绑…", "Unlinking…") : running ? t("运行中 · 返回不会停止", "Running · continues if you leave") : bound ? t("已绑定", "Linked") : snapshot ? t("未绑定", "Not linked") : error ? t("状态未知", "Status unknown") : t("同步中…", "Syncing…");
-  return /* @__PURE__ */ import_react2.default.createElement("section", { className: "mdk-native" }, /* @__PURE__ */ import_react2.default.createElement("style", null, css), /* @__PURE__ */ import_react2.default.createElement("div", { className: "mn-row" }, /* @__PURE__ */ import_react2.default.createElement("strong", { className: "mn-title" }, t("原生 Codex · 只读", "Native Codex · Read-only")), /* @__PURE__ */ import_react2.default.createElement("button", { type: "button", onClick: onBack }, t("← 返回模型模式", "← Back to model mode"))), /* @__PURE__ */ import_react2.default.createElement("div", { className: "mn-note" }, t(
-    "仅下方原生输入框有效，不走主聊天或账号池。首次发送才启动，可能产生费用。",
-    "Only the input below sends to Codex, outside main chat and the account pool. First send starts the CLI and may incur charges."
-  ), /* @__PURE__ */ import_react2.default.createElement("br", null), t(
-    "当前支持 Windows 版 Codex CLI 0.179.0（npm）。请先在本机登录并配置只读沙箱。工具可能读取工作区内容并发给模型。",
-    "Requires Codex CLI 0.179.0 (Windows, npm), local sign-in and a configured read-only sandbox. Tools may send workspace contents to the model."
-  ), /* @__PURE__ */ import_react2.default.createElement("br", null), t(
-    "本会话的原生历史独立。重启后发送可续用原线程，面板只显示本次运行的近期消息。",
-    "Native history is separate for this session. Sending after restart resumes the linked thread. Only recent messages since startup appear here."
-  )), /* @__PURE__ */ import_react2.default.createElement("div", { className: "mn-row" }, /* @__PURE__ */ import_react2.default.createElement("span", { role: "status" }, status), (running || pending) && /* @__PURE__ */ import_react2.default.createElement("progress", { "aria-label": status }), running ? /* @__PURE__ */ import_react2.default.createElement(
+    return session.dispose;
+  }, [rpc, sessionId]);
+  return { ...state, request: (...args) => controller.current.request(...args) };
+}
+function NativeCodex({ native, sessionId, t }) {
+  const { snapshot, pending, error, request } = native;
+  const disabled = !snapshot || !!pending || snapshot.running;
+  const message = !sessionId ? "noSession" : error ? "nativeError" : pending && pending !== "status" ? "saving" : pending || !snapshot ? "nativeLoading" : snapshot.enabled ? "nativeOn" : "nativeOff";
+  return /* @__PURE__ */ import_react2.default.createElement("div", { className: "mdk-native mdk-line" }, /* @__PURE__ */ import_react2.default.createElement(
     "button",
     {
       type: "button",
-      disabled: !!pending || stopping,
-      onClick: () => owner.current.request("stop")
+      role: "switch",
+      "aria-checked": !!snapshot?.enabled,
+      disabled,
+      title: t("nativeHint"),
+      onClick: () => request("set-mode", !snapshot.enabled)
     },
-    t("停止", "Stop")
-  ) : !confirm && (bound || events.length > 0) && /* @__PURE__ */ import_react2.default.createElement(
+    t("native")
+  ), /* @__PURE__ */ import_react2.default.createElement("span", { role: error ? "alert" : "status" }, t(message)), snapshot?.running && /* @__PURE__ */ import_react2.default.createElement("span", null, t("nativeRunning")), (error || snapshot?.running) && /* @__PURE__ */ import_react2.default.createElement(
     "button",
     {
       type: "button",
-      disabled: !ready,
-      onClick: () => setConfirm(true)
+      disabled: !!pending,
+      onClick: () => request("status")
     },
-    bound ? t("解绑", "Unlink") : t("清空面板", "Clear panel")
-  )), confirm && /* @__PURE__ */ import_react2.default.createElement("div", { className: "mn-row" }, t(
-    "清空面板并解除本会话绑定？不会删除 Codex 历史。",
-    "Clear this panel and unlink this session? Codex history will not be deleted."
-  ), /* @__PURE__ */ import_react2.default.createElement("button", { type: "button", onClick: () => setConfirm(false) }, t("取消", "Cancel")), /* @__PURE__ */ import_react2.default.createElement("button", { type: "button", disabled: !ready, onClick: () => {
-    setConfirm(false);
-    owner.current.request("reset");
-  } }, t("确认", "Confirm"))), error && /* @__PURE__ */ import_react2.default.createElement("div", { role: "alert", className: "mn-error mn-row" }, error === true ? t("未能确认结果，请刷新状态后核对。", "Result unknown. Refresh status before retrying.") : error, /* @__PURE__ */ import_react2.default.createElement("button", { type: "button", onClick: () => owner.current.request("status") }, t("刷新状态", "Refresh status"))), /* @__PURE__ */ import_react2.default.createElement(
-    "div",
-    {
-      className: "mn-feed",
-      ref: feed,
-      tabIndex: 0,
-      role: "log",
-      "aria-label": t("原生对话及工具结果", "Native conversation and tool results"),
-      onScroll: ({ currentTarget: el }) => {
-        follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 32;
-      }
-    },
-    !events.length && snapshot && !running && /* @__PURE__ */ import_react2.default.createElement("span", { className: "mn-note" }, bound ? t("发送消息继续原生对话。", "Send a message to resume this thread.") : t("发送第一条消息以新建原生对话。", "Send your first message to start a native thread.")),
-    events.map(({ type, text: text2 }, i) => /* @__PURE__ */ import_react2.default.createElement(
-      "article",
-      {
-        key: i,
-        "data-type": type,
-        className: type === "error" ? "mn-error" : void 0
-      },
-      /* @__PURE__ */ import_react2.default.createElement("strong", null, labels[type]),
-      /* @__PURE__ */ import_react2.default.createElement("div", null, text2)
-    ))
-  ), /* @__PURE__ */ import_react2.default.createElement(
-    "textarea",
-    {
-      rows: 3,
-      value: draft,
-      maxLength: MAX_NATIVE_TEXT,
-      readOnly: pending === "send",
-      "aria-label": t("原生 Codex 输入框", "Native Codex input"),
-      placeholder: t("输入消息，Ctrl / ⌘ + Enter 发送", "Message Codex · Ctrl / ⌘ + Enter to send"),
-      onChange: (event) => setDraft(event.target.value),
-      onKeyDown: (event) => {
-        if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey) || event.nativeEvent?.isComposing) return;
-        event.preventDefault();
-        event.stopPropagation();
-        if (!event.repeat) send();
-      }
-    }
-  ), /* @__PURE__ */ import_react2.default.createElement("div", { className: "mn-row", style: { justifyContent: "flex-end" } }, /* @__PURE__ */ import_react2.default.createElement("span", { className: "mn-note" }, draft.length, " / ", MAX_NATIVE_TEXT), /* @__PURE__ */ import_react2.default.createElement("button", { type: "button", className: "mn-send", disabled: !canSend, onClick: send }, t("发送到 Codex", "Send to Codex"))));
+    t(error ? "retry" : "refresh")
+  ));
+}
+function NativeThread({ native: { snapshot, pending, request }, t }) {
+  return /* @__PURE__ */ import_react2.default.createElement("div", { className: "mdk-line" }, /* @__PURE__ */ import_react2.default.createElement("small", null, t("nativeHint")), snapshot && /* @__PURE__ */ import_react2.default.createElement("span", null, t(snapshot.bound ? "bound" : "unbound")), snapshot?.bound && /* @__PURE__ */ import_react2.default.createElement("button", { type: "button", disabled: !!pending || snapshot.running, onClick: () => {
+    if (window.confirm(t("confirmUnlink"))) request("reset");
+  } }, t("unlink")));
 }
 
 // ui/routing.js
@@ -9386,6 +9374,13 @@ function mainSession({ byId } = {}) {
   const viewed = Object.values(byId || {}).filter((row) => row?.retainedBy?.mainView > 0);
   return viewed.length === 1 ? text(viewed[0].id) : null;
 }
+var providerNames = /* @__PURE__ */ new Map([
+  ["codex", "Codex"],
+  ["claude", "Claude"],
+  ["grok", "Grok"],
+  ["copilot", "GitHub Copilot"],
+  ["google-ai-ultra", "Google AI Ultra"]
+]);
 var scopes = ["session", "workspace", "task"];
 function scopedRouting(data, sessionId) {
   if (!Array.isArray(data?.accounts) || !Array.isArray(data.pools) || !Array.isArray(data.rules)) {
@@ -9446,94 +9441,68 @@ function poolFor(pools, current) {
   const provider = current?.provider === "deck-codex" ? "codex" : current?.provider;
   return pools.find((p) => p.provider === provider && p.model === current?.model);
 }
-function percent(value) {
-  return Number.isFinite(value) && value >= 0 && value <= 100 ? `${+value.toFixed(2)}%` : null;
-}
 function localTime(ms, locale) {
   if (!Number.isFinite(ms) || ms <= 0 || ms > 864e13) return null;
   return new Date(ms).toLocaleString(locale, { dateStyle: "short", timeStyle: "short" });
 }
 
 // ui/Panel.jsx
-function Panel({ Accounts, tPanel: t, models, ...props }) {
+function Panel({ Accounts, tPanel: t, models, accountExtras, ...props }) {
   const sessionId = props.useSessions?.(mainSession) || null;
-  const [mode, setMode] = import_react3.default.useState(props.useSessions ? "model" : "manage");
-  if (mode === "native" && sessionId) return /* @__PURE__ */ import_react3.default.createElement("div", { style: { height: "100%", minHeight: 0, overflow: "auto" } }, /* @__PURE__ */ import_react3.default.createElement(NativeCodex, { key: sessionId, sessionId, rpc: props.rpc, zh: t("language") === "zh", onBack: () => setMode("model") }));
-  return /* @__PURE__ */ import_react3.default.createElement("div", { className: "mdk-panel" }, /* @__PURE__ */ import_react3.default.createElement("style", null, styles2), /* @__PURE__ */ import_react3.default.createElement("nav", { className: "mdk-nav", "aria-label": t("title") }, ["model", "native", "manage"].map((id) => /* @__PURE__ */ import_react3.default.createElement(
-    "button",
-    {
-      type: "button",
-      key: id,
-      "aria-pressed": mode === id,
-      disabled: id === "native" && !sessionId,
-      onClick: () => setMode(id)
-    },
-    t(id)
-  ))), /* @__PURE__ */ import_react3.default.createElement("div", { className: "mdk-body" }, mode === "manage" ? /* @__PURE__ */ import_react3.default.createElement(Accounts, { ...props }) : /* @__PURE__ */ import_react3.default.createElement(
-    Routing,
-    {
-      key: sessionId,
-      sessionId,
-      t,
-      models,
-      rpc: props.rpc,
-      bridge: props.modelDeck,
-      manage: () => setMode("manage")
-    }
-  )));
+  return /* @__PURE__ */ import_react3.default.createElement(Accounts, { ...props, usageControls: /* @__PURE__ */ import_react3.default.createElement(Routing, { key: sessionId, sessionId, t, models, rpc: props.rpc }), accountExtras });
 }
 function poolLabel(count, t) {
   return count ? `${count} · ${t(count > 1 ? "active" : "single")}` : t("off");
 }
-function Overview({ data, directory, t }) {
+function Overview({ data, directory: source, native, t }) {
+  const directory = import_react3.default.useSyncExternalStore(
+    import_react3.default.useCallback((fn) => source?.store?.subscribe(fn) ?? (() => {
+    }), [source]),
+    () => source?.store?.getSnapshot()
+  );
   const { last } = data;
   const actual = last && data.accounts.find((a) => a.provider === last.provider && a.id === last.accountId);
   const model = directory?.current;
+  const codex = ["codex", "deck-codex"].includes(model?.provider);
+  const blocked = codex && (native.snapshot?.enabled || !native.snapshot || native.pending);
   const pool = poolFor(data.pools, model);
-  return /* @__PURE__ */ import_react3.default.createElement("div", { className: "mdk-grid mdk-box" }, /* @__PURE__ */ import_react3.default.createElement("div", null, /* @__PURE__ */ import_react3.default.createElement("small", null, t("last")), last ? /* @__PURE__ */ import_react3.default.createElement(import_react3.default.Fragment, null, /* @__PURE__ */ import_react3.default.createElement("strong", null, actual?.label || last.accountId), /* @__PURE__ */ import_react3.default.createElement("div", null, last.provider, " / ", last.model, " · ", localTime(last.at, t("language")) || t("missing"))) : t("none")), /* @__PURE__ */ import_react3.default.createElement("div", null, /* @__PURE__ */ import_react3.default.createElement("small", null, t("current")), model ? /* @__PURE__ */ import_react3.default.createElement(import_react3.default.Fragment, null, /* @__PURE__ */ import_react3.default.createElement("strong", null, model.provider, " / ", model.model), /* @__PURE__ */ import_react3.default.createElement("div", null, directory.routable === false ? t("notRoutable") : poolLabel(pool?.count, t))) : t("unavailable")));
+  return /* @__PURE__ */ import_react3.default.createElement("div", { className: "mdk-grid mdk-box" }, /* @__PURE__ */ import_react3.default.createElement("div", null, /* @__PURE__ */ import_react3.default.createElement("small", null, t("last")), last ? /* @__PURE__ */ import_react3.default.createElement(import_react3.default.Fragment, null, /* @__PURE__ */ import_react3.default.createElement("strong", null, actual?.label || last.accountId), /* @__PURE__ */ import_react3.default.createElement("div", null, last.provider, " / ", last.model, " · ", localTime(last.at, t("language")) || t("missing"))) : t("none")), /* @__PURE__ */ import_react3.default.createElement("div", null, /* @__PURE__ */ import_react3.default.createElement("small", null, t("current")), model ? /* @__PURE__ */ import_react3.default.createElement(import_react3.default.Fragment, null, /* @__PURE__ */ import_react3.default.createElement("strong", null, model.provider, " / ", model.model), /* @__PURE__ */ import_react3.default.createElement("div", null, blocked ? t(native.snapshot?.enabled ? "cli" : "unavailable") : directory.routable === false ? t("notRoutable") : poolLabel(pool?.count, t))) : t("unavailable")));
 }
 function Task({ task, source, save, t }) {
   const [value, setValue] = import_react3.default.useState(task || "");
   if (source === "agent") return /* @__PURE__ */ import_react3.default.createElement("div", null, t("agent"), " · ", /* @__PURE__ */ import_react3.default.createElement("strong", null, task));
   return /* @__PURE__ */ import_react3.default.createElement("div", { className: "mdk-line" }, /* @__PURE__ */ import_react3.default.createElement("label", null, t("classify"), " ", /* @__PURE__ */ import_react3.default.createElement("input", { maxLength: 80, value, placeholder: t("taskHint"), onChange: (e) => setValue(e.target.value) })), /* @__PURE__ */ import_react3.default.createElement("button", { type: "button", disabled: !value.trim() || value.trim() === task, onClick: () => save(value) }, t("setTask")), task && /* @__PURE__ */ import_react3.default.createElement("button", { type: "button", onClick: () => save("") }, t("clearTask")));
 }
-function Account({ account, t }) {
-  const { windows, usage } = account;
-  return /* @__PURE__ */ import_react3.default.createElement("article", { className: "mdk-account" }, /* @__PURE__ */ import_react3.default.createElement("div", { className: "mdk-line" }, /* @__PURE__ */ import_react3.default.createElement("strong", null, account.label), /* @__PURE__ */ import_react3.default.createElement("span", null, t(account.pooled ? "pooled" : "separate"))), /* @__PURE__ */ import_react3.default.createElement("div", { className: "mdk-grid" }, windows.length ? windows.map((w, i) => {
-    const label = /^(weekly|week|7d)$/i.test(w.label) ? t("weekly") : w.label === "short" ? t("short") : w.label;
-    const remaining = percent(w.remaining);
-    return /* @__PURE__ */ import_react3.default.createElement("div", { key: i }, /* @__PURE__ */ import_react3.default.createElement("div", { className: "mdk-line" }, label, " · ", t("remaining"), " ", /* @__PURE__ */ import_react3.default.createElement("strong", null, remaining || t("missing"))), remaining && /* @__PURE__ */ import_react3.default.createElement("meter", { "aria-label": `${label} ${t("remaining")}`, max: 100, value: w.remaining }), /* @__PURE__ */ import_react3.default.createElement("small", null, t("reset"), " · ", localTime(w.resetAt, t("language")) || t("missing")));
-  }) : /* @__PURE__ */ import_react3.default.createElement("small", null, t("quotaMissing"))), /* @__PURE__ */ import_react3.default.createElement("div", { className: "mdk-stats" }, ["input", "output", "cached", "requests", "hitRate"].map((key) => {
-    const n = usage?.[key];
-    const value = key === "hitRate" ? percent(n) : Number.isFinite(n) && n >= 0 ? n.toLocaleString(t("language")) : null;
-    return /* @__PURE__ */ import_react3.default.createElement("div", { key }, /* @__PURE__ */ import_react3.default.createElement("small", null, t(key)), value || t("missing"));
-  })));
-}
-function Provider({ data, provider, t, save, visibility, toggle }) {
-  const { accounts, options, priority, rules, pools } = providerPlan(data, provider);
-  const selected = options.find((a) => a.id === priority?.accountId);
-  return /* @__PURE__ */ import_react3.default.createElement("section", { className: "mdk-box" }, /* @__PURE__ */ import_react3.default.createElement("div", { className: "mdk-line" }, /* @__PURE__ */ import_react3.default.createElement("strong", null, provider), visibility && /* @__PURE__ */ import_react3.default.createElement(
-    "button",
+function Assignment({ scope, plan, data, save, t, blocked, busy }) {
+  const session = scope === "session";
+  const label = t(session ? "account" : scope);
+  const value = data?.targets[scope];
+  const options = plan?.options || [];
+  const id = plan?.rules[scopes.indexOf(scope)]?.accountId || "";
+  const placeholder = !value ? t(scope === "task" ? "noTask" : "unavailable") : !options.length && !id ? t("noPool") : t("auto");
+  return /* @__PURE__ */ import_react3.default.createElement("label", { className: session ? "mdk-field mdk-session" : void 0 }, label, /* @__PURE__ */ import_react3.default.createElement(
+    "select",
     {
-      type: "button",
-      role: "switch",
-      "aria-checked": !visibility.hidden,
-      onClick: () => toggle(provider, !visibility.hidden)
+      "aria-label": label,
+      value: blocked ? "" : id,
+      disabled: busy || !!blocked || !value || !id && !options.length,
+      onChange: (e) => save({ scope, value, accountId: e.target.value })
     },
-    t("visible")
-  )), /* @__PURE__ */ import_react3.default.createElement("details", null, /* @__PURE__ */ import_react3.default.createElement("summary", null, t("pool"), " · ", pools.length || t("off")), pools.map((p) => /* @__PURE__ */ import_react3.default.createElement("div", { key: p.model }, p.model, " · ", poolLabel(p.count, t)))), data.targets.session && (options.length > 0 || priority) && /* @__PURE__ */ import_react3.default.createElement(import_react3.default.Fragment, null, /* @__PURE__ */ import_react3.default.createElement("div", null, t("next"), " · ", /* @__PURE__ */ import_react3.default.createElement("strong", null, priority ? `${t(priority.scope)} → ${selected?.label || t("gone")}` : t("auto"))), /* @__PURE__ */ import_react3.default.createElement("div", { className: "mdk-grid" }, scopes.map((scope, index) => {
-    const value = data.targets[scope];
-    const id = rules[index]?.accountId || "";
-    return /* @__PURE__ */ import_react3.default.createElement("label", { key: scope }, t(scope), /* @__PURE__ */ import_react3.default.createElement("select", { value: id, disabled: !value, onChange: (e) => save({ provider, scope, value, accountId: e.target.value }) }, /* @__PURE__ */ import_react3.default.createElement("option", { value: "" }, t(value ? "auto" : scope === "task" ? "noTask" : "unavailable")), id && !options.some((a) => a.id === id) && /* @__PURE__ */ import_react3.default.createElement("option", { disabled: true, value: id }, t("gone")), options.map((a) => /* @__PURE__ */ import_react3.default.createElement("option", { key: a.id, value: a.id }, a.label))), /* @__PURE__ */ import_react3.default.createElement("small", null, value));
-  }))), /* @__PURE__ */ import_react3.default.createElement("div", { className: "mdk-cards" }, accounts.map((account) => /* @__PURE__ */ import_react3.default.createElement(Account, { key: account.id, account, t }))));
+    /* @__PURE__ */ import_react3.default.createElement("option", { value: "" }, blocked || placeholder),
+    !blocked && id && !options.some((a) => a.id === id) && /* @__PURE__ */ import_react3.default.createElement("option", { disabled: true, value: id }, t("gone")),
+    !blocked && options.map((a) => /* @__PURE__ */ import_react3.default.createElement("option", { key: a.id, value: a.id }, a.label))
+  ), !session && /* @__PURE__ */ import_react3.default.createElement("small", null, value));
 }
-function Routing({ sessionId, models, rpc, bridge, t, manage }) {
+function Routing({ sessionId, models, rpc, t, usageRefreshKey }) {
+  const [provider, setProvider] = import_react3.default.useState("codex");
+  const [more, setMore] = import_react3.default.useState(false);
+  const native = useNativeCodex(sessionId, rpc);
   const client = routingClient(rpc, sessionId);
   const [snapshot, setSnapshot] = import_react3.default.useState(null);
   const [status, setStatus] = import_react3.default.useState("loading");
   const generation = import_react3.default.useRef(0);
   const busy = status === "loading" || status === "saving";
-  async function refresh(write, failure = "saveError") {
+  async function refresh(write) {
     const version = ++generation.current;
     setStatus(write ? "saving" : "loading");
     let saved = false;
@@ -9543,18 +9512,21 @@ function Routing({ sessionId, models, rpc, bridge, t, manage }) {
         saved = true;
         if (version !== generation.current) return;
       }
-      const [data2, directory2, visibility2] = await Promise.all([
+      const [data2, directory2] = await Promise.all([
         client.load(),
-        Promise.resolve().then(() => sessionId && models()?.directoryFor(sessionId).load()).catch(() => null),
-        bridge.listProviderVisibility().catch(() => [])
+        Promise.resolve().then(async () => {
+          const directory3 = sessionId && models?.()?.directoryFor(sessionId);
+          await directory3?.load();
+          return directory3;
+        }).catch(() => null)
       ]);
       if (version !== generation.current) return;
-      setSnapshot({ data: data2, directory: directory2, visibility: visibility2 });
+      setSnapshot({ data: data2, directory: directory2 });
       setStatus(saved ? "saved" : "");
     } catch {
       if (version !== generation.current) return;
       if (saved || !write) setSnapshot(null);
-      setStatus(saved ? "stale" : write ? failure : "loadError");
+      setStatus(saved ? "stale" : write ? "saveError" : "loadError");
     }
   }
   import_react3.default.useEffect(() => {
@@ -9562,10 +9534,19 @@ function Routing({ sessionId, models, rpc, bridge, t, manage }) {
     return () => {
       generation.current++;
     };
-  }, [rpc, sessionId]);
-  const { data, directory, visibility } = snapshot || {};
-  const providers = data && [...new Set([...data.accounts, ...data.rules, ...data.pools].map((item) => item.provider))];
-  return /* @__PURE__ */ import_react3.default.createElement("div", { className: "mdk-routing" }, /* @__PURE__ */ import_react3.default.createElement("header", { className: "mdk-line" }, /* @__PURE__ */ import_react3.default.createElement("strong", null, t("title")), /* @__PURE__ */ import_react3.default.createElement("button", { type: "button", disabled: busy, onClick: () => refresh() }, t("refresh"))), /* @__PURE__ */ import_react3.default.createElement("small", null, t("hint")), !sessionId && /* @__PURE__ */ import_react3.default.createElement("p", null, t("noSession")), status && /* @__PURE__ */ import_react3.default.createElement("div", { className: "mdk-notice", role: busy || status === "saved" ? "status" : "alert" }, busy && /* @__PURE__ */ import_react3.default.createElement("progress", null), " ", t(status)), data && /* @__PURE__ */ import_react3.default.createElement("fieldset", { disabled: busy, "aria-busy": busy }, sessionId && /* @__PURE__ */ import_react3.default.createElement(Overview, { t, data, directory }), !data.accounts.length && /* @__PURE__ */ import_react3.default.createElement("div", { className: "mdk-box" }, t("empty"), /* @__PURE__ */ import_react3.default.createElement("button", { type: "button", onClick: manage }, t("manage"))), sessionId && data.accounts.length > 0 && /* @__PURE__ */ import_react3.default.createElement(import_react3.default.Fragment, null, /* @__PURE__ */ import_react3.default.createElement(
+  }, [rpc, sessionId, usageRefreshKey]);
+  const { data, directory } = snapshot || {};
+  const plan = data && providerPlan(data, provider);
+  const priority = plan?.priority;
+  const selected = plan?.options.find((a) => a.id === priority?.accountId);
+  const codex = provider === "codex";
+  const enabled = codex && native.snapshot?.enabled;
+  const blocked = enabled ? t("cli") : codex && (!native.snapshot || native.pending) ? t("unavailable") : null;
+  const save = (rule) => refresh(() => client.setRoute({ ...rule, provider }));
+  const assignment = { data, plan, save, busy, blocked, t };
+  return /* @__PURE__ */ import_react3.default.createElement("section", { className: "mdk-routing" }, /* @__PURE__ */ import_react3.default.createElement("style", null, styles2), /* @__PURE__ */ import_react3.default.createElement("div", { className: "mdk-line" }, /* @__PURE__ */ import_react3.default.createElement("label", { className: "mdk-field" }, t("provider"), /* @__PURE__ */ import_react3.default.createElement("select", { "aria-label": t("provider"), value: provider, onChange: (e) => setProvider(e.target.value) }, [...providerNames].map(([id, name]) => /* @__PURE__ */ import_react3.default.createElement("option", { key: id, value: id }, name)))), /* @__PURE__ */ import_react3.default.createElement(Assignment, { scope: "session", ...assignment }), codex && /* @__PURE__ */ import_react3.default.createElement(NativeCodex, { native, sessionId, t }), /* @__PURE__ */ import_react3.default.createElement("button", { type: "button", "aria-expanded": more, onClick: () => setMore(!more) }, t("more"))), enabled && /* @__PURE__ */ import_react3.default.createElement("small", { role: "status" }, t("bypass")), !sessionId && !codex && /* @__PURE__ */ import_react3.default.createElement("small", null, t("noSession")), status && /* @__PURE__ */ import_react3.default.createElement("div", { className: "mdk-line", role: busy || status === "saved" ? "status" : "alert" }, t(status), !busy && status !== "saved" && /* @__PURE__ */ import_react3.default.createElement("button", { type: "button", onClick: () => refresh() }, t("retry"))), more && /* @__PURE__ */ import_react3.default.createElement("div", { className: "mdk-more" }, codex && /* @__PURE__ */ import_react3.default.createElement(NativeThread, { native, t }), sessionId && data && /* @__PURE__ */ import_react3.default.createElement(Overview, { t, data, directory, native }), plan && !blocked && /* @__PURE__ */ import_react3.default.createElement(import_react3.default.Fragment, null, !plan.accounts.length && /* @__PURE__ */ import_react3.default.createElement("small", null, t("empty")), sessionId && /* @__PURE__ */ import_react3.default.createElement("fieldset", { disabled: busy }, /* @__PURE__ */ import_react3.default.createElement("div", null, t("next"), " · ", /* @__PURE__ */ import_react3.default.createElement("strong", null, priority ? `${t(priority.scope)} → ${selected?.label || t("gone")}` : t("auto"))), /* @__PURE__ */ import_react3.default.createElement("small", null, t("order")), /* @__PURE__ */ import_react3.default.createElement("div", { className: "mdk-grid" }, scopes.slice(1).map(
+    (scope) => /* @__PURE__ */ import_react3.default.createElement(Assignment, { key: scope, scope, ...assignment })
+  )), /* @__PURE__ */ import_react3.default.createElement(
     Task,
     {
       key: data.targets.task,
@@ -9574,46 +9555,31 @@ function Routing({ sessionId, models, rpc, bridge, t, manage }) {
       t,
       save: (value) => refresh(() => client.setTask(value))
     }
-  ), /* @__PURE__ */ import_react3.default.createElement("small", null, t("order"))), providers.map((provider) => /* @__PURE__ */ import_react3.default.createElement(
-    Provider,
-    {
-      key: provider,
-      provider,
-      data,
-      t,
-      visibility: visibility.find((v) => v.provider === provider),
-      toggle: (name, hidden) => refresh(() => bridge.setProviderVisibility(name, hidden), "visibilityError"),
-      save: (rule) => refresh(() => client.setRoute(rule))
-    }
-  ))));
+  )), /* @__PURE__ */ import_react3.default.createElement("details", null, /* @__PURE__ */ import_react3.default.createElement("summary", null, t("pool"), " · ", plan.pools.length || t("off")), plan.pools.map((p) => /* @__PURE__ */ import_react3.default.createElement("div", { key: p.model }, p.model, " · ", poolLabel(p.count, t))))), /* @__PURE__ */ import_react3.default.createElement("div", null, /* @__PURE__ */ import_react3.default.createElement("button", { type: "button", disabled: busy || !!native.pending, onClick: () => {
+    refresh();
+    if (codex) native.request("status");
+  } }, t("refresh")))));
 }
 var styles2 = `
-.mdk-panel { --edge:var(--dsw-alias-border-l2); --hover:var(--dsw-alias-interactive-bg-hover); display:flex; flex-direction:column; height:100%; min-height:0; background:var(--dsw-alias-bg-base); color:var(--dsw-alias-label-primary); font-size:14px; line-height:1.55 }
-.mdk-nav, .mdk-line { display:flex; flex-wrap:wrap; gap:8px; align-items:center }
-.mdk-nav { padding:calc(12px + var(--dsh-frame-top-clearance,0px)) 16px 12px calc(16px + var(--dsh-frame-leading-clearance,0px)); border-bottom:1px solid var(--edge) }
-.mdk-body { flex:1; min-height:0; overflow:auto }
-.mdk-routing { max-width:1000px; margin:auto; padding:16px 20px 48px; overflow-wrap:anywhere; font-variant-numeric:tabular-nums }
-.mdk-routing *, .mdk-nav button { box-sizing:border-box; min-width:0 }
-.mdk-nav button, .mdk-routing :is(button,input,select) { color:inherit; font:inherit; background:var(--dsw-alias-bg-base); border:1px solid var(--edge); border-radius:8px; padding:6px 10px; max-width:100% }
-.mdk-nav button, .mdk-routing :is(button,summary,select) { cursor:pointer }
-.mdk-nav button:disabled, .mdk-routing :is(button,input,select):disabled { opacity:.55; cursor:default }
-.mdk-nav button[aria-pressed=true], .mdk-nav button:enabled:hover, .mdk-routing button:enabled:hover { background:var(--hover) }
-.mdk-nav button[aria-pressed=true] { border-color:var(--dsw-alias-border-selected); font-weight:600 }
-.mdk-routing small { display:block; color:var(--dsw-alias-label-secondary); font-size:13px }
-.mdk-routing strong { font-weight:600 }
-.mdk-routing header strong { font-size:18px }
-.mdk-routing .mdk-line > strong:first-child { margin-inline-end:auto }
-.mdk-routing fieldset, .mdk-box, .mdk-grid, .mdk-cards, .mdk-account { display:grid; gap:12px; margin:0; padding:0; border:0 }
-.mdk-routing fieldset { margin-top:16px }
-.mdk-box { border:1px solid var(--edge); border-radius:12px; padding:16px }
+.mdk-routing { --edge:var(--dsw-alias-border-l3,var(--dsw-alias-border-l2)); display:grid; gap:8px; margin-bottom:16px; overflow-wrap:anywhere }
+.mdk-routing * { min-width:0 }
+.mdk-line, .mdk-field { display:flex; flex-wrap:wrap; gap:8px; align-items:center }
+.mdk-field { display:grid; grid-template-columns:auto minmax(0,1fr); max-width:100% }
+.mdk-session { flex:1 1 210px }
+.mdk-routing :is(button,input,select) { color:inherit; font:inherit; background:var(--dsw-alias-card-fill,var(--dsw-alias-bg-base)); border:1px solid var(--edge); border-radius:8px; padding:5px 8px; max-width:100%; text-overflow:ellipsis }
+.mdk-routing :is(button,summary,select) { cursor:pointer }
+.mdk-routing :is(button,input,select):disabled { opacity:.6; cursor:default }
+.mdk-routing button:enabled:hover, .mdk-routing [aria-checked=true] { background:var(--dsw-alias-interactive-bg-hover) }
+.mdk-routing small { display:block; color:var(--dsw-alias-label-secondary); font-size:12px }
+.mdk-routing :is(fieldset,.mdk-more,.mdk-grid) { display:grid; gap:10px; margin:0; padding:0; border:0 }
+.mdk-routing .mdk-more { padding:12px; border:1px solid var(--edge); border-radius:10px }
 .mdk-grid { grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr)) }
-.mdk-cards { grid-template-columns:repeat(auto-fit,minmax(min(360px,100%),1fr)) }
-.mdk-account { padding:12px; border-radius:8px; background:var(--hover); align-content:start }
-.mdk-stats { display:flex; flex-wrap:wrap; gap:8px 16px }
-.mdk-routing :is(select,meter) { width:100%; display:block; margin:4px 0 }
-.mdk-notice { position:sticky; top:0; background:var(--dsw-alias-bg-base); padding:8px 0 }
+.mdk-grid select { display:block; width:100%; margin:4px 0 }
+.mdk-native [aria-checked=true] { border-color:var(--dsw-alias-border-selected); font-weight:600 }
 .mdk-routing [role=switch]::before { content:'○'; margin-inline-end:6px }
 .mdk-routing [aria-checked=true]::before { content:'✓' }
+.mdk-routing [aria-expanded]::after { content:'⌄'; display:inline-block; margin-inline-start:6px }
+.mdk-routing [aria-expanded=true]::after { transform:rotate(180deg) }
 `;
 
 // ui/panel-locale.js
@@ -9623,15 +9589,30 @@ var panelLocale = {
     api: "自定义 API",
     retry: "重试",
     refresh: "刷新",
-    model: "模型模式 · 账号调度",
-    native: "原生 Codex · 独立对话",
-    manage: "账号与用量",
-    title: "订阅与调度",
-    hint: "主对话仍使用 DSH 所选模型。模型显隐只影响选择器，不会退出账号。",
-    noSession: "请先打开一个 DSH 会话，再指定账号或使用独立对话。",
+    provider: "服务商",
+    account: "本会话账号",
+    native: "原生 Codex",
+    more: "更多",
+    cli: "本机 CLI",
+    bypass: "使用本机 Codex CLI，不走账号池。",
+    noPool: "无可选账号",
+    noSession: "请先打开一个 DSH 会话，再返回订阅。",
+    nativeHint: "仅影响当前会话的 Codex 请求。开启后只读，使用本机 Codex CLI 默认身份，不走账号池，不自动传入旧聊天记录。关闭后恢复账号池或指定账号。",
+    nativeOn: "已开启",
+    nativeOff: "已关闭",
+    nativeLoading: "正在读取模式…",
+    nativeRunning: "原生请求进行中，请在主聊天结束请求后刷新。",
+    nativeError: "无法确认当前模式，请检查连接并在请求结束后重试。",
+    bound: "已绑定原生线程",
+    unbound: "未绑定原生线程",
+    unlink: "解除绑定",
+    confirmUnlink: "解除本会话的线程绑定？不删除 Codex 记录，不改变开关。下次原生请求将新建线程。",
+    apiError: "无法访问 Model Deck，请刷新页面或检查权限。",
+    mountError: "订阅未加载。请检查连接和订阅插件冲突。",
+    quotaError: "额度暂不可用",
     loading: "正在读取调度信息…",
     saving: "正在保存…",
-    saved: "已保存，后续请求使用新设置。",
+    saved: "已保存。",
     loadError: "无法读取调度信息。请检查插件和连接后刷新。",
     saveError: "未能确认修改。请刷新后重试。",
     stale: "修改已保存，未能读取最新状态，请刷新。",
@@ -9645,9 +9626,7 @@ var panelLocale = {
     active: "可自动切换",
     notRoutable: "模型当前不可用",
     pool: "模型池",
-    pooled: "已入池",
-    separate: "独立账号",
-    next: "后续请求",
+    next: "当前规则",
     auto: "自动",
     order: "优先级：会话 → 工作区 → 任务。选“自动”清除此级指定。仅适用于支持该模型的池内账号。",
     session: "当前会话",
@@ -9660,34 +9639,37 @@ var panelLocale = {
     noTask: "请先保存分类",
     taskHint: "例如：代码审查",
     gone: "账号不可用",
-    empty: "尚无订阅账号。请在“账号与用量”中打开“账号管理”登录。",
-    remaining: "剩余",
-    reset: "恢复（本地）",
-    quotaMissing: "服务商暂未上报额度",
-    weekly: "每周",
-    short: "短期",
-    input: "输入",
-    output: "输出",
-    cached: "缓存读取",
-    requests: "请求",
-    hitRate: "缓存占输入",
-    visible: "在模型选择器中显示",
-    visibilityError: "未能更新模型显隐，请刷新或前往“账号与用量”重试。"
+    empty: "请前往“账号管理”登录订阅账号。"
   },
   en: {
     language: "en",
     api: "Custom API",
     retry: "Retry",
     refresh: "Refresh",
-    model: "Model mode · Routing",
-    native: "Native Codex · Separate chat",
-    manage: "Accounts & usage",
-    title: "Subscriptions & routing",
-    hint: "Main chat keeps your DSH model. Hiding a model only removes it from the picker, without signing out.",
-    noSession: "Open a DSH session to assign an account or start a separate chat.",
+    provider: "Provider",
+    account: "Session account",
+    native: "Native Codex",
+    more: "More",
+    cli: "Local CLI",
+    bypass: "Using the local Codex CLI, bypassing the account pool.",
+    noPool: "No eligible accounts",
+    noSession: "Open a DSH session first, then return to Subscriptions.",
+    nativeHint: "Only Codex requests in this session. Read-only, using the default local Codex CLI identity instead of the account pool. Previous chat history is not imported automatically. Turn off to resume pooled or assigned accounts.",
+    nativeOn: "On",
+    nativeOff: "Off",
+    nativeLoading: "Reading mode…",
+    nativeRunning: "Native request in progress. Refresh after it ends in main chat.",
+    nativeError: "Could not confirm the mode. Check your connection and retry when idle.",
+    bound: "Native thread linked",
+    unbound: "No native thread linked",
+    unlink: "Unlink thread",
+    confirmUnlink: "Unlink this session without deleting Codex history or changing the switch? The next native request will start a new thread.",
+    apiError: "Cannot reach Model Deck. Refresh or check permissions.",
+    mountError: "Subscriptions unavailable. Check the connection and conflicting plugins.",
+    quotaError: "Quota unavailable",
     loading: "Loading routing…",
     saving: "Saving…",
-    saved: "Saved for future requests.",
+    saved: "Saved.",
     loadError: "Routing unavailable. Check the plugin and connection, then refresh.",
     saveError: "Could not confirm the change. Refresh and try again.",
     stale: "Saved, but the latest state is unavailable. Please refresh.",
@@ -9701,9 +9683,7 @@ var panelLocale = {
     active: "Automatic switching available",
     notRoutable: "Model unavailable",
     pool: "Model pool",
-    pooled: "In pool",
-    separate: "Standalone",
-    next: "Future requests",
+    next: "Effective rule",
     auto: "Automatic",
     order: "Priority: session → workspace → task. Automatic clears only this assignment. Only pooled accounts supporting the model apply.",
     session: "This session",
@@ -9716,19 +9696,7 @@ var panelLocale = {
     noTask: "Save a category first",
     taskHint: "e.g. Code review",
     gone: "Account unavailable",
-    empty: "No accounts yet. Open Accounts & usage → Account management to sign in.",
-    remaining: "remaining",
-    reset: "Resets (local)",
-    quotaMissing: "Quota not reported by provider",
-    weekly: "Weekly",
-    short: "Short term",
-    input: "Input",
-    output: "Output",
-    cached: "Cache read",
-    requests: "Requests",
-    hitRate: "Cached input share",
-    visible: "Show in model picker",
-    visibilityError: "Could not change visibility. Refresh or retry in Accounts & usage."
+    empty: "Sign in under Account management."
   }
 };
 
@@ -10295,23 +10263,23 @@ function isValidManageResponse(action, data) {
 }
 
 // ui/model-deck-bridge.js
-function createModelDeckBridge(request2) {
+function createModelDeckBridge(request) {
   return {
     async refreshCatalog(provider) {
       if (!PROVIDER_MAP.has(provider)) throw new Error("未知订阅服务商。");
-      const { subscription } = await request2({ action: "subscription-refresh", provider });
+      const { subscription } = await request({ action: "subscription-refresh", provider });
       if (subscription.provider !== provider || subscription.error) throw new Error("目录暂不可用");
       return subscription.visibleCount;
     },
     async listProviderVisibility() {
-      const data = await request2({ action: "subscription-provider-list" });
+      const data = await request({ action: "subscription-provider-list" });
       const providers = Array.isArray(data?.providers) ? data.providers : [];
       return providers.filter((item) => item && typeof item.provider === "string").map((item) => ({ provider: item.provider, hidden: Boolean(item.hidden) }));
     },
     async setProviderVisibility(provider, hidden) {
       if (!PROVIDER_MAP.has(provider)) throw new Error("未知订阅服务商。");
       if (typeof hidden !== "boolean") throw new Error("服务商显示状态参数无效。");
-      const data = await request2({ action: "subscription-provider-visibility", provider, hidden });
+      const data = await request({ action: "subscription-provider-visibility", provider, hidden });
       return {
         provider: typeof data?.provider === "string" ? data.provider : provider,
         hidden: typeof data?.hidden === "boolean" ? data.hidden : hidden
@@ -10555,31 +10523,31 @@ var BadgeErrorBoundary = class extends import_react4.default.Component {
           className: "mdk-quota-degraded",
           role: "status",
           style: DEGRADED_STYLE,
-          title: "订阅额度显示异常，已自动降级"
+          title: this.props.t("quotaError")
         },
-        "额度暂不可用"
+        this.props.t("quotaError")
       );
     }
     return this.props.children;
   }
 };
-function wrapBadge(Component, badgeState) {
+function wrapBadge(Component, badgeState, t) {
   return function GuardedSubscriptionUsageBadge(props) {
     const [status, setStatus] = import_react4.default.useState(() => badgeState.get());
     import_react4.default.useEffect(() => badgeState.subscribe(setStatus), []);
-    return /* @__PURE__ */ import_react4.default.createElement(BadgeErrorBoundary, null, /* @__PURE__ */ import_react4.default.createElement(Component, { ...props }), status.degraded && status.showFallback && /* @__PURE__ */ import_react4.default.createElement(
+    return /* @__PURE__ */ import_react4.default.createElement(BadgeErrorBoundary, { t }, /* @__PURE__ */ import_react4.default.createElement(Component, { ...props }), status.degraded && status.showFallback && /* @__PURE__ */ import_react4.default.createElement(
       "span",
       {
         className: "mdk-quota-degraded",
         role: "status",
         style: DEGRADED_STYLE,
-        title: status.reason || "订阅额度暂不可用"
+        title: status.reason || t("quotaError")
       },
-      status.label || "额度暂不可用"
+      t("quotaError")
     ));
   };
 }
-async function request(payload) {
+async function manage(payload, t) {
   const res = await fetch("/api/model-deck/manage", {
     method: "POST",
     credentials: "same-origin",
@@ -10590,7 +10558,7 @@ async function request(payload) {
     signal: AbortSignal.timeout(15e3)
   });
   const data = await res.json().catch(() => null);
-  if (!res.ok || !isValidManageResponse(payload?.action, data)) throw Error(data?.error || "无法访问模型库，请刷新页面或检查权限。");
+  if (!res.ok || !isValidManageResponse(payload?.action, data)) throw Error(data?.error || t("apiError"));
   return data;
 }
 var main_default = {
@@ -10601,24 +10569,25 @@ var main_default = {
     const t = ctx.locale.bind(namespace);
     ctx.effect(() => ctx.locale.register("modelDeck.api", apiLocale));
     const apiText = ctx.locale.bind("modelDeck.api");
+    const request = (payload) => manage(payload, t);
     const modelDeck = createModelDeckBridge(request);
-    const subscriptions = mountSubscriptions(ctx, {
+    mountSubscriptions(ctx, {
       loadSubscriptions: () => loadSubscriptions(),
-      wrapBadge,
+      wrapBadge: (Component, state) => wrapBadge(Component, state, t),
       modelDeck,
       wrapPage: (Accounts) => function Subscriptions(props) {
-        return /* @__PURE__ */ import_react4.default.createElement(Panel, { ...props, Accounts, tPanel: t, models: () => ctx.get("modelDirectories") });
+        return /* @__PURE__ */ import_react4.default.createElement(
+          Panel,
+          {
+            ...props,
+            Accounts,
+            tPanel: t,
+            models: () => ctx.get("modelDirectories"),
+            accountExtras: /* @__PURE__ */ import_react4.default.createElement(Deck, { t: apiText, request, presets })
+          }
+        );
       }
     });
-    ctx.slots.inject("settings.section", () => ctx.slots.register({
-      name: "settings.section",
-      id: "model-deck",
-      order: 73,
-      label: () => t("api")
-    }, function Library2() {
-      const error = import_react4.default.useSyncExternalStore(subscriptions.subscribe, subscriptions.getError);
-      return /* @__PURE__ */ import_react4.default.createElement(import_react4.default.Fragment, null, error && /* @__PURE__ */ import_react4.default.createElement("p", { role: "alert" }, error, " ", /* @__PURE__ */ import_react4.default.createElement("button", { type: "button", onClick: subscriptions.retry }, t("retry"))), /* @__PURE__ */ import_react4.default.createElement(Deck, { t: apiText, request, presets }));
-    }));
   }
 };
 

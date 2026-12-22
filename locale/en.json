@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Model Deck",
-    "description": "Route subscriptions by session, workspace or task. View model pools, quotas and cache usage. Keep DSH model mode, open a separate read-only native Codex chat, or add custom APIs. MIT-NC, non-commercial use only."
+    "description": "Route subscriptions by session, workspace or task. View model pools, quotas and cache usage. Enable read-only native Codex for the current main chat in Subscriptions, or add custom APIs. MIT-NC, non-commercial use only."
   }
 }

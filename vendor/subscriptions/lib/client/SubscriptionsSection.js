@@ -939,7 +939,7 @@ export function SubscriptionsSection(props) {
     const wrapAccountsPanel = (content) => {
         if (accountsPanelId === undefined)
             return content;
-        return (_jsx("div", { id: accountsPanelId, role: "tabpanel", "aria-labelledby": accountsTabId, "data-subscriptions-tabpanel": "accounts", className: "dsh-subscriptions-accounts-panel", hidden: accountsHidden, children: content }));
+        return (_jsxs("div", { id: accountsPanelId, role: "tabpanel", "aria-labelledby": accountsTabId, "data-subscriptions-tabpanel": "accounts", className: "dsh-subscriptions-accounts-panel", hidden: accountsHidden, children: [content, props.accountExtras] }));
     };
     if (rpc === undefined) {
         return (_jsxs("div", { className: outerClassName, style: outerStyle, children: [_jsx("style", { children: providerSettingsCss }), preferencesOpen && preferencesNode, wrapAccountsPanel(_jsx("p", { style: styles.intro, children: t('unavailable') }))] }));

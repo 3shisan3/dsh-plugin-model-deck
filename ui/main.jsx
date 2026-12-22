@@ -21,31 +21,31 @@ class BadgeErrorBoundary extends React.Component {
   render() {
     if (this.state.failed) {
       return <span className="mdk-quota-degraded" role="status" style={DEGRADED_STYLE}
-        title="订阅额度显示异常，已自动降级">额度暂不可用</span>
+        title={this.props.t('quotaError')}>{this.props.t('quotaError')}</span>
     }
     return this.props.children
   }
 }
 
-function wrapBadge(Component, badgeState) {
+function wrapBadge(Component, badgeState, t) {
   return function GuardedSubscriptionUsageBadge(props) {
     const [status, setStatus] = React.useState(() => badgeState.get())
     React.useEffect(() => badgeState.subscribe(setStatus), [])
-    return <BadgeErrorBoundary>
+    return <BadgeErrorBoundary t={t}>
       <Component {...props} />
       {status.degraded && status.showFallback && <span className="mdk-quota-degraded" role="status"
-        style={DEGRADED_STYLE} title={status.reason || '订阅额度暂不可用'}>
-        {status.label || '额度暂不可用'}
+        style={DEGRADED_STYLE} title={status.reason || t('quotaError')}>
+        {t('quotaError')}
       </span>}
     </BadgeErrorBoundary>
   }
 }
 
-async function request(payload) {
+async function manage(payload, t) {
   const res = await fetch('/api/model-deck/manage', {method:'POST', credentials:'same-origin', redirect:'error', cache:'no-store',
     headers:{'content-type':'application/json','x-model-deck':'1'}, body:JSON.stringify(payload), signal:AbortSignal.timeout(15000)})
   const data = await res.json().catch(() => null)
-  if (!res.ok || !isValidManageResponse(payload?.action, data)) throw Error(data?.error || '无法访问模型库，请刷新页面或检查权限。')
+  if (!res.ok || !isValidManageResponse(payload?.action, data)) throw Error(data?.error || t('apiError'))
   return data
 }
 
@@ -60,23 +60,16 @@ export default {
     // The upstream subscriptions client owns the left-sidebar Subscriptions
     // main page; the bridge lets it read and flip per-provider visibility
     // through the Model Deck manage API without calling `fetch` itself.
+    const request = payload => manage(payload, t)
     const modelDeck = createModelDeckBridge(request)
-    const subscriptions = mountSubscriptions(ctx, {
+    mountSubscriptions(ctx, {
       loadSubscriptions: () => loadSubscriptions(),
-      wrapBadge,
+      wrapBadge: (Component, state) => wrapBadge(Component, state, t),
       modelDeck,
       wrapPage: Accounts => function Subscriptions(props) {
-        return <Panel {...props} Accounts={Accounts} tPanel={t} models={() => ctx.get('modelDirectories')} />
+        return <Panel {...props} Accounts={Accounts} tPanel={t} models={() => ctx.get('modelDirectories')}
+          accountExtras={<Deck t={apiText} request={request} presets={presets} />} />
       },
     })
-    ctx.slots.inject('settings.section', () => ctx.slots.register({
-      name:'settings.section', id:'model-deck', order:73, label:()=>t('api')
-    }, function Library() {
-      const error = React.useSyncExternalStore(subscriptions.subscribe, subscriptions.getError)
-      return <>
-        {error && <p role="alert">{error} <button type="button" onClick={subscriptions.retry}>{t('retry')}</button></p>}
-        <Deck t={apiText} request={request} presets={presets} />
-      </>
-    }))
   }
 }

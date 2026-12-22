@@ -7,7 +7,7 @@ const resumeError = '恢复原生线程失败。请检查 Codex 登录和线程�
 
 async function handshake(rpc, cwd) {
   const hello = await rpc.call('initialize', {
-    clientInfo: { name: 'model-deck', version: '0.4.0' }, capabilities: { experimentalApi: true },
+    clientInfo: { name: 'model-deck', version: '0.4.2' }, capabilities: { experimentalApi: true },
   })
   requireSafe(hello.platformOs === 'windows' && hello.userAgent?.startsWith('model-deck/0.179.0 '),
     '仅验证过 Windows Codex 0.179.0，拒绝未知沙箱协议。')
@@ -49,56 +49,42 @@ async function thread(rpc, cwd, previous) {
   return thread.id
 }
 
-const clip = text => text.length > 16000 ? '…' + text.slice(-15999) : text
-export function append(events, type, text) {
-  const event = { type, text: clip(text) }
-  events.push(event)
-  if (events.length > 64) events.shift()
-  return event
-}
-
-function stream(events, fail) {
+// Forward assistant text only. A completed item can repeat all previous deltas.
+function stream(emit, fail) {
   const items = new Map()
-  function update(id, type, value, final = false) {
-    if (!validId(id) || typeof value !== 'string') return
-    if (!items.has(id)) {
-      if (items.size >= 128) return fail('原生事件数量超限。')
-      items.set(id, { event: append(events, type, '') })
-    }
-    const item = items.get(id)
-    if (item.final || item.event.type !== type) return
-    item.event.text = clip(final ? value : item.event.text + value)
-    item.final = final
+  let size = 0
+  function update(id, value, final = false) {
+    if (!validId(id) || typeof value !== 'string') return fail('原生消息格式异常。')
+    const prior = items.get(id)
+    if (prior?.final) return
+    if (!prior && items.size >= 128) return fail('原生事件数量超限。')
+    const prefix = prior?.text ?? ''
+    if (final && !value.startsWith(prefix)) return fail('原生流式消息与最终消息不一致。')
+    const delta = final ? value.slice(prefix.length) : value
+    size += delta.length
+    if (size > 1048576) return fail('原生输出过长。')
+    if (delta) emit((!prefix && size > delta.length ? '\n\n' : '') + delta)
+    items.set(id, { text: prefix + delta, final })
   }
   function consume(item, done) {
-    if (item?.type === 'agentMessage' && done) update(item.id, 'assistant', item.text, true)
-    if (item?.type === 'commandExecution') {
-      const prior = items.get(item.id)
-      if (!prior) update(item.id, 'tool', `$ ${item.command}\n`)
-      if (done) {
-        const output = item.aggregatedOutput == null ? items.get(item.id)?.event.text : `$ ${item.command}\n${item.aggregatedOutput}`
-        update(item.id, 'tool', `${output}\n[${item.status} ${item.exitCode ?? '-'}]`, true)
-      }
-    }
+    if (item?.type === 'agentMessage' && done) update(item.id, item.text, true)
     if (['fileChange', 'mcpToolCall', 'dynamicToolCall', 'collabAgentToolCall', 'subAgentActivity',
       'webSearch', 'imageView', 'imageGeneration', 'hookPrompt'].includes(item?.type)) fail('拒绝非只读或额外工具。')
   }
   return (method, p, finish) => {
-    if (method === 'item/agentMessage/delta') update(p.itemId, 'assistant', p.delta)
-    if (method === 'item/commandExecution/outputDelta') update(p.itemId, 'tool', p.delta)
+    if (method === 'item/agentMessage/delta') update(p.itemId, p.delta)
     if (method === 'item/started' || method === 'item/completed') consume(p.item, method === 'item/completed')
     if (method === 'error' && !p.willRetry) fail('Codex 回合失败，请检查本机登录和网络。')
     if (method === 'turn/completed') {
       for (const item of p.turn.items ?? []) consume(item, true)
-      if (p.turn.status === 'interrupted') append(events, 'info', '原生回合已中断。')
-      else if (p.turn.status !== 'completed' || p.turn.error) return fail('Codex 回合失败。')
+      if (p.turn.status !== 'completed' || p.turn.error) return fail('Codex 回合失败。')
+      if (!size) return fail('Codex 未返回文本。')
       finish()
     }
   }
 }
 
-export async function run({ job, state, text, spawn, bind, check }) {
-  const { cwd, events } = state
+export async function run({ job, cwd, previous, text, spawn, bind, check, emit }) {
   let rpc, threadId, turnId, error, finished, timer, grace, starting = false
   const controller = new AbortController()
   const early = []
@@ -111,11 +97,11 @@ export async function run({ job, state, text, spawn, bind, check }) {
     finish()
     controller.abort()
   }
-  const apply = stream(events, fail)
+  const apply = stream(emit, fail)
   function notify(method, p) {
     if (finished || job.stopping && method !== 'turn/completed' && method !== 'closed') return
     if (method === 'closed') return fail('Codex 连接意外断开。')
-    if (method === 'denied') return append(events, 'info', '已拒绝审批或外部工具请求。')
+    if (method === 'denied') return
     if (!threadId || p?.threadId !== threadId) return
     if (starting) {
       if (early.length >= 64) return fail('原生回合启动事件过多。')
@@ -137,9 +123,9 @@ export async function run({ job, state, text, spawn, bind, check }) {
     timer = setTimeout(() => fail('Codex 启动超时。'), 30000)
     rpc = transport(spawn(cwd), notify, controller.signal)
     await handshake(rpc, cwd)
-    threadId = await thread(rpc, cwd, state.threadId)
+    threadId = await thread(rpc, cwd, previous)
     check()
-    if (!state.threadId) await bind(threadId)
+    if (!previous) await bind(threadId)
     controller.signal.throwIfAborted()
     check()
     starting = true
@@ -160,7 +146,7 @@ export async function run({ job, state, text, spawn, bind, check }) {
     clearTimeout(timer)
     clearTimeout(grace)
     await rpc?.close()
-    if (job.stopping) append(events, 'info', '已停止。')
-    else if (error) append(events, 'error', error)
   }
+  if (job.stopping) throw new NativeError('已停止。')
+  if (error) throw new NativeError(error)
 }

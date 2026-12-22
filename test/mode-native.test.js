@@ -1,124 +1,66 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createNativeSession, MAX_NATIVE_TEXT } from '../ui/native-session.js'
+import { createNativeSession } from '../ui/native-session.js'
 
-const ok = patch => ({ ok: true, value: { bound: false, running: false, events: [], ...patch } })
+const ok = patch => ({ ok: true, value: { enabled: false, bound: false, running: false, ...patch } })
 
-function setup(t, ...responses) {
-  t.mock.timers.enable({ apis: ['setTimeout'] })
+function setup(...results) {
   const calls = [], states = []
-  const rpc = { call(channel, endpoint, payload) {
-    calls.push([channel, endpoint, payload])
-    const next = responses.shift()
-    if (next instanceof Error) throw next
-    return next
+  const rpc = { async call(channel, method, payload, signal) {
+    calls.push({ channel, method, payload, signal })
+    return results.shift()
   } }
   const session = createNativeSession('a', rpc, state => states.push(state))
-  t.after(session.dispose)
-  return { ...session, calls, states, last: () => states.at(-1),
-    async advance(ms = 500) {
-      t.mock.timers.tick(ms)
-      await Promise.resolve()
-    },
-  }
+  return { ...session, calls, states, last: () => states.at(-1) }
 }
 
-test('opening or resuming only reads status; send is explicit, validated and single-flight', async t => {
+test('only explicit Codex mode and unlink writes; no chat transport, polling or double clicks', async () => {
   const ack = Promise.withResolvers()
-  const { request, calls, advance } = setup(t, ok({ bound: true }), ack.promise)
-  assert.equal(await request('send', 'before status'), false)
+  const { request, calls, last } = setup(ok({ bound: true }), ack.promise, ok({ enabled: true }))
+  assert.equal(await request('set-mode', true), false)
   await request('status')
-  await advance(3000)
-  for (const text of [' ', 'x'.repeat(MAX_NATIVE_TEXT + 1)]) assert.equal(await request('send', text), false)
-  const sent = request('send', 'hello')
-  assert.equal(await request('send', 'duplicate'), false)
+  for (const action of ['send', 'stop', 'other']) assert.equal(await request(action), false)
+  const write = request('set-mode', true)
+  assert.equal(await request('set-mode', true), false)
   assert.equal(await request('reset'), false)
-  ack.resolve(ok({ running: true }))
-  assert.equal(await sent, true)
-  assert.deepEqual(calls, [
-    ['/model-deck', 'native', { sessionId: 'a', action: 'status' }],
-    ['/model-deck', 'native', { sessionId: 'a', action: 'send', text: 'hello' }],
-  ])
-})
-
-test('poll replaces partial events, backs off after transport failure and ends at idle', async t => {
-  const partial = { type: 'assistant', text: 'hel' }
-  const complete = [{ type: 'assistant', text: 'hello' }, { type: 'tool', text: 'done' }]
-  const { request, last, advance, calls } = setup(t, ok({ running: true, events: [partial] }),
-    new Error('offline'), ok({ events: complete }))
-  await request('status')
-  await advance()
-  assert.ok(last().error)
-  assert.deepEqual(last().snapshot.events, [partial])
-  await advance(2000)
-  assert.deepEqual(last().snapshot.events, complete)
-  assert.equal(last().error, null)
-  await advance(5000)
-  assert.deepEqual(calls.map(c => c[2].action), ['status', 'status', 'status'])
-})
-
-test('stop supersedes a stale poll, waits for actual idle before unlink and never replays', async t => {
-  const slow = Promise.withResolvers()
-  const running = { bound: true, running: true }
-  const { request, last, advance, calls } = setup(t, ok(running), slow.promise,
-    ok({ ...running, stopping: true }), ok({ bound: true }), ok())
-  await request('status')
-  await advance()
-  assert.equal(await request('stop'), true)
-  slow.resolve(ok(running))
-  await advance(1)
-  assert.equal(last().snapshot.stopping, true)
-  assert.equal(await request('stop'), false)
-  assert.equal(await request('reset'), false)
-  await advance()
+  ack.resolve(ok({ enabled: true, bound: true }))
+  assert.equal(await write, true)
   assert.equal(await request('reset'), true)
-  assert.equal(last().snapshot.bound, false)
-  assert.deepEqual(calls.map(c => c[2].action), ['status', 'status', 'stop', 'status', 'reset'])
-})
-
-test('session mismatch, invalid events and unmounted responses cannot publish text', async t => {
-  const slow = Promise.withResolvers()
-  const events = [{ type: 'user', text: 'private' }]
-  const { request, states, dispose, calls, advance } = setup(t, ok({ sessionId: 'b', events }),
-    ok({ sessionId: 'a', events: [{ type: 'user', text: {} }] }), slow.promise)
-  assert.equal(await request('status'), false)
-  assert.equal(await request('status'), false)
-  const pending = request('status')
-  dispose()
-  slow.resolve(ok({ sessionId: 'a', running: true, events }))
-  assert.equal(await pending, false)
-  await advance(5000)
-  assert.equal(calls.length, 3)
-  assert.ok(states.every(state => state.snapshot === null))
-})
-
-test('failed sends keep the draft unacknowledged; status refresh, not resend, is required', async t => {
-  const failure = { ok: false, error: { message: 'CLI unavailable' } }
-  const { request, calls, last, advance } = setup(t, ok(), failure, ok(), new Error('timeout'))
-  await request('status')
-  assert.equal(await request('send', 'x'), false)
-  assert.equal(last().error, failure.error.message)
-  assert.equal(await request('send', 'x'), false)
-  await request('status')
-  assert.equal(await request('send', 'x'), false)
-  await advance(5000)
-  assert.equal(last().error, true)
-  assert.equal(calls.length, 4)
-})
-
-test('failed stop remains actionable and failed unlink never clears the last known history', async t => {
-  const rejected = { ok: false, error: { message: 'busy' } }
-  const events = [{ type: 'info', text: 'linked' }]
-  const { request, last, advance, calls } = setup(t, ok({ bound: true, running: true, events }),
-    rejected, ok({ bound: true, events }), rejected)
-  await request('status')
-  assert.equal(await request('stop'), false)
-  assert.equal(last().snapshot.running, true)
-  assert.equal(await request('stop'), true)
+  assert.deepEqual(last().snapshot, ok({ enabled: true }).value)
   assert.equal(await request('reset'), false)
-  assert.equal(last().snapshot.bound, true)
-  assert.deepEqual(last().snapshot.events, events)
-  assert.equal(last().error, 'busy')
-  await advance(3000)
-  assert.equal(calls.length, 4)
+  assert.deepEqual(calls.map(c => c.payload), [
+    { sessionId: 'a', provider: 'codex', action: 'status' },
+    { sessionId: 'a', provider: 'codex', action: 'set-mode', enabled: true },
+    { sessionId: 'a', provider: 'codex', action: 'reset' },
+  ])
+  assert.ok(calls.every(c => c.channel === '/model-deck' && c.method === 'native' && c.signal instanceof AbortSignal))
+})
+
+test('blocked while running, missing session or uncertain write; only a confirmed read restores writes', async () => {
+  const empty = createNativeSession(null, {}, assert.fail)
+  assert.equal(await empty.request('status'), false)
+  const { request, calls, last } = setup(ok({ running: true, bound: true }), ok(), { ok: false },
+    ok({ sessionId: 'other' }), ok({ enabled: 'false' }), ok())
+  await request('status')
+  assert.equal(await request('reset'), false)
+  assert.equal(await request('set-mode', true), false)
+  await request('status')
+  assert.equal(await request('set-mode', true), false)
+  assert.equal(last().error, true)
+  assert.equal(await request('set-mode', true), false)
+  assert.equal(await request('status'), false)
+  assert.equal(await request('status'), false)
+  assert.equal(await request('status'), true)
+  assert.equal(calls.length, 6)
+})
+
+test('switching session aborts in-flight reads and ignores late replies', async () => {
+  const late = Promise.withResolvers()
+  const { request, dispose, calls, states } = setup(late.promise)
+  const read = request('status')
+  dispose()
+  assert.ok(calls[0].signal.aborted)
+  late.resolve(ok({ enabled: true }))
+  assert.equal(await read, false)
+  assert.equal(states.length, 1)
 })
