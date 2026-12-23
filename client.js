@@ -8734,7 +8734,7 @@ function SubscriptionsPage(props) {
       tabRefs.current[tab.key] = node;
     else
       delete tabRefs.current[tab.key];
-  }, onClick: () => setActiveTab(tab.key), onKeyDown: (event) => handleTabKeyDown(event, index), children: tab.label }, tab.key)) }), (0, import_jsx_runtime22.jsx)("div", { className: "dsh-subscriptions-page-actions", children: (0, import_jsx_runtime22.jsx)("button", { type: "button", className: "dsh-subscriptions-prefs-toggle", "aria-expanded": preferencesOpen, "aria-controls": preferencesId, "aria-label": t("preferencesToggle"), title: t("preferencesToggle"), onClick: () => setPreferencesOpen((open) => !open), children: (0, import_jsx_runtime22.jsx)(ProviderActionIcon, { icon: "manage" }) }) })] }), (0, import_jsx_runtime22.jsx)(SubscriptionsSection, { modelDeck: props.modelDeck, accountExtras: props.accountExtras, ...rpc === void 0 ? {} : { rpc }, t, embedded: true, preferencesOpen, preferencesId, onClosePreferences: closePreferences, onAccountsChange: handleAccountsChange, accountsTabId, accountsPanelId, accountsHidden: activeTab !== "accounts" }), (0, import_jsx_runtime22.jsxs)("div", { id: usagePanelId, role: "tabpanel", "aria-labelledby": usageTabId, "data-subscriptions-tabpanel": "usage", className: "dsh-subscriptions-usage-panel", hidden: activeTab !== "usage", children: [props.usageControls ? (0, import_react21.cloneElement)(props.usageControls, { usageRefreshKey }) : null, (0, import_jsx_runtime22.jsx)(UsageDashboard, { ...rpc === void 0 ? {} : { rpc }, t, embedded: true, refreshKey: usageRefreshKey })] })] })] });
+  }, onClick: () => setActiveTab(tab.key), onKeyDown: (event) => handleTabKeyDown(event, index), children: tab.label }, tab.key)) }), (0, import_jsx_runtime22.jsx)("div", { className: "dsh-subscriptions-page-actions", children: (0, import_jsx_runtime22.jsx)("button", { type: "button", className: "dsh-subscriptions-prefs-toggle", "aria-expanded": preferencesOpen, "aria-controls": preferencesId, "aria-label": t("preferencesToggle"), title: t("preferencesToggle"), onClick: () => setPreferencesOpen((open) => !open), children: (0, import_jsx_runtime22.jsx)(ProviderActionIcon, { icon: "manage" }) }) })] }), (0, import_jsx_runtime22.jsx)(SubscriptionsSection, { modelDeck: props.modelDeck, accountExtras: props.accountExtras, ...rpc === void 0 ? {} : { rpc }, t, embedded: true, preferencesOpen, preferencesId, onClosePreferences: closePreferences, onAccountsChange: handleAccountsChange, accountsTabId, accountsPanelId, accountsHidden: activeTab !== "accounts" }), (0, import_jsx_runtime22.jsxs)("div", { id: usagePanelId, role: "tabpanel", "aria-labelledby": usageTabId, "data-subscriptions-tabpanel": "usage", className: "dsh-subscriptions-usage-panel", hidden: activeTab !== "usage", children: (0, import_jsx_runtime22.jsx)(UsageDashboard, { ...rpc === void 0 ? {} : { rpc }, t, embedded: true, refreshKey: usageRefreshKey }) })] })] });
 }
 
 // vendor/subscriptions/lib/client/index.js
@@ -9279,384 +9279,43 @@ var styles = `
 .mdk .empty svg { width:28px; height:28px }
 `;
 
-// ui/Panel.jsx
-var import_react3 = __toESM(require("react"), 1);
-
-// ui/NativeCodex.jsx
-var import_react2 = __toESM(require("react"), 1);
-
-// ui/native-session.js
-var RECEIPT_KINDS = /* @__PURE__ */ new Set(["native", "dsh"]);
-var RECEIPT_OUTCOMES = /* @__PURE__ */ new Set(["running", "ok", "error", "aborted"]);
-function isValidNativeReceipt(value) {
-  return !!value && typeof value === "object" && !Array.isArray(value) && RECEIPT_KINDS.has(value.kind) && typeof value.provider === "string" && typeof value.model === "string" && RECEIPT_OUTCOMES.has(value.outcome) && typeof value.at === "number" && Number.isFinite(value.at) && (value.errorReason === void 0 || typeof value.errorReason === "string" && value.errorReason.length <= 120);
-}
-function normalizeNativeSnapshot(value, sessionId) {
-  if (!value || typeof value !== "object" || value.sessionId !== void 0 && value.sessionId !== sessionId || !["enabled", "bound", "running"].every((key) => typeof value[key] === "boolean")) {
-    throw new Error("Invalid native response");
-  }
-  const hasLast = Object.hasOwn(value, "last");
-  if (hasLast && value.last !== null && !isValidNativeReceipt(value.last)) {
-    throw new Error("Invalid native response");
-  }
-  return {
-    enabled: value.enabled,
-    bound: value.bound,
-    running: value.running,
-    ...hasLast ? { last: value.last ?? null } : {}
-  };
-}
-function createNativeSession(sessionId, rpc, publish) {
-  let snapshot = null, pending = null, disposed = false;
-  async function request(action, enabled) {
-    if (!sessionId || disposed || pending) return false;
-    if (action !== "status") {
-      if (!snapshot || snapshot.running) return false;
-      if (action === "set-mode") {
-        if (typeof enabled !== "boolean" || enabled === snapshot.enabled) return false;
-      } else if (action !== "reset" || !snapshot.bound) return false;
-    }
-    const payload = { sessionId, provider: "codex", action };
-    if (action === "set-mode") payload.enabled = enabled;
-    pending = new AbortController();
-    publish({ snapshot, pending: action });
-    try {
-      const result = await rpc.call("/model-deck", "native", payload, pending.signal);
-      if (disposed) return false;
-      if (result?.ok !== true) throw new Error("Invalid native response");
-      snapshot = normalizeNativeSnapshot(result.value, sessionId);
-      publish({ snapshot });
-      return true;
-    } catch {
-      snapshot = null;
-      if (!disposed) publish({ snapshot, error: true });
-      return false;
-    } finally {
-      pending = null;
-    }
-  }
-  return { request, dispose() {
-    disposed = true;
-    pending?.abort();
-  } };
-}
-
-// ui/NativeCodex.jsx
-function useNativeCodex(sessionId, rpc) {
-  const controller = import_react2.default.useRef(null);
-  const [state, update] = import_react2.default.useState({});
-  import_react2.default.useEffect(() => {
-    const session = createNativeSession(sessionId, rpc, update);
-    controller.current = session;
-    session.request("status");
-    return session.dispose;
-  }, [rpc, sessionId]);
-  return { ...state, request: (...args) => controller.current.request(...args) };
-}
-function NativeCodex({ native, sessionId, t }) {
-  const { snapshot, pending, error, request } = native;
-  const disabled = !snapshot || !!pending || snapshot.running;
-  const message = !sessionId ? "noSession" : error ? "nativeError" : pending && pending !== "status" ? "saving" : pending || !snapshot ? "nativeLoading" : snapshot.enabled ? "nativeOn" : "nativeOff";
-  return /* @__PURE__ */ import_react2.default.createElement("div", { className: "mdk-native mdk-line" }, /* @__PURE__ */ import_react2.default.createElement(
-    "button",
-    {
-      type: "button",
-      role: "switch",
-      "aria-checked": !!snapshot?.enabled,
-      disabled,
-      title: t("nativeHint"),
-      onClick: () => request("set-mode", !snapshot.enabled)
-    },
-    t("native")
-  ), /* @__PURE__ */ import_react2.default.createElement("span", { role: error ? "alert" : "status" }, t(message)), snapshot?.running && /* @__PURE__ */ import_react2.default.createElement("span", null, t("nativeRunning")), (error || snapshot?.running) && /* @__PURE__ */ import_react2.default.createElement(
-    "button",
-    {
-      type: "button",
-      disabled: !!pending,
-      onClick: () => request("status")
-    },
-    t(error ? "retry" : "refresh")
-  ));
-}
-function NativeThread({ native: { snapshot, pending, request }, t }) {
-  return /* @__PURE__ */ import_react2.default.createElement("div", { className: "mdk-line" }, /* @__PURE__ */ import_react2.default.createElement("small", null, t("nativeHint")), snapshot && /* @__PURE__ */ import_react2.default.createElement("span", null, t(snapshot.bound ? "bound" : "unbound")), snapshot?.bound && /* @__PURE__ */ import_react2.default.createElement("button", { type: "button", disabled: !!pending || snapshot.running, onClick: () => {
-    if (window.confirm(t("confirmUnlink"))) request("reset");
-  } }, t("unlink")));
-}
-
-// ui/routing.js
-var text = (value) => typeof value === "string" && value.trim() ? value : null;
-function mainSession({ byId } = {}) {
-  const viewed = Object.values(byId || {}).filter((row) => row?.retainedBy?.mainView > 0);
-  return viewed.length === 1 ? text(viewed[0].id) : null;
-}
-var providerNames = /* @__PURE__ */ new Map([
-  ["codex", "Codex"],
-  ["claude", "Claude"],
-  ["grok", "Grok"],
-  ["copilot", "GitHub Copilot"],
-  ["google-ai-ultra", "Google AI Ultra"]
-]);
-var scopes = ["session", "workspace", "task"];
-function scopedRouting(data, sessionId) {
-  if (!Array.isArray(data?.accounts) || !Array.isArray(data.pools) || !Array.isArray(data.rules)) {
-    throw new Error("Invalid routing snapshot");
-  }
-  const { last, taskSource } = data;
-  const task = sessionId && ["agent", "user"].includes(taskSource) ? text(data.task) : null;
-  const targets = { session: sessionId || null, workspace: sessionId ? text(data.cwd) : null, task };
-  const accounts = data.accounts.filter((a) => text(a?.provider) && text(a.id));
-  const labels = /* @__PURE__ */ new Set(), duplicates = /* @__PURE__ */ new Set();
-  for (const account of accounts) {
-    const key = JSON.stringify([account.provider, account.label]);
-    if (labels.has(key)) duplicates.add(key);
-    labels.add(key);
-  }
-  return {
-    targets,
-    taskSource: task ? taskSource : null,
-    last: sessionId && text(last?.provider) && text(last.accountId) && text(last.model) ? last : null,
-    accounts: accounts.map((a) => ({
-      ...a,
-      pooled: a.pooled === true,
-      label: !text(a.label) ? a.id : duplicates.has(JSON.stringify([a.provider, a.label])) ? `${a.label} · ${a.id}` : a.label,
-      windows: Array.isArray(a.windows) ? a.windows.filter((w) => text(w?.label)) : []
-    })),
-    rules: data.rules.filter((r) => text(r?.provider) && text(r.accountId) && scopes.includes(r.scope) && text(r.value) && r.value === targets[r.scope]),
-    pools: data.pools.filter((p) => text(p?.provider) && text(p.model) && Number.isInteger(p.count) && p.count >= 0)
-  };
-}
-function routingClient(rpc, sessionId) {
-  async function call(method, payload) {
-    const response = await rpc.call("/api", method, payload);
-    if (!response?.ok) throw new Error(response?.error?.message || "Routing unavailable");
-    return response.value;
-  }
-  async function write(method, payload) {
-    if (!sessionId || !(await call(method, payload))?.ok) throw new Error("Routing update failed");
-  }
-  return {
-    async load() {
-      return scopedRouting(await call("model-deck/routing", sessionId ? { sessionId } : {}), sessionId);
-    },
-    setRoute({ provider, scope, value, accountId }) {
-      return write("model-deck/set-route", { provider, scope, value, accountId });
-    },
-    setTask(task) {
-      return write("model-deck/set-task", { sessionId, task: task.trim() });
-    }
-  };
-}
-function providerPlan(data, provider) {
-  const accounts = data.accounts.filter((a) => a.provider === provider);
-  const options = accounts.filter((a) => a.pooled);
-  const rules = scopes.map((scope) => data.rules.find((r) => r.provider === provider && r.scope === scope));
-  return { accounts, options, rules, priority: rules.find(Boolean), pools: data.pools.filter((p) => p.provider === provider) };
-}
-function poolFor(pools, current) {
-  const provider = current?.provider === "deck-codex" ? "codex" : current?.provider;
-  return pools.find((p) => p.provider === provider && p.model === current?.model);
-}
-function localTime(ms, locale) {
-  if (!Number.isFinite(ms) || ms <= 0 || ms > 864e13) return null;
-  return new Date(ms).toLocaleString(locale, { dateStyle: "short", timeStyle: "short" });
-}
-
-// ui/Panel.jsx
-function Panel({ Accounts, tPanel: t, models, accountExtras, ...props }) {
-  const sessionId = props.useSessions?.(mainSession) || null;
-  return /* @__PURE__ */ import_react3.default.createElement(Accounts, { ...props, usageControls: /* @__PURE__ */ import_react3.default.createElement(Routing, { key: sessionId, sessionId, t, models, rpc: props.rpc }), accountExtras });
-}
-function poolLabel(count, t) {
-  return count ? `${count} · ${t(count > 1 ? "active" : "single")}` : t("off");
-}
-function Overview({ data, directory: source, native, t }) {
-  const directory = import_react3.default.useSyncExternalStore(
-    import_react3.default.useCallback((fn) => source?.store?.subscribe(fn) ?? (() => {
-    }), [source]),
-    () => source?.store?.getSnapshot()
-  );
-  const { last } = data;
-  const actual = last && data.accounts.find((a) => a.provider === last.provider && a.id === last.accountId);
-  const model = directory?.current;
-  const codex = ["codex", "deck-codex"].includes(model?.provider);
-  const blocked = codex && (native.snapshot?.enabled || !native.snapshot || native.pending);
-  const pool = poolFor(data.pools, model);
-  return /* @__PURE__ */ import_react3.default.createElement("div", { className: "mdk-grid mdk-box" }, /* @__PURE__ */ import_react3.default.createElement("div", null, /* @__PURE__ */ import_react3.default.createElement("small", null, t("last")), last ? /* @__PURE__ */ import_react3.default.createElement(import_react3.default.Fragment, null, /* @__PURE__ */ import_react3.default.createElement("strong", null, actual?.label || last.accountId), /* @__PURE__ */ import_react3.default.createElement("div", null, last.provider, " / ", last.model, " · ", localTime(last.at, t("language")) || t("missing"))) : t("none")), /* @__PURE__ */ import_react3.default.createElement("div", null, /* @__PURE__ */ import_react3.default.createElement("small", null, t("current")), model ? /* @__PURE__ */ import_react3.default.createElement(import_react3.default.Fragment, null, /* @__PURE__ */ import_react3.default.createElement("strong", null, model.provider, " / ", model.model), /* @__PURE__ */ import_react3.default.createElement("div", null, blocked ? t(native.snapshot?.enabled ? "cli" : "unavailable") : directory.routable === false ? t("notRoutable") : poolLabel(pool?.count, t))) : t("unavailable")));
-}
-function Task({ task, source, save, t }) {
-  const [value, setValue] = import_react3.default.useState(task || "");
-  if (source === "agent") return /* @__PURE__ */ import_react3.default.createElement("div", null, t("agent"), " · ", /* @__PURE__ */ import_react3.default.createElement("strong", null, task));
-  return /* @__PURE__ */ import_react3.default.createElement("div", { className: "mdk-line" }, /* @__PURE__ */ import_react3.default.createElement("label", null, t("classify"), " ", /* @__PURE__ */ import_react3.default.createElement("input", { maxLength: 80, value, placeholder: t("taskHint"), onChange: (e) => setValue(e.target.value) })), /* @__PURE__ */ import_react3.default.createElement("button", { type: "button", disabled: !value.trim() || value.trim() === task, onClick: () => save(value) }, t("setTask")), task && /* @__PURE__ */ import_react3.default.createElement("button", { type: "button", onClick: () => save("") }, t("clearTask")));
-}
-function Assignment({ scope, plan, data, save, t, blocked, busy }) {
-  const session = scope === "session";
-  const label = t(session ? "account" : scope);
-  const value = data?.targets[scope];
-  const options = plan?.options || [];
-  const id = plan?.rules[scopes.indexOf(scope)]?.accountId || "";
-  const placeholder = !value ? t(scope === "task" ? "noTask" : "unavailable") : !options.length && !id ? t("noPool") : t("auto");
-  return /* @__PURE__ */ import_react3.default.createElement("label", { className: session ? "mdk-field mdk-session" : void 0 }, label, /* @__PURE__ */ import_react3.default.createElement(
-    "select",
-    {
-      "aria-label": label,
-      value: blocked ? "" : id,
-      disabled: busy || !!blocked || !value || !id && !options.length,
-      onChange: (e) => save({ scope, value, accountId: e.target.value })
-    },
-    /* @__PURE__ */ import_react3.default.createElement("option", { value: "" }, blocked || placeholder),
-    !blocked && id && !options.some((a) => a.id === id) && /* @__PURE__ */ import_react3.default.createElement("option", { disabled: true, value: id }, t("gone")),
-    !blocked && options.map((a) => /* @__PURE__ */ import_react3.default.createElement("option", { key: a.id, value: a.id }, a.label))
-  ), !session && /* @__PURE__ */ import_react3.default.createElement("small", null, value));
-}
-function Routing({ sessionId, models, rpc, t, usageRefreshKey }) {
-  const [provider, setProvider] = import_react3.default.useState("codex");
-  const [more, setMore] = import_react3.default.useState(false);
-  const native = useNativeCodex(sessionId, rpc);
-  const client = routingClient(rpc, sessionId);
-  const [snapshot, setSnapshot] = import_react3.default.useState(null);
-  const [status, setStatus] = import_react3.default.useState("loading");
-  const generation = import_react3.default.useRef(0);
-  const busy = status === "loading" || status === "saving";
-  async function refresh(write) {
-    const version = ++generation.current;
-    setStatus(write ? "saving" : "loading");
-    let saved = false;
-    try {
-      if (write) {
-        await write();
-        saved = true;
-        if (version !== generation.current) return;
-      }
-      const [data2, directory2] = await Promise.all([
-        client.load(),
-        Promise.resolve().then(async () => {
-          const directory3 = sessionId && models?.()?.directoryFor(sessionId);
-          await directory3?.load();
-          return directory3;
-        }).catch(() => null)
-      ]);
-      if (version !== generation.current) return;
-      setSnapshot({ data: data2, directory: directory2 });
-      setStatus(saved ? "saved" : "");
-    } catch {
-      if (version !== generation.current) return;
-      if (saved || !write) setSnapshot(null);
-      setStatus(saved ? "stale" : write ? "saveError" : "loadError");
-    }
-  }
-  import_react3.default.useEffect(() => {
-    refresh();
-    return () => {
-      generation.current++;
-    };
-  }, [rpc, sessionId, usageRefreshKey]);
-  const { data, directory } = snapshot || {};
-  const plan = data && providerPlan(data, provider);
-  const priority = plan?.priority;
-  const selected = plan?.options.find((a) => a.id === priority?.accountId);
-  const codex = provider === "codex";
-  const enabled = codex && native.snapshot?.enabled;
-  const blocked = enabled ? t("cli") : codex && (!native.snapshot || native.pending) ? t("unavailable") : null;
-  const save = (rule) => refresh(() => client.setRoute({ ...rule, provider }));
-  const assignment = { data, plan, save, busy, blocked, t };
-  return /* @__PURE__ */ import_react3.default.createElement("section", { className: "mdk-routing" }, /* @__PURE__ */ import_react3.default.createElement("style", null, styles2), /* @__PURE__ */ import_react3.default.createElement("div", { className: "mdk-line" }, /* @__PURE__ */ import_react3.default.createElement("label", { className: "mdk-field" }, t("provider"), /* @__PURE__ */ import_react3.default.createElement("select", { "aria-label": t("provider"), value: provider, onChange: (e) => setProvider(e.target.value) }, [...providerNames].map(([id, name]) => /* @__PURE__ */ import_react3.default.createElement("option", { key: id, value: id }, name)))), /* @__PURE__ */ import_react3.default.createElement(Assignment, { scope: "session", ...assignment }), codex && /* @__PURE__ */ import_react3.default.createElement(NativeCodex, { native, sessionId, t }), /* @__PURE__ */ import_react3.default.createElement("button", { type: "button", "aria-expanded": more, onClick: () => setMore(!more) }, t("more"))), /* @__PURE__ */ import_react3.default.createElement("small", { className: "mdk-provider-hint" }, t("providerFilterHint")), enabled && /* @__PURE__ */ import_react3.default.createElement("small", { role: "status" }, t("bypass")), !sessionId && !codex && /* @__PURE__ */ import_react3.default.createElement("small", null, t("noSession")), status && /* @__PURE__ */ import_react3.default.createElement("div", { className: "mdk-line", role: busy || status === "saved" ? "status" : "alert" }, t(status), !busy && status !== "saved" && /* @__PURE__ */ import_react3.default.createElement("button", { type: "button", onClick: () => refresh() }, t("retry"))), more && /* @__PURE__ */ import_react3.default.createElement("div", { className: "mdk-more" }, codex && /* @__PURE__ */ import_react3.default.createElement(NativeThread, { native, t }), sessionId && data && /* @__PURE__ */ import_react3.default.createElement(Overview, { t, data, directory, native }), plan && !blocked && /* @__PURE__ */ import_react3.default.createElement(import_react3.default.Fragment, null, !plan.accounts.length && /* @__PURE__ */ import_react3.default.createElement("small", null, t("empty")), sessionId && /* @__PURE__ */ import_react3.default.createElement("fieldset", { disabled: busy }, /* @__PURE__ */ import_react3.default.createElement("div", null, t("next"), " · ", /* @__PURE__ */ import_react3.default.createElement("strong", null, priority ? `${t(priority.scope)} → ${selected?.label || t("gone")}` : t("auto"))), /* @__PURE__ */ import_react3.default.createElement("small", null, t("order")), /* @__PURE__ */ import_react3.default.createElement("div", { className: "mdk-grid" }, scopes.slice(1).map(
-    (scope) => /* @__PURE__ */ import_react3.default.createElement(Assignment, { key: scope, scope, ...assignment })
-  )), /* @__PURE__ */ import_react3.default.createElement(
-    Task,
-    {
-      key: data.targets.task,
-      task: data.targets.task,
-      source: data.taskSource,
-      t,
-      save: (value) => refresh(() => client.setTask(value))
-    }
-  )), /* @__PURE__ */ import_react3.default.createElement("details", null, /* @__PURE__ */ import_react3.default.createElement("summary", null, t("pool"), " · ", plan.pools.length || t("off")), plan.pools.map((p) => /* @__PURE__ */ import_react3.default.createElement("div", { key: p.model }, p.model, " · ", poolLabel(p.count, t))))), /* @__PURE__ */ import_react3.default.createElement("div", null, /* @__PURE__ */ import_react3.default.createElement("button", { type: "button", disabled: busy || !!native.pending, onClick: () => {
-    refresh();
-    if (codex) native.request("status");
-  } }, t("refresh")))));
-}
-var styles2 = `
-.mdk-routing { --edge:var(--dsw-alias-border-l3,var(--dsw-alias-border-l2)); display:grid; gap:8px; margin-bottom:16px; overflow-wrap:anywhere }
-.mdk-routing * { min-width:0 }
-.mdk-line, .mdk-field { display:flex; flex-wrap:wrap; gap:8px; align-items:center }
-.mdk-field { display:grid; grid-template-columns:auto minmax(0,1fr); max-width:100% }
-.mdk-session { flex:1 1 210px }
-.mdk-routing :is(button,input,select) { color:inherit; font:inherit; background:var(--dsw-alias-card-fill,var(--dsw-alias-bg-base)); border:1px solid var(--edge); border-radius:8px; padding:5px 8px; max-width:100%; text-overflow:ellipsis }
-.mdk-routing :is(button,summary,select) { cursor:pointer }
-.mdk-routing :is(button,input,select):disabled { opacity:.6; cursor:default }
-.mdk-routing button:enabled:hover, .mdk-routing [aria-checked=true] { background:var(--dsw-alias-interactive-bg-hover) }
-.mdk-routing small { display:block; color:var(--dsw-alias-label-secondary); font-size:12px }
-.mdk-routing :is(fieldset,.mdk-more,.mdk-grid) { display:grid; gap:10px; margin:0; padding:0; border:0 }
-.mdk-routing .mdk-more { padding:12px; border:1px solid var(--edge); border-radius:10px }
-.mdk-grid { grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr)) }
-.mdk-grid select { display:block; width:100%; margin:4px 0 }
-.mdk-native [aria-checked=true] { border-color:var(--dsw-alias-border-selected); font-weight:600 }
-.mdk-routing [role=switch]::before { content:'○'; margin-inline-end:6px }
-.mdk-routing [aria-checked=true]::before { content:'✓' }
-.mdk-routing [aria-expanded]::after { content:'⌄'; display:inline-block; margin-inline-start:6px }
-.mdk-routing [aria-expanded=true]::after { transform:rotate(180deg) }
-`;
-
 // ui/panel-locale.js
 var panelLocale = {
   zh: {
     language: "zh",
-    api: "自定义 API",
     retry: "重试",
-    refresh: "刷新",
-    provider: "管理服务商",
-    account: "本会话账号",
-    native: "本机 Codex 续聊（只读）",
-    more: "更多",
-    providerFilterHint: "仅筛选账号与开关，不会切换主聊天模型",
-    cli: "本机 CLI",
-    bypass: "使用本机 Codex CLI，不走账号池。",
-    noPool: "无可选账号",
-    noSession: "请先打开一个 DSH 会话，再返回订阅。",
-    nativeHint: "由本机 Codex 线程续接本轮纯文本；不走账号池，无 DSH 工具，只读；不会自动导入旧聊天，关闭期间对话不回填。",
-    nativeOn: "已开启",
-    nativeOff: "已关闭",
-    nativeLoading: "正在读取模式…",
-    nativeRunning: "原生请求进行中，请在主聊天结束请求后刷新。",
-    nativeError: "无法确认当前模式，请检查连接并在请求结束后重试。",
-    bound: "已绑定原生线程",
-    unbound: "未绑定原生线程",
-    unlink: "解除绑定",
-    confirmUnlink: "解除本会话的线程绑定？不删除 Codex 记录，不改变开关。下次原生请求将新建线程。",
+    saving: "正在保存…",
     apiError: "无法访问 Model Deck，请刷新页面或检查权限。",
     mountError: "订阅未加载。请检查连接和订阅插件冲突。",
     quotaError: "额度暂不可用",
-    loading: "正在读取调度信息…",
-    saving: "正在保存…",
-    saved: "已保存。",
-    loadError: "无法读取调度信息。请检查插件和连接后刷新。",
-    saveError: "未能确认修改。请刷新后重试。",
-    stale: "修改已保存，未能读取最新状态，请刷新。",
-    unavailable: "暂无数据",
-    missing: "未上报",
-    last: "上次订阅成功",
-    none: "本会话暂无已记录的订阅请求",
-    current: "当前所选模型",
-    off: "未匹配订阅池",
-    single: "单账号，不自动切换",
-    active: "可自动切换",
-    notRoutable: "模型当前不可用",
-    pool: "模型池",
-    next: "当前规则",
-    auto: "自动",
-    order: "优先级：会话 → 工作区 → 任务。选“自动”清除此级指定。仅适用于支持该模型的池内账号。",
-    session: "当前会话",
-    workspace: "当前工作区",
-    task: "同类任务",
-    agent: "任务标识（Agent）",
-    classify: "本会话的任务分类",
-    setTask: "保存分类",
-    clearTask: "清除分类",
-    noTask: "请先保存分类",
-    taskHint: "例如：代码审查",
-    gone: "账号不可用",
-    empty: "请前往“账号管理”登录订阅账号。",
+    sourceRowLabel: "本会话来源",
+    sourceTitle: "本会话来源",
+    sourceValueAuto: "自动账号池",
+    sourceValueNative: "本机 Codex 原生",
+    sourceAccountGone: "账号不可用",
+    sourceScopeNote: "只影响本会话；不切换模型。",
+    sourceCurrentModel: "当前模型：{model}",
+    sourceAuto: "账号池自动",
+    sourceAutoHint: "按额度与粘性自动调度，不锁定账号。",
+    sourceNative: "本机 Codex 原生续聊（只读）",
+    sourceNativeHint: "使用本机 CLI 默认登录，不走账号池；只接管直接输入的纯文本，无 DSH 工具，不导入旧聊天，关闭期间对话不回填。",
+    sourceBack: "返回模型",
+    sourceLoading: "正在读取本会话来源…",
+    sourceLoadError: "无法读取本会话来源，请重试。",
+    sourceRowLoadError: "无法读取本会话来源，点击重试。",
+    sourceRowRetry: "读取失败 · 重试",
+    sourceRestored: "已恢复之前的来源。",
+    sourceRollbackUncertain: "回退未确认，已重新读取实际状态，请检查选项。",
+    sourceReloadFailed: "未能重新读取状态；请关闭菜单后重新打开。",
+    sourceStale: "当前会话锁定的账号已不适用于此模型或已失效，请改选账号或账号池自动。",
+    sourceSaveFailed: "未能保存本会话来源，请重试。",
+    sourceNativeFailed: "无法开启本机 Codex 原生续聊，请刷新或重新打开模型菜单后重试。",
+    sourceNativeDisableFailed: "无法关闭本机 Codex 原生续聊，请先停止当前回合或刷新后重试。",
+    sourceNativeClearFailed: "已开启本机 Codex 原生续聊，但未能清除本会话账号锁定；请重新打开模型菜单重试。",
+    sourceNoModel: "未选择模型。",
+    statusSessionLocked: "本会话固定账号：{label}",
+    statusSessionLockedStale: "本会话固定账号：{label}（已不适用于当前模型，请更改）",
+    statusSourceHint: "在模型菜单的「本会话来源」中更改",
     statusNativeRunning: "本机 Codex 原生续聊中…",
     statusNativeOk: "本会话：本机 Codex 原生续聊（只读） · 上轮由本机 Codex 回答",
     statusNativeError: "本会话：本机 Codex 原生续聊（只读） · 上轮原生请求失败",
@@ -9664,9 +9323,7 @@ var panelLocale = {
     statusNativePending: "本机 Codex 待接管；上一轮暂无回执",
     statusNativePendingBound: "本机 Codex 待接管；已有原生线程绑定，上轮来源重启后未知/等待下一轮",
     statusNativePendingDsh: "本机 Codex 待接管；上一轮为 {source}",
-    statusNativeWrongModel: "本机 Codex 已启用，但当前模型不会接管；请切到 Codex 模型",
     statusNativeAlias: "本机 Codex 已启用，但旧别名 deck-codex 不会接管；请切到 Codex 模型",
-    statusNativeNoModel: "本机 Codex 已启用，但尚未选择模型；请选择 Codex 模型",
     statusNativeClosedOk: "上轮由本机 Codex 回答；本机续聊已关闭",
     statusNativeClosedError: "上轮本机 Codex 原生请求失败；本机续聊已关闭",
     statusNativeClosedAborted: "上轮本机 Codex 原生请求已取消；本机续聊已关闭",
@@ -9674,66 +9331,43 @@ var panelLocale = {
     statusDshProvider: "DSH · {provider}",
     statusDshRunning: "DSH 模型请求进行中；本机 Codex 未接管本轮",
     statusDshError: "本机 Codex 待接管；上一轮 DSH 请求失败",
-    statusDshAborted: "本机 Codex 待接管；上一轮 DSH 请求已取消",
-    statusOpenHint: "点击打开订阅面板"
+    statusDshAborted: "本机 Codex 待接管；上一轮 DSH 请求已取消"
   },
   en: {
     language: "en",
-    api: "Custom API",
     retry: "Retry",
-    refresh: "Refresh",
-    provider: "Manage provider",
-    account: "Session account",
-    native: "Native Codex chat (read-only)",
-    more: "More",
-    providerFilterHint: "Only filters accounts and the switch; does not change the main chat model",
-    cli: "Local CLI",
-    bypass: "Using the local Codex CLI, bypassing the account pool.",
-    noPool: "No eligible accounts",
-    noSession: "Open a DSH session first, then return to Subscriptions.",
-    nativeHint: "Continues this turn as plain text through a local Codex thread; bypasses the account pool, no DSH tools, read-only; does not import old chats, and chats while off are not backfilled.",
-    nativeOn: "On",
-    nativeOff: "Off",
-    nativeLoading: "Reading mode…",
-    nativeRunning: "Native request in progress. Refresh after it ends in main chat.",
-    nativeError: "Could not confirm the mode. Check your connection and retry when idle.",
-    bound: "Native thread linked",
-    unbound: "No native thread linked",
-    unlink: "Unlink thread",
-    confirmUnlink: "Unlink this session without deleting Codex history or changing the switch? The next native request will start a new thread.",
+    saving: "Saving…",
     apiError: "Cannot reach Model Deck. Refresh or check permissions.",
     mountError: "Subscriptions unavailable. Check the connection and conflicting plugins.",
     quotaError: "Quota unavailable",
-    loading: "Loading routing…",
-    saving: "Saving…",
-    saved: "Saved.",
-    loadError: "Routing unavailable. Check the plugin and connection, then refresh.",
-    saveError: "Could not confirm the change. Refresh and try again.",
-    stale: "Saved, but the latest state is unavailable. Please refresh.",
-    unavailable: "Unavailable",
-    missing: "Not reported",
-    last: "Last subscription success",
-    none: "No subscription request recorded for this session",
-    current: "Selected model",
-    off: "No matching pool",
-    single: "Single account, no switching",
-    active: "Automatic switching available",
-    notRoutable: "Model unavailable",
-    pool: "Model pool",
-    next: "Effective rule",
-    auto: "Automatic",
-    order: "Priority: session → workspace → task. Automatic clears only this assignment. Only pooled accounts supporting the model apply.",
-    session: "This session",
-    workspace: "This workspace",
-    task: "Matching tasks",
-    agent: "Task identity (agent)",
-    classify: "Session task category",
-    setTask: "Save category",
-    clearTask: "Clear category",
-    noTask: "Save a category first",
-    taskHint: "e.g. Code review",
-    gone: "Account unavailable",
-    empty: "Sign in under Account management.",
+    sourceRowLabel: "Session source",
+    sourceTitle: "Session source",
+    sourceValueAuto: "Account pool (auto)",
+    sourceValueNative: "Local Codex native",
+    sourceAccountGone: "Account unavailable",
+    sourceScopeNote: "Affects this session only; does not switch models.",
+    sourceCurrentModel: "Current model: {model}",
+    sourceAuto: "Account pool (auto)",
+    sourceAutoHint: "Schedules automatically by quota and stickiness; no account lock.",
+    sourceNative: "Local Codex native chat (read-only)",
+    sourceNativeHint: "Uses the local CLI default login and bypasses the account pool; handles only directly typed plain text, has no DSH tools, does not import old chats, and does not backfill chats while off.",
+    sourceBack: "Back to models",
+    sourceLoading: "Loading session source…",
+    sourceLoadError: "Could not load the session source. Try again.",
+    sourceRowLoadError: "Could not load the session source. Click to retry.",
+    sourceRowRetry: "Load failed · Retry",
+    sourceRestored: "The previous source was restored.",
+    sourceRollbackUncertain: "Rollback is unconfirmed; the current state was reloaded. Check the selection.",
+    sourceReloadFailed: "Could not reload the state; reopen the model menu.",
+    sourceStale: "The locked account is unavailable or does not support this model; pick another account or the automatic pool.",
+    sourceSaveFailed: "Could not save the session source. Try again.",
+    sourceNativeFailed: "Could not enable local Codex native chat. Refresh or reopen the model menu and try again.",
+    sourceNativeDisableFailed: "Could not turn off local Codex native chat. Stop the current turn or refresh and try again.",
+    sourceNativeClearFailed: "Local Codex native chat is on, but the account lock could not be cleared; reopen the model menu and try again.",
+    sourceNoModel: "No model selected.",
+    statusSessionLocked: "Session account locked: {label}",
+    statusSessionLockedStale: "Session account locked: {label} (not applicable to this model; change it)",
+    statusSourceHint: "Change it in the model menu under Session source",
     statusNativeRunning: "Local Codex native chat in progress…",
     statusNativeOk: "This session: local Codex native chat (read-only) · last turn answered by local Codex",
     statusNativeError: "This session: local Codex native chat (read-only) · last native request failed",
@@ -9741,9 +9375,7 @@ var panelLocale = {
     statusNativePending: "Local Codex standing by; no receipt from the last turn",
     statusNativePendingBound: "Local Codex standing by; native thread linked, last turn source unknown after restart / waiting for next turn",
     statusNativePendingDsh: "Local Codex standing by; last turn was {source}",
-    statusNativeWrongModel: "Local Codex is on, but the current model will not take over; switch to a Codex model",
     statusNativeAlias: "Local Codex is on, but the legacy deck-codex alias will not take over; switch to the Codex model",
-    statusNativeNoModel: "Local Codex is on, but no model is selected; choose a Codex model",
     statusNativeClosedOk: "Last turn answered by local Codex; native chat is off",
     statusNativeClosedError: "Last local Codex native request failed; native chat is off",
     statusNativeClosedAborted: "Last local Codex native request was canceled; native chat is off",
@@ -9751,8 +9383,7 @@ var panelLocale = {
     statusDshProvider: "DSH · {provider}",
     statusDshRunning: "DSH model request in progress; local Codex is not handling this turn",
     statusDshError: "Local Codex standing by; the last DSH request failed",
-    statusDshAborted: "Local Codex standing by; the last DSH request was canceled",
-    statusOpenHint: "Click to open Subscriptions"
+    statusDshAborted: "Local Codex standing by; the last DSH request was canceled"
   }
 };
 
@@ -10345,40 +9976,127 @@ function createModelDeckBridge(request) {
 }
 
 // ui/ChatStatus.jsx
-var import_react4 = __toESM(require("react"), 1);
+var import_react3 = __toESM(require("react"), 1);
+
+// ui/native-session.js
+var RECEIPT_KINDS = /* @__PURE__ */ new Set(["native", "dsh"]);
+var RECEIPT_OUTCOMES = /* @__PURE__ */ new Set(["running", "ok", "error", "aborted"]);
+function isValidNativeReceipt(value) {
+  return !!value && typeof value === "object" && !Array.isArray(value) && RECEIPT_KINDS.has(value.kind) && typeof value.provider === "string" && typeof value.model === "string" && RECEIPT_OUTCOMES.has(value.outcome) && typeof value.at === "number" && Number.isFinite(value.at) && (value.errorReason === void 0 || typeof value.errorReason === "string" && value.errorReason.length <= 120);
+}
+function normalizeNativeSnapshot(value, sessionId) {
+  if (!value || typeof value !== "object" || value.sessionId !== void 0 && value.sessionId !== sessionId || !["enabled", "bound", "running"].every((key) => typeof value[key] === "boolean")) {
+    throw new Error("Invalid native response");
+  }
+  const hasLast = Object.hasOwn(value, "last");
+  if (hasLast && value.last !== null && !isValidNativeReceipt(value.last)) {
+    throw new Error("Invalid native response");
+  }
+  return {
+    enabled: value.enabled,
+    bound: value.bound,
+    running: value.running,
+    ...hasLast ? { last: value.last ?? null } : {}
+  };
+}
+
+// ui/routing.js
+var text = (value) => typeof value === "string" && value.trim() ? value : null;
+var providerNames = /* @__PURE__ */ new Map([
+  ["codex", "Codex"],
+  ["claude", "Claude"],
+  ["grok", "Grok"],
+  ["copilot", "GitHub Copilot"],
+  ["google-ai-ultra", "Google AI Ultra"]
+]);
+function scopedRouting(data, sessionId) {
+  if (!Array.isArray(data?.accounts) || !Array.isArray(data.pools) || !Array.isArray(data.rules)) {
+    throw new Error("Invalid routing snapshot");
+  }
+  const id = text(sessionId);
+  const accounts = data.accounts.filter((a) => text(a?.provider) && text(a.id));
+  const labels = /* @__PURE__ */ new Set(), duplicates = /* @__PURE__ */ new Set();
+  for (const account of accounts) {
+    const key = JSON.stringify([account.provider, account.label]);
+    if (labels.has(key)) duplicates.add(key);
+    labels.add(key);
+  }
+  return {
+    accounts: accounts.map((a) => ({
+      ...a,
+      pooled: a.pooled !== false,
+      label: !text(a.label) ? a.id : duplicates.has(JSON.stringify([a.provider, a.label])) ? `${a.label} · ${a.id}` : a.label,
+      windows: Array.isArray(a.windows) ? a.windows.filter((w) => text(w?.label)) : []
+    })),
+    // Session scope is the only active pin level; legacy workspace/task rules
+    // stay in the snapshot for compatibility but are ignored by the UI.
+    rules: id ? data.rules.filter((r) => text(r?.provider) && text(r.accountId) && r.scope === "session" && r.value === id) : [],
+    pools: data.pools.filter((p) => text(p?.provider) && text(p.model) && Number.isInteger(p.count) && p.count >= 0).map((p) => ({
+      provider: p.provider,
+      model: p.model,
+      count: p.count,
+      accountIds: Array.isArray(p.accountIds) ? [...new Set(p.accountIds.filter((accountId) => typeof accountId === "string" && accountId))] : []
+    }))
+  };
+}
+function poolFor(pools, current) {
+  const provider = current?.provider === "deck-codex" ? "codex" : current?.provider;
+  return (Array.isArray(pools) ? pools : []).find((p) => p.provider === provider && p.model === current?.model);
+}
+function percent(value) {
+  return Number.isFinite(value) && value >= 0 && value <= 100 ? `${+value.toFixed(2)}%` : null;
+}
 
 // ui/chat-status.js
-function createNativeStatusWatcher({ sessionId, rpc, onChange, intervalMs = 2e3, timers = globalThis }) {
-  let disposed = false, timer = null, inflight = null, snapshot = void 0;
+function createChatStatusWatcher({ sessionId, rpc, onChange, intervalMs = 2e3, timers = globalThis }) {
+  let disposed = false, timer = null, inflight = null, snapshot = null, signature = null;
   async function refresh() {
     if (disposed || !sessionId || typeof rpc?.call !== "function" || inflight) return false;
     const controller = new AbortController();
     inflight = controller;
     try {
-      const result = await rpc.call(
-        "/model-deck",
-        "native",
-        { sessionId, provider: "codex", action: "status" },
-        controller.signal
-      );
-      if (disposed) return false;
-      let next = null;
-      if (result?.ok === true) {
+      const [nativeResult, routingResult] = await Promise.all([
+        Promise.resolve().then(() => rpc.call(
+          "/model-deck",
+          "native",
+          { sessionId, provider: "codex", action: "status" },
+          controller.signal
+        )).catch(() => null),
+        Promise.resolve().then(() => rpc.call(
+          "/api",
+          "model-deck/routing",
+          { sessionId },
+          controller.signal
+        )).catch(() => null)
+      ]);
+      if (disposed || controller.signal.aborted) return false;
+      let native = null;
+      if (nativeResult?.ok === true) {
         try {
-          next = normalizeNativeSnapshot(result.value, sessionId);
+          native = normalizeNativeSnapshot(nativeResult.value, sessionId);
         } catch {
-          next = null;
+          native = null;
         }
       }
-      snapshot = next;
-      onChange?.(next);
-      return true;
-    } catch {
-      if (!disposed) {
-        snapshot = null;
-        onChange?.(null);
+      let routing = null;
+      if (routingResult?.ok === true) {
+        try {
+          routing = scopedRouting(routingResult.value, sessionId);
+        } catch {
+          routing = null;
+        }
       }
-      return false;
+      const next = { native, routing };
+      const nextSignature = signatureOf(next);
+      if (nextSignature !== signature) {
+        signature = nextSignature;
+        snapshot = next;
+        try {
+          onChange?.(next);
+        } catch {
+        }
+      }
+      return true;
     } finally {
       if (inflight === controller) inflight = null;
     }
@@ -10402,31 +10120,62 @@ function createNativeStatusWatcher({ sessionId, rpc, onChange, intervalMs = 2e3,
     }
   };
 }
+function signatureOf({ native, routing }) {
+  const nativePart = native ? JSON.stringify([native.enabled, native.bound, native.running, native.last ?? null]) : "null";
+  const routingPart = routing ? JSON.stringify({
+    accounts: routing.accounts.map((account) => [
+      account.id,
+      account.provider,
+      account.label,
+      account.pooled,
+      Array.isArray(account.windows) ? account.windows.map((w) => [w.label, w.remaining ?? null]) : []
+    ]),
+    rules: routing.rules.map((rule) => [rule.provider, rule.scope, rule.value, rule.accountId]),
+    pools: routing.pools.map((pool) => [pool.provider, pool.model, pool.count, pool.accountIds ?? []])
+  }) : "null";
+  return `${nativePart}|${routingPart}`;
+}
 function dshSource(last, t) {
   if (!last.provider || last.provider === "codex" || last.provider === "deck-codex") return t("statusDshPool");
   return t("statusDshProvider", { provider: last.provider || "DSH" });
 }
 function describeChatStatus({ snapshot, model, t }) {
   if (!snapshot) return null;
-  const enabled = snapshot.enabled === true;
-  const last = isValidNativeReceipt(snapshot.last) ? snapshot.last : null;
-  if (!enabled && last?.kind !== "native") return null;
-  const openHint = t("statusOpenHint");
+  const native = snapshot.native ?? (typeof snapshot.enabled === "boolean" ? snapshot : null);
+  const routing = snapshot.routing ?? null;
+  const provider = model?.provider;
+  const routeProvider = provider === "deck-codex" ? "codex" : provider;
+  const codex = provider === "codex";
+  const alias = provider === "deck-codex";
   const build = (kind, tone, text2, reason2) => ({
     kind,
     tone,
     text: text2,
-    title: reason2 ? `${text2} · ${reason2} · ${openHint}` : `${text2} · ${openHint}`
+    title: reason2 ? `${text2} · ${reason2} · ${t("statusSourceHint")}` : `${text2} · ${t("statusSourceHint")}`
   });
+  const last = native && isValidNativeReceipt(native.last) ? native.last : null;
+  const enabled = native?.enabled === true;
   const reason = (last?.kind === "native" || last?.kind === "dsh") && (last.outcome === "error" || last.outcome === "aborted") ? last.errorReason : void 0;
-  if (snapshot.running || last?.kind === "native" && last.outcome === "running") {
-    return build("running", "running", t("statusNativeRunning"));
-  }
-  if (enabled) {
-    const provider = model?.provider;
-    if (provider === "codex") {
+  const rules = Array.isArray(routing?.rules) ? routing.rules : [];
+  const rule = routeProvider ? rules.find((row) => row && row.provider === routeProvider && row.scope === "session" && typeof row.accountId === "string" && row.accountId) : null;
+  const lockedAccountId = rule?.accountId || "";
+  const account = lockedAccountId ? (Array.isArray(routing?.accounts) ? routing.accounts : []).find((row) => row.provider === routeProvider && row.id === lockedAccountId) || null : null;
+  const pool = routing && model ? poolFor(routing.pools, model) : void 0;
+  const poolIds = Array.isArray(pool?.accountIds) ? pool.accountIds : [];
+  const lockedStale = !!lockedAccountId && (!account || account.pooled === false || !poolIds.includes(lockedAccountId));
+  const lockedView = () => {
+    if (!lockedAccountId) return null;
+    const label = account?.label || t("sourceAccountGone");
+    return lockedStale ? build("locked-stale", "warn", t("statusSessionLockedStale", { label })) : build("locked", "info", t("statusSessionLocked", { label }));
+  };
+  if (codex) {
+    if (!native) return lockedView();
+    if (native.running || last?.kind === "native" && last.outcome === "running") {
+      return build("running", "running", t("statusNativeRunning"));
+    }
+    if (enabled) {
       if (!last) {
-        return snapshot.bound ? build("pending-bound", "info", t("statusNativePendingBound")) : build("pending", "info", t("statusNativePending"));
+        return native.bound ? build("pending-bound", "info", t("statusNativePendingBound")) : build("pending", "info", t("statusNativePending"));
       }
       if (last.kind === "dsh") {
         if (last.outcome === "running") return build("dsh-running", "running", t("statusDshRunning"));
@@ -10438,21 +10187,39 @@ function describeChatStatus({ snapshot, model, t }) {
       if (last.outcome === "error") return build("native-error", "error", t("statusNativeError"), reason);
       if (last.outcome === "aborted") return build("native-aborted", "warn", t("statusNativeAborted"), reason);
     }
-    if (provider === "deck-codex") return build("legacy-alias", "warn", t("statusNativeAlias"));
-    if (!model || !provider) return build("no-model", "warn", t("statusNativeNoModel"));
-    return build("other-model", "warn", t("statusNativeWrongModel"));
+    if (lockedAccountId) return lockedView();
+    if (last?.kind === "native") {
+      if (last.outcome === "ok") return build("closed-ok", "warn", t("statusNativeClosedOk"));
+      if (last.outcome === "error") return build("closed-error", "error", t("statusNativeClosedError"), reason);
+      return build("closed-aborted", "warn", t("statusNativeClosedAborted"), reason);
+    }
+    return null;
   }
-  if (last.outcome === "ok") return build("closed-ok", "warn", t("statusNativeClosedOk"));
-  if (last.outcome === "error") return build("closed-error", "error", t("statusNativeClosedError"), reason);
-  return build("closed-aborted", "warn", t("statusNativeClosedAborted"), reason);
+  if (alias) {
+    if (enabled) {
+      if (native?.running || last?.kind === "native" && last.outcome === "running") {
+        return build("running", "running", t("statusNativeRunning"));
+      }
+      return build("legacy-alias", "warn", t("statusNativeAlias"));
+    }
+    if (lockedAccountId) return lockedView();
+    if (last?.kind === "native") {
+      if (last.outcome === "ok") return build("closed-ok", "warn", t("statusNativeClosedOk"));
+      if (last.outcome === "error") return build("closed-error", "error", t("statusNativeClosedError"), reason);
+      return build("closed-aborted", "warn", t("statusNativeClosedAborted"), reason);
+    }
+    return null;
+  }
+  return lockedView();
 }
 
-// ui/ChatStatus.jsx
+// ui/use-model.js
+var import_react2 = __toESM(require("react"), 1);
 function useRawCurrentModel(models, sessionId) {
-  const modelsRef = import_react4.default.useRef(models);
+  const modelsRef = import_react2.default.useRef(models);
   modelsRef.current = models;
-  const [model, setModel] = import_react4.default.useState(null);
-  import_react4.default.useEffect(() => {
+  const [model, setModel] = import_react2.default.useState(null);
+  import_react2.default.useEffect(() => {
     let alive = true;
     let directory;
     try {
@@ -10495,44 +10262,541 @@ function useRawCurrentModel(models, sessionId) {
   }, [sessionId]);
   return model;
 }
-function ChatStatus({ sessionId, rpc, models, openSubscriptions, t }) {
-  const [snapshot, setSnapshot] = import_react4.default.useState(void 0);
-  import_react4.default.useEffect(() => {
+
+// ui/ChatStatus.jsx
+function ChatStatus({ sessionId, rpc, models, t }) {
+  const [snapshot, setSnapshot] = import_react3.default.useState(void 0);
+  import_react3.default.useEffect(() => {
     setSnapshot(void 0);
     if (!sessionId || typeof rpc?.call !== "function") return;
-    const watcher = createNativeStatusWatcher({ sessionId, rpc, onChange: setSnapshot });
+    const watcher = createChatStatusWatcher({ sessionId, rpc, onChange: setSnapshot });
     return watcher.dispose;
   }, [rpc, sessionId]);
   const model = useRawCurrentModel(models, sessionId);
   const view = describeChatStatus({ snapshot, model, t });
   if (!view) return null;
-  const open = () => {
-    try {
-      openSubscriptions?.();
-    } catch {
-    }
+  return /* @__PURE__ */ import_react3.default.createElement(
+    "span",
+    {
+      className: "mdk-chat-status",
+      "data-model-deck-native-status": view.kind,
+      "data-tone": view.tone,
+      title: view.title
+    },
+    /* @__PURE__ */ import_react3.default.createElement("style", null, styles2),
+    /* @__PURE__ */ import_react3.default.createElement("span", { className: "mdk-chat-status-text", "data-tone": view.tone }, view.text)
+  );
+}
+var styles2 = `
+.mdk-chat-status { display:inline-flex; min-width:0; max-width:100%; font-size:calc(var(--dsh-content-font-size-secondary,13px) - 1px); line-height:calc(20px + var(--dsh-content-font-delta-secondary,0px)) }
+.mdk-chat-status-text { box-sizing:border-box; max-width:100%; padding:1px 8px; border-radius:999px; background:transparent; color:var(--dsw-alias-label-tertiary); line-height:inherit; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; cursor:default }
+.mdk-chat-status-text[data-tone=ok] { color:var(--dsw-alias-label-secondary) }
+.mdk-chat-status-text[data-tone=info] { color:var(--dsw-alias-label-secondary) }
+.mdk-chat-status-text[data-tone=running] { color:var(--dsw-alias-state-business-primary) }
+.mdk-chat-status-text[data-tone=warn] { color:var(--dsw-alias-state-warn-label) }
+.mdk-chat-status-text[data-tone=error] { color:var(--dsw-alias-state-error-primary) }
+`;
+
+// ui/SessionSource.jsx
+var import_react4 = __toESM(require("react"), 1);
+
+// ui/session-source.js
+function routeProviderOf(provider) {
+  return provider === "deck-codex" ? "codex" : typeof provider === "string" && provider ? provider : null;
+}
+function findSessionRule(data, sessionId, provider) {
+  const target = routeProviderOf(provider);
+  if (!target || !sessionId || !Array.isArray(data?.rules)) return null;
+  return data.rules.find((rule) => rule && rule.provider === target && rule.scope === "session" && rule.value === sessionId && typeof rule.accountId === "string" && rule.accountId) || null;
+}
+function quotaHint(account) {
+  const list = Array.isArray(account?.windows) ? account.windows : [];
+  const window = list.find((item) => item && typeof item.label === "string" && percent(item.remaining));
+  return window ? `${window.label} ${percent(window.remaining)}` : null;
+}
+function sessionSourceState({ data, sessionId, model, native } = {}) {
+  const provider = typeof model?.provider === "string" && model.provider ? model.provider : null;
+  const modelId = typeof model?.model === "string" && model.model ? model.model : null;
+  const routeProvider = routeProviderOf(provider);
+  const pool = provider && modelId ? poolFor(data?.pools, { provider, model: modelId }) : void 0;
+  const poolAccountIds = Array.isArray(pool?.accountIds) ? [...new Set(pool.accountIds.filter((id) => typeof id === "string" && id))] : [];
+  const rule = findSessionRule(data, sessionId, provider);
+  const lockedAccountId = rule?.accountId || "";
+  const accountMap = /* @__PURE__ */ new Map();
+  for (const account of Array.isArray(data?.accounts) ? data.accounts : []) {
+    if (account && account.provider === routeProvider && typeof account.id === "string") accountMap.set(account.id, account);
+  }
+  const poolAccounts = poolAccountIds.map((id) => accountMap.get(id)).filter(Boolean);
+  const lockedAccount = lockedAccountId ? accountMap.get(lockedAccountId) || null : null;
+  const lockedInPool = !!lockedAccountId && poolAccountIds.includes(lockedAccountId);
+  const lockedStale = !!lockedAccountId && (!lockedInPool || !lockedAccount || lockedAccount.pooled === false);
+  const nativeAvailable = provider === "codex";
+  const nativeEnabled = nativeAvailable && native?.enabled === true;
+  const accounts = poolAccounts.filter((account) => account.pooled !== false);
+  const selection = nativeEnabled ? "native" : lockedAccountId ? lockedStale ? "stale" : "locked" : "auto";
+  const visible = !!provider && !!modelId && (poolAccountIds.length > 0 || !!lockedAccountId || nativeEnabled || nativeAvailable);
+  return {
+    provider,
+    modelId,
+    routeProvider,
+    pool,
+    poolAccountIds,
+    accounts,
+    accountMap,
+    rule,
+    lockedAccountId,
+    lockedAccount,
+    lockedStale,
+    nativeAvailable,
+    nativeEnabled,
+    selection,
+    visible
   };
-  return /* @__PURE__ */ import_react4.default.createElement("span", { className: "mdk-chat-status", "data-model-deck-native-status": view.kind }, /* @__PURE__ */ import_react4.default.createElement("style", null, styles3), /* @__PURE__ */ import_react4.default.createElement(
+}
+function sessionSourceValue(state, t) {
+  if (state.selection === "native") return t("sourceValueNative");
+  if (state.lockedAccountId) return state.lockedAccount?.label || t("sourceAccountGone");
+  return t("sourceValueAuto");
+}
+async function fetchSessionSource({ rpc, sessionId, provider, signal }) {
+  if (!rpc || typeof rpc.call !== "function" || !sessionId) throw new Error("Session source unavailable");
+  const routingRequest = Promise.resolve().then(() => rpc.call("/api", "model-deck/routing", { sessionId }, signal));
+  const nativeRequest = provider === "codex" ? Promise.resolve().then(() => rpc.call(
+    "/model-deck",
+    "native",
+    { sessionId, provider: "codex", action: "status" },
+    signal
+  )) : Promise.resolve(null);
+  const [routingResult, nativeResult] = await Promise.all([routingRequest, nativeRequest]);
+  if (signal?.aborted) throw new Error("Session source unavailable");
+  if (routingResult?.ok !== true) throw new Error(routingResult?.error?.message || "Routing unavailable");
+  const data = scopedRouting(routingResult.value, sessionId);
+  let native = null;
+  if (provider === "codex") {
+    if (nativeResult?.ok !== true) throw new Error(nativeResult?.error?.message || "Native unavailable");
+    native = normalizeNativeSnapshot(nativeResult.value, sessionId);
+  }
+  return { data, native };
+}
+
+// ui/SessionSource.jsx
+var PANE_KEY = "model-deck-session-source";
+function SessionSourceRow({ sessionId, rpc, models, t, locked, openPane }) {
+  const model = useRawCurrentModel(models, sessionId);
+  const provider = model?.provider;
+  const [loaded, setLoaded] = import_react4.default.useState(null);
+  const [failed, setFailed] = import_react4.default.useState(false);
+  const [retryKey, setRetryKey] = import_react4.default.useState(0);
+  import_react4.default.useEffect(() => {
+    let alive = true;
+    const controller = new AbortController();
+    setLoaded(null);
+    setFailed(false);
+    if (!sessionId || typeof rpc?.call !== "function" || !provider) {
+      return () => {
+        alive = false;
+        controller.abort();
+      };
+    }
+    fetchSessionSource({ rpc, sessionId, provider, signal: controller.signal }).then((result) => {
+      if (alive) setLoaded(result);
+    }, () => {
+      if (alive) setFailed(true);
+    });
+    return () => {
+      alive = false;
+      controller.abort();
+    };
+  }, [rpc, sessionId, provider, retryKey]);
+  if (!loaded) {
+    if (!failed || !provider || !sessionId) return null;
+    return /* @__PURE__ */ import_react4.default.createElement(
+      "button",
+      {
+        type: "button",
+        role: "menuitem",
+        className: "mdk-source-summary mdk-source-summary-error",
+        "data-model-deck-source-retry": "",
+        disabled: locked === true,
+        title: t("sourceRowLoadError"),
+        onClick: () => setRetryKey((key) => key + 1)
+      },
+      /* @__PURE__ */ import_react4.default.createElement("span", { className: "mdk-source-summary-label" }, t("sourceRowLabel")),
+      /* @__PURE__ */ import_react4.default.createElement("span", { className: "mdk-source-summary-value" }, t("sourceRowRetry"))
+    );
+  }
+  const state = sessionSourceState({ data: loaded.data, sessionId, model, native: loaded.native });
+  if (!state.visible) return null;
+  const value = sessionSourceValue(state, t);
+  return /* @__PURE__ */ import_react4.default.createElement(import_react4.default.Fragment, null, /* @__PURE__ */ import_react4.default.createElement("style", null, sourceStyles), /* @__PURE__ */ import_react4.default.createElement(
     "button",
     {
       type: "button",
-      className: "mdk-chat-status-btn",
-      "data-tone": view.tone,
-      title: view.title,
-      "aria-label": view.title,
-      onClick: open
+      role: "menuitem",
+      className: "mdk-source-summary",
+      "data-model-menu-pane": PANE_KEY,
+      disabled: locked === true,
+      title: t("sourceTitle"),
+      onClick: () => openPane?.({ key: PANE_KEY, title: t("sourceTitle") })
     },
-    view.text
+    /* @__PURE__ */ import_react4.default.createElement("span", { className: "mdk-source-summary-label" }, t("sourceRowLabel")),
+    /* @__PURE__ */ import_react4.default.createElement("span", { className: "mdk-source-summary-value" }, value),
+    /* @__PURE__ */ import_react4.default.createElement("span", { className: "mdk-source-chevron", "aria-hidden": "true" }, /* @__PURE__ */ import_react4.default.createElement(
+      "svg",
+      {
+        width: "12",
+        height: "12",
+        viewBox: "0 0 16 16",
+        fill: "none",
+        stroke: "currentColor",
+        strokeWidth: "1.5",
+        strokeLinecap: "round",
+        strokeLinejoin: "round"
+      },
+      /* @__PURE__ */ import_react4.default.createElement("path", { d: "M6 3.5 10.5 8 6 12.5" })
+    ))
   ));
 }
-var styles3 = `
-.mdk-chat-status { display:inline-flex; min-width:0; max-width:100%; font-size:calc(var(--dsh-content-font-size-secondary,13px) - 1px); line-height:calc(20px + var(--dsh-content-font-delta-secondary,0px)) }
-.mdk-chat-status-btn { box-sizing:border-box; max-width:100%; padding:1px 8px; border:0; border-radius:999px; background:transparent; color:var(--dsw-alias-label-tertiary); font:inherit; line-height:inherit; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; cursor:pointer }
-.mdk-chat-status-btn:hover, .mdk-chat-status-btn:focus-visible { background:var(--dsw-alias-interactive-bg-hover); color:var(--dsw-alias-label-secondary) }
-.mdk-chat-status-btn[data-tone=ok] { color:var(--dsw-alias-label-secondary) }
-.mdk-chat-status-btn[data-tone=running] { color:var(--dsw-alias-state-business-primary) }
-.mdk-chat-status-btn[data-tone=warn] { color:var(--dsw-alias-state-warn-label) }
-.mdk-chat-status-btn[data-tone=error] { color:var(--dsw-alias-state-error-primary) }
+function modelLabelOf(model) {
+  if (!model?.provider || !model?.model) return "";
+  const provider = model.provider === "deck-codex" ? "codex" : model.provider;
+  return `${providerNames.get(provider) || provider} / ${model.model}`;
+}
+function focusableRows(root) {
+  if (!root || typeof root.querySelectorAll !== "function") return [];
+  return Array.from(root.querySelectorAll(
+    "button[data-source-option]:not([disabled]), button[data-model-deck-source-action]:not([disabled]), button[data-model-deck-source-back]:not([disabled])"
+  ));
+}
+function SessionSourcePane({ sessionId, rpc, models, t, locked, dismiss, reportFailure }) {
+  const model = useRawCurrentModel(models, sessionId);
+  const provider = model?.provider;
+  const paneRef = import_react4.default.useRef(null);
+  const mounted = import_react4.default.useRef(true);
+  const pendingRef = import_react4.default.useRef(false);
+  const [loaded, setLoaded] = import_react4.default.useState(null);
+  const [status, setStatus] = import_react4.default.useState("loading");
+  const [pending, setPending] = import_react4.default.useState(false);
+  const [error, setError] = import_react4.default.useState(null);
+  const [reloadKey, setReloadKey] = import_react4.default.useState(0);
+  import_react4.default.useEffect(() => () => {
+    mounted.current = false;
+  }, []);
+  import_react4.default.useEffect(() => {
+    let alive = true;
+    const controller = new AbortController();
+    setLoaded(null);
+    setStatus("loading");
+    setError(null);
+    if (!sessionId || typeof rpc?.call !== "function" || !provider) {
+      return () => {
+        alive = false;
+        controller.abort();
+      };
+    }
+    fetchSessionSource({ rpc, sessionId, provider, signal: controller.signal }).then((result) => {
+      if (!alive) return;
+      setLoaded(result);
+      setStatus("ready");
+    }, () => {
+      if (alive) setStatus("error");
+    });
+    return () => {
+      alive = false;
+      controller.abort();
+    };
+  }, [rpc, sessionId, provider, reloadKey]);
+  const state = import_react4.default.useMemo(() => {
+    if (!loaded || !model?.provider || !model?.model) return null;
+    return sessionSourceState({ data: loaded.data, sessionId, model, native: loaded.native });
+  }, [loaded, sessionId, model]);
+  const fail = import_react4.default.useCallback((message) => {
+    if (mounted.current) setError(message);
+    try {
+      reportFailure?.(message);
+    } catch {
+    }
+  }, [reportFailure]);
+  const finish = import_react4.default.useCallback(() => {
+    pendingRef.current = false;
+    if (mounted.current) setPending(false);
+  }, []);
+  const setNativeSnapshot = import_react4.default.useCallback((next) => {
+    setLoaded((prev) => prev ? { ...prev, native: next } : prev);
+  }, []);
+  async function setNativeMode(enabled) {
+    const result = await rpc.call(
+      "/model-deck",
+      "native",
+      { sessionId, provider: "codex", action: "set-mode", enabled }
+    );
+    if (result?.ok !== true) throw new Error("native unavailable");
+    const snapshot = normalizeNativeSnapshot(result.value, sessionId);
+    if (snapshot.enabled !== enabled) throw new Error("native mode not confirmed");
+    return snapshot;
+  }
+  async function writeRoute(routeProvider, accountId) {
+    const result = await rpc.call(
+      "/api",
+      "model-deck/set-route",
+      { provider: routeProvider, scope: "session", value: sessionId, accountId }
+    );
+    if (result?.ok !== true || result.value?.ok !== true) throw new Error("route unavailable");
+  }
+  function rulesWithout(rules, routeProvider) {
+    return (Array.isArray(rules) ? rules : []).filter((rule) => !(rule?.provider === routeProvider && rule?.scope === "session" && rule?.value === sessionId));
+  }
+  async function reloadActual() {
+    try {
+      const fresh = await fetchSessionSource({ rpc, sessionId, provider });
+      if (mounted.current) {
+        setLoaded(fresh);
+        setStatus("ready");
+      }
+      return true;
+    } catch {
+      if (mounted.current) setStatus("error");
+      return false;
+    }
+  }
+  async function commit(accountId) {
+    if (!state || pendingRef.current || locked === true) return;
+    const routeProvider = state.routeProvider;
+    if (!routeProvider) return;
+    const wasNative = provider === "codex" && loaded?.native?.enabled === true;
+    pendingRef.current = true;
+    setPending(true);
+    setError(null);
+    let nextNative = loaded?.native ?? null;
+    let nativeToggled = false;
+    let step = "route";
+    try {
+      if (wasNative) {
+        step = "native";
+        nextNative = await setNativeMode(false);
+        nativeToggled = true;
+        if (mounted.current) setNativeSnapshot(nextNative);
+        step = "route";
+      }
+      await writeRoute(routeProvider, accountId);
+    } catch {
+      let rollbackOk = true;
+      if (nativeToggled) {
+        try {
+          nextNative = await setNativeMode(true);
+          if (mounted.current) setNativeSnapshot(nextNative);
+        } catch {
+          rollbackOk = false;
+        }
+      }
+      const freshOk = await reloadActual();
+      let message = step === "native" ? t("sourceNativeDisableFailed") : t("sourceSaveFailed");
+      if (nativeToggled) message += " " + t(rollbackOk ? "sourceRestored" : "sourceRollbackUncertain");
+      if (!freshOk) message += " " + t("sourceReloadFailed");
+      fail(message);
+      finish();
+      return;
+    }
+    if (mounted.current) {
+      const rules = rulesWithout(loaded.data.rules, routeProvider);
+      if (accountId) rules.push({ provider: routeProvider, scope: "session", value: sessionId, accountId });
+      setLoaded((prev) => prev ? { data: { ...prev.data, rules }, native: nextNative } : prev);
+      finish();
+    } else {
+      pendingRef.current = false;
+    }
+    try {
+      dismiss?.();
+    } catch {
+    }
+  }
+  async function chooseNative() {
+    if (!state || !state.nativeAvailable || pendingRef.current || locked === true) return;
+    const routeProvider = state.routeProvider;
+    const wasEnabled = loaded?.native?.enabled === true;
+    pendingRef.current = true;
+    setPending(true);
+    setError(null);
+    let nextNative = null;
+    try {
+      nextNative = await setNativeMode(true);
+    } catch {
+      const freshOk = await reloadActual();
+      fail(t("sourceNativeFailed") + (freshOk ? "" : " " + t("sourceReloadFailed")));
+      finish();
+      return;
+    }
+    if (mounted.current) setNativeSnapshot(nextNative);
+    try {
+      await writeRoute(routeProvider, "");
+    } catch {
+      let rollbackOk = true;
+      if (!wasEnabled) {
+        try {
+          nextNative = await setNativeMode(false);
+          if (mounted.current) setNativeSnapshot(nextNative);
+        } catch {
+          rollbackOk = false;
+        }
+      }
+      const freshOk = await reloadActual();
+      let message = t("sourceNativeClearFailed");
+      if (!wasEnabled) message += " " + t(rollbackOk ? "sourceRestored" : "sourceRollbackUncertain");
+      if (!freshOk) message += " " + t("sourceReloadFailed");
+      fail(message);
+      finish();
+      return;
+    }
+    if (mounted.current) {
+      const rules = rulesWithout(loaded.data.rules, routeProvider);
+      setLoaded((prev) => prev ? { data: { ...prev.data, rules }, native: nextNative } : prev);
+      finish();
+    } else {
+      pendingRef.current = false;
+    }
+    try {
+      dismiss?.();
+    } catch {
+    }
+  }
+  function onKeyDown(event) {
+    if (event.nativeEvent?.isComposing) return;
+    const rows = focusableRows(paneRef.current);
+    if (!rows.length) return;
+    const active = typeof document !== "undefined" && document.activeElement ? document.activeElement : null;
+    let index = rows.findIndex((row) => row === event.target || row === active || typeof row.contains === "function" && event.target && row.contains(event.target));
+    if (event.key === "Tab") {
+      event.preventDefault();
+      event.stopPropagation();
+      const offset = event.shiftKey ? -1 : 1;
+      const next = index < 0 ? event.shiftKey ? rows.length - 1 : 0 : (index + offset + rows.length) % rows.length;
+      try {
+        rows[next].focus();
+      } catch {
+      }
+      return;
+    }
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      event.stopPropagation();
+      const offset = event.key === "ArrowDown" ? 1 : -1;
+      const next = index < 0 ? 0 : (index + offset + rows.length) % rows.length;
+      try {
+        rows[next].focus();
+      } catch {
+      }
+    }
+  }
+  const ready = status === "ready" && state;
+  const modelLabel = modelLabelOf(model);
+  const autoFocusKey = !ready ? null : state.selection === "native" ? "native" : state.selection === "locked" ? `account:${state.lockedAccountId}` : "auto";
+  const busy = pending || locked === true;
+  return /* @__PURE__ */ import_react4.default.createElement("div", { ref: paneRef, className: "mdk-source-pane", tabIndex: -1, autoFocus: true, onKeyDown }, /* @__PURE__ */ import_react4.default.createElement("style", null, sourceStyles), /* @__PURE__ */ import_react4.default.createElement("div", { className: "mdk-source-head" }, /* @__PURE__ */ import_react4.default.createElement("div", { className: "mdk-source-title" }, modelLabel ? t("sourceCurrentModel", { model: modelLabel }) : t("sourceRowLabel")), /* @__PURE__ */ import_react4.default.createElement("div", { className: "mdk-source-note" }, t("sourceScopeNote"))), status === "loading" && /* @__PURE__ */ import_react4.default.createElement("div", { className: "mdk-source-status", role: "status" }, t("sourceLoading")), status === "error" && /* @__PURE__ */ import_react4.default.createElement("div", { className: "mdk-source-alert", role: "alert" }, /* @__PURE__ */ import_react4.default.createElement("span", null, t("sourceLoadError")), " ", /* @__PURE__ */ import_react4.default.createElement(
+    "button",
+    {
+      type: "button",
+      className: "mdk-source-link",
+      "data-model-deck-source-action": "retry",
+      disabled: pending,
+      onClick: () => setReloadKey((key) => key + 1)
+    },
+    t("retry")
+  )), status === "ready" && !state && /* @__PURE__ */ import_react4.default.createElement("div", { className: "mdk-source-status", role: "status" }, t("sourceNoModel")), ready && /* @__PURE__ */ import_react4.default.createElement(import_react4.default.Fragment, null, state.lockedStale && /* @__PURE__ */ import_react4.default.createElement("p", { className: "mdk-source-warning", role: "status" }, t("sourceStale")), error && /* @__PURE__ */ import_react4.default.createElement("p", { className: "mdk-source-alert", role: "alert" }, error), /* @__PURE__ */ import_react4.default.createElement(
+    "button",
+    {
+      type: "button",
+      role: "menuitemradio",
+      className: "mdk-source-option",
+      "data-source-option": "auto",
+      "aria-checked": state.selection === "auto",
+      disabled: busy,
+      autoFocus: autoFocusKey === "auto",
+      onClick: () => {
+        void commit("");
+      }
+    },
+    /* @__PURE__ */ import_react4.default.createElement("span", { className: "mdk-source-check", "aria-hidden": "true" }, state.selection === "auto" ? "✓" : ""),
+    /* @__PURE__ */ import_react4.default.createElement("span", { className: "mdk-source-option-copy" }, /* @__PURE__ */ import_react4.default.createElement("span", { className: "mdk-source-option-label" }, t("sourceAuto")), /* @__PURE__ */ import_react4.default.createElement("span", { className: "mdk-source-option-hint" }, t("sourceAutoHint")))
+  ), state.accounts.map((account) => {
+    const checked = state.selection === "locked" && state.lockedAccountId === account.id;
+    const hint = quotaHint(account);
+    return /* @__PURE__ */ import_react4.default.createElement(
+      "button",
+      {
+        type: "button",
+        role: "menuitemradio",
+        className: "mdk-source-option",
+        key: account.id,
+        "data-source-option": `account:${account.id}`,
+        "aria-checked": checked,
+        disabled: busy,
+        autoFocus: autoFocusKey === `account:${account.id}`,
+        onClick: () => {
+          void commit(account.id);
+        }
+      },
+      /* @__PURE__ */ import_react4.default.createElement("span", { className: "mdk-source-check", "aria-hidden": "true" }, checked ? "✓" : ""),
+      /* @__PURE__ */ import_react4.default.createElement("span", { className: "mdk-source-option-copy" }, /* @__PURE__ */ import_react4.default.createElement("span", { className: "mdk-source-option-label" }, account.label || t("sourceAccountGone")), hint && /* @__PURE__ */ import_react4.default.createElement("span", { className: "mdk-source-option-hint" }, hint))
+    );
+  }), state.nativeAvailable && /* @__PURE__ */ import_react4.default.createElement(
+    "button",
+    {
+      type: "button",
+      role: "menuitemradio",
+      className: "mdk-source-option",
+      "data-source-option": "native",
+      "aria-checked": state.selection === "native",
+      disabled: busy,
+      autoFocus: autoFocusKey === "native",
+      onClick: () => {
+        void chooseNative();
+      }
+    },
+    /* @__PURE__ */ import_react4.default.createElement("span", { className: "mdk-source-check", "aria-hidden": "true" }, state.selection === "native" ? "✓" : ""),
+    /* @__PURE__ */ import_react4.default.createElement("span", { className: "mdk-source-option-copy" }, /* @__PURE__ */ import_react4.default.createElement("span", { className: "mdk-source-option-label" }, t("sourceNative")), /* @__PURE__ */ import_react4.default.createElement("span", { className: "mdk-source-option-hint" }, t("sourceNativeHint")))
+  )), /* @__PURE__ */ import_react4.default.createElement("hr", { className: "mdk-source-divider" }), /* @__PURE__ */ import_react4.default.createElement(
+    "button",
+    {
+      type: "button",
+      className: "mdk-source-back",
+      "data-model-deck-source-back": "",
+      onClick: () => {
+        try {
+          dismiss?.();
+        } catch {
+        }
+      }
+    },
+    t("sourceBack")
+  ));
+}
+var sourceStyles = `
+.mdk-source-summary { box-sizing:border-box; display:flex; align-items:center; gap:6px; width:100%; min-width:100%; height:34px; padding:0 8px; border:0; border-radius:var(--dsw-radius-md); outline:none; background:transparent; color:var(--dsw-alias-label-primary); font:inherit; font-size:13px; line-height:20px; text-align:left; cursor:pointer }
+.mdk-source-summary:hover:not(:disabled), .mdk-source-summary:focus-visible { background:var(--dsw-alias-interactive-bg-hover) }
+.mdk-source-summary:disabled { color:var(--dsw-alias-label-dimmed); cursor:default }
+.mdk-source-summary-label { flex:0 0 auto; white-space:nowrap }
+.mdk-source-summary-value { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:right; color:var(--dsw-alias-label-tertiary) }
+.mdk-source-summary-error .mdk-source-summary-value { color:var(--dsw-alias-state-warn-label) }
+.mdk-source-chevron { display:inline-flex; align-items:center; flex:none; color:var(--dsw-alias-label-tertiary) }
+.mdk-source-pane { display:flex; flex-direction:column; gap:2px; min-width:0; outline:none }
+.mdk-source-head { display:grid; gap:2px; padding:4px 8px 6px }
+.mdk-source-title { color:var(--dsw-alias-label-primary); font-size:13px; line-height:18px; overflow-wrap:anywhere }
+.mdk-source-note { color:var(--dsw-alias-label-secondary); font-size:12px; line-height:17px; overflow-wrap:anywhere }
+.mdk-source-option { box-sizing:border-box; display:flex; align-items:flex-start; gap:6px; width:100%; min-width:100%; padding:6px 8px; border:0; border-radius:var(--dsw-radius-md); outline:none; background:transparent; color:var(--dsw-alias-label-primary); font:inherit; font-size:13px; line-height:18px; text-align:left; cursor:pointer }
+.mdk-source-option:hover:not(:disabled), .mdk-source-option:focus-visible { background:var(--dsw-alias-interactive-bg-hover) }
+.mdk-source-option:disabled { color:var(--dsw-alias-label-dimmed); cursor:default }
+.mdk-source-option-copy { display:flex; flex:1; flex-direction:column; gap:2px; min-width:0 }
+.mdk-source-option-label { overflow-wrap:anywhere }
+.mdk-source-option-hint { color:var(--dsw-alias-label-secondary); font-size:12px; line-height:16px; overflow-wrap:anywhere }
+.mdk-source-check { flex:0 0 14px; width:14px; color:var(--dsw-alias-label-primary); text-align:center }
+.mdk-source-warning { margin:0; padding:4px 8px; color:var(--dsw-alias-state-warn-label); font-size:12px; line-height:17px; overflow-wrap:anywhere }
+.mdk-source-alert { margin:0; padding:4px 8px; color:var(--dsw-alias-state-error-primary); font-size:12px; line-height:17px; overflow-wrap:anywhere }
+.mdk-source-status { padding:4px 8px; color:var(--dsw-alias-label-secondary); font-size:12px; line-height:17px }
+.mdk-source-link { padding:0; border:0; background:transparent; color:var(--dsw-alias-state-business-primary); font:inherit; text-decoration:underline; cursor:pointer }
+.mdk-source-link:disabled { opacity:.6; cursor:default }
+.mdk-source-divider { height:1px; margin:4px 0; border:0; background:var(--dsw-alias-border-l1,var(--dsw-alias-border-l2)) }
+.mdk-source-back { box-sizing:border-box; display:flex; align-items:center; justify-content:center; gap:6px; width:100%; height:32px; padding:0 8px; border:0; border-radius:var(--dsw-radius-md); outline:none; background:transparent; color:var(--dsw-alias-label-secondary); font:inherit; font-size:13px; cursor:pointer }
+.mdk-source-back:hover, .mdk-source-back:focus-visible { background:var(--dsw-alias-interactive-bg-hover); color:var(--dsw-alias-label-primary) }
 `;
 
 // catalog.js
@@ -10823,50 +11087,57 @@ var main_default = {
       wrapBadge: (Component, state) => wrapBadge(Component, state, t),
       modelDeck,
       wrapPage: (Accounts) => function Subscriptions(props) {
-        return /* @__PURE__ */ import_react5.default.createElement(
-          Panel,
-          {
-            ...props,
-            Accounts,
-            tPanel: t,
-            models: () => ctx.get("modelDirectories"),
-            accountExtras: /* @__PURE__ */ import_react5.default.createElement(Deck, { t: apiText, request, presets })
-          }
-        );
+        return /* @__PURE__ */ import_react5.default.createElement(Accounts, { ...props, accountExtras: /* @__PURE__ */ import_react5.default.createElement(Deck, { t: apiText, request, presets }) });
       }
     });
     let disposed = false;
-    let disposeStatus = () => {
-    };
+    const releases = [];
+    function track(release) {
+      if (typeof release !== "function") return;
+      if (disposed) {
+        try {
+          release();
+        } catch {
+        }
+      } else releases.push(release);
+    }
     ctx.effect(() => () => {
       disposed = true;
-      disposeStatus();
+      for (const release of releases.splice(0).reverse()) {
+        try {
+          release();
+        } catch {
+        }
+      }
     });
     subscriptionsUi.ready.then(() => {
       if (disposed || subscriptionsUi.getError()) return;
-      const release = ctx.slots.inject("conversation.composer.dock", () => ctx.slots.register({
+      const inject = (sessionId) => ({
+        sessionId,
+        t,
+        rpc: ctx.get("connection")?.rpc,
+        models: () => ctx.get("modelDirectories")
+      });
+      track(ctx.slots.inject("conversation.composer.dock", () => ctx.slots.register({
         name: "conversation.composer.dock",
         id: "model-deck-native-status",
         order: 5,
         locale: "modelDeck.panel",
-        inject: (sessionId) => ({
-          sessionId,
-          t,
-          rpc: ctx.get("connection")?.rpc,
-          models: () => ctx.get("modelDirectories"),
-          openSubscriptions: () => {
-            try {
-              const layout = ctx.get("layout");
-              if (typeof layout?.selectPanel === "function") layout.selectPanel("subscriptions");
-            } catch {
-            }
-          }
-        })
-      }, ChatStatus));
-      if (disposed) release?.();
-      else disposeStatus = () => {
-        release?.();
-      };
+        inject
+      }, ChatStatus)));
+      track(ctx.slots.inject("conversation.input.model.options", () => ctx.slots.register({
+        name: "conversation.input.model.options",
+        id: "model-deck-session-source",
+        order: 10,
+        locale: "modelDeck.panel",
+        inject
+      }, SessionSourceRow)));
+      track(ctx.slots.inject("conversation.input.model.pane", () => ctx.slots.register({
+        name: "conversation.input.model.pane",
+        key: "model-deck-session-source",
+        locale: "modelDeck.panel",
+        inject
+      }, SessionSourcePane)));
     });
   }
 };

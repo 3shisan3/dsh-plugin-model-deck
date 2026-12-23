@@ -11,14 +11,11 @@ export const providerNames = new Map([
   ['copilot', 'GitHub Copilot'], ['google-ai-ultra', 'Google AI Ultra'],
 ])
 
-export const scopes = ['session', 'workspace', 'task']
 export function scopedRouting(data, sessionId) {
   if (!Array.isArray(data?.accounts) || !Array.isArray(data.pools) || !Array.isArray(data.rules)) {
     throw new Error('Invalid routing snapshot')
   }
-  const { last, taskSource } = data
-  const task = sessionId && ['agent', 'user'].includes(taskSource) ? text(data.task) : null
-  const targets = { session: sessionId || null, workspace: sessionId ? text(data.cwd) : null, task }
+  const id = text(sessionId)
   const accounts = data.accounts.filter(a => text(a?.provider) && text(a.id))
   const labels = new Set(), duplicates = new Set()
   for (const account of accounts) {
@@ -27,16 +24,22 @@ export function scopedRouting(data, sessionId) {
     labels.add(key)
   }
   return {
-    targets, taskSource: task ? taskSource : null,
-    last: sessionId && text(last?.provider) && text(last.accountId) && text(last.model) ? last : null,
     accounts: accounts.map(a => ({
-      ...a, pooled: a.pooled === true,
+      ...a, pooled: a.pooled !== false,
       label: !text(a.label) ? a.id : duplicates.has(JSON.stringify([a.provider, a.label])) ? `${a.label} · ${a.id}` : a.label,
       windows: Array.isArray(a.windows) ? a.windows.filter(w => text(w?.label)) : [],
     })),
-    rules: data.rules.filter(r => text(r?.provider) && text(r.accountId) && scopes.includes(r.scope)
-      && text(r.value) && r.value === targets[r.scope]),
-    pools: data.pools.filter(p => text(p?.provider) && text(p.model) && Number.isInteger(p.count) && p.count >= 0),
+    // Session scope is the only active pin level; legacy workspace/task rules
+    // stay in the snapshot for compatibility but are ignored by the UI.
+    rules: id ? data.rules.filter(r => text(r?.provider) && text(r.accountId)
+      && r.scope === 'session' && r.value === id) : [],
+    pools: data.pools.filter(p => text(p?.provider) && text(p.model) && Number.isInteger(p.count) && p.count >= 0)
+      .map(p => ({
+        provider: p.provider, model: p.model, count: p.count,
+        accountIds: Array.isArray(p.accountIds)
+          ? [...new Set(p.accountIds.filter(accountId => typeof accountId === 'string' && accountId))]
+          : [],
+      })),
   }
 }
 
@@ -62,16 +65,9 @@ export function routingClient(rpc, sessionId) {
   }
 }
 
-export function providerPlan(data, provider) {
-  const accounts = data.accounts.filter(a => a.provider === provider)
-  const options = accounts.filter(a => a.pooled)
-  const rules = scopes.map(scope => data.rules.find(r => r.provider === provider && r.scope === scope))
-  return { accounts, options, rules, priority: rules.find(Boolean), pools: data.pools.filter(p => p.provider === provider) }
-}
-
 export function poolFor(pools, current) {
   const provider = current?.provider === 'deck-codex' ? 'codex' : current?.provider
-  return pools.find(p => p.provider === provider && p.model === current?.model)
+  return (Array.isArray(pools) ? pools : []).find(p => p.provider === provider && p.model === current?.model)
 }
 
 export function percent(value) {

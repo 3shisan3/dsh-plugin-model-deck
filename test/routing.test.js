@@ -202,27 +202,36 @@ async function fixture(t, { a = 10, b = 96, first, accounts = {}, one, pool, res
   return { get, set, raw, rpc, state, run, attempts, route, bodies, reset, ids:state.accounts.map(x => x.id) }
 }
 
-test('workspace-root/change moves RPC and prepared streams without rewriting the session header', async t => {
+test('workspace-root/change moves RPC and prepared streams without overriding session pins', async t => {
   const events = []
   const workingDirectory = { get(session) {
     assert.equal(session.header.cwd, '/work')
     return events.reduce((cwd, e) => e.sessionId === session.id && e.type === 'workspace-root/change' ? e.data.cwd : cwd, session.header.cwd)
   } }
   const { get, run, set, ids: [a, b], attempts } = await fixture(t, { workingDirectory })
+  // Legacy workspace rules are stored but no longer pin.
   await set('workspace', '/work', a)
   await set('workspace', '/moved', b)
+  await set('session', 's', a)
+  await set('session', 'child', b)
   assert.equal(await run('s'), 'a')
   events.push({sessionId:'s', type:'workspace-root/change', data:{cwd:'/moved'}})
-  assert.equal(await run('s'), 'b')
+  assert.equal(await run('s'), 'a')
   assert.equal((await get('s')).cwd, '/moved')
   assert.equal((await get('child')).cwd, '/work')
-  assert.equal(await run('child'), 'a')
-  assert.deepEqual(attempts, ['a','b','a'])
+  assert.equal(await run('child'), 'b')
+  assert.deepEqual(attempts, ['a','a','b'])
 })
 
 test('429 replays DSH history intact and counts only the successful call', async t => {
   const { attempts, bodies, run, get, state, ids, reset } = await fixture(t, {first:quota429})
-  assert.deepEqual(state.pools, [{provider:'codex', model:MODEL, count:2}])
+  assert.equal(state.pools.length, 1)
+  assert.equal(state.pools[0].provider, 'codex')
+  assert.equal(state.pools[0].model, MODEL)
+  assert.equal(state.pools[0].count, 2)
+  assert.deepEqual([...state.pools[0].accountIds].sort(), [...ids].sort())
+  assert.ok(state.pools[0].accountIds.every(id => /^[0-9a-f]{32}$/.test(id)))
+  assert.equal(new Set(state.pools[0].accountIds).size, state.pools[0].count)
   assert.equal(state.last, null)
   assert.deepEqual(state.accounts[0].windows, [{label:'5h', remaining:90, resetAt:reset*1000}])
   const history = [message('user','private-prompt'), message('assistant','previous-answer'), message('user','continue')]
@@ -265,31 +274,41 @@ test('a mid-stream failure does not create a receipt or token counters', async t
   assert.deepEqual(attempts,['a'])
 })
 
-test('session > workspace > named or user task; prepared call is shared safely', async t => {
-  const {run,get,set,rpc,ids:[a,b]} = await fixture(t)
+test('session pin is the only active level; legacy task and workspace rules never override auto', async t => {
+  const {run,get,set,rpc,ids:[a,b]} = await fixture(t,{a:100,b:10})
   assert.equal((await get('child')).task,'review')
   assert.equal((await get('other')).task,null)
   await rpc('set-task',{sessionId:'other',task:'review'})
-  await Promise.all([set('task','review',b),set('workspace','/work',a),set('session','s',b)])
-  assert.deepEqual(await Promise.all(['s','child','other'].map(id=>run(id))),['b','a','b'])
-  assert.equal((await get('child')).last.accountId,a)
-  await set('workspace','/work','')
+  await Promise.all([set('task','review',a),set('workspace','/work',a)])
+  const child = await get('child')
+  assert.equal(child.task,'review')
+  assert.equal(child.taskSource,'agent')
+  assert.ok(child.rules.some(r=>r.scope==='workspace' && r.accountId===a))
+  assert.ok(child.rules.some(r=>r.scope==='task' && r.accountId===a))
+  // Account a is exhausted; legacy rules pin it, but are ignored, so automatic routing succeeds on b.
   assert.equal(await run('child'),'b')
-  await set('session','s','')
-  assert.equal(await run('s'),'a')
-  assert.equal((await get('other')).taskSource,'user')
-  const reopened = await fixture(t,{restore:globalThis.__poolFiles.get(saved)})
-  assert.equal(await reopened.run('other'),'b')
-  assert.equal((await reopened.get('other')).accounts[1].usage.requests,4)
+  assert.equal(await run('other'),'b')
+  // Session pins still take effect per session and clear back to automatic.
+  await set('session','other',b)
+  assert.equal(await run('other'),'b')
+  assert.deepEqual((await get('other')).rules.filter(r=>r.scope==='session'),
+    [{provider:'codex', scope:'session', value:'other', accountId:b}])
+  await set('session','other','')
+  assert.equal(await run('other'),'b')
+  // Legacy rules/tasks survive reload and usage history clearing.
+  const reopened = await fixture(t,{a:100,b:10,restore:globalThis.__poolFiles.get(saved)})
   await reopened.rpc('subscriptions-auth.clearUsageHistory',{provider:'all',confirm:true})
   const cleared = await reopened.get('other')
-  assert.equal(cleared.accounts[1].usage.requests,0)
-  assert.equal(cleared.rules.length,1)
   assert.equal(cleared.task,'review')
+  assert.ok(cleared.rules.some(r=>r.scope==='task'))
+  assert.ok(cleared.rules.some(r=>r.scope==='workspace'))
 })
 
 test('pin rejects unsupported models, unrelated accounts and cross-origin requests', async t => {
-  const {run,set,raw,rpc,attempts,ids:[a,b]} = await fixture(t,{unsupported:'b'})
+  const {run,set,get,raw,rpc,attempts,ids:[a,b]} = await fixture(t,{unsupported:'b'})
+  const pool = (await get('s')).pools.find(p=>p.provider==='codex' && p.model===MODEL)
+  assert.deepEqual(pool, {provider:'codex', model:MODEL, count:1, accountIds:[a]})
+  assert.deepEqual((await get('s')).pools.some(p=>p.model===MODEL && p.accountIds.includes(b)), false)
   await set('session','s',b)
   await assert.rejects(run('s'),/手动指定/)
   await assert.rejects(set('session','s','bogus'))

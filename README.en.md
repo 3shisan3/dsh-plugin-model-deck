@@ -6,9 +6,10 @@ Connect an API or sign in with an existing subscription in DeepSeek Harness Web.
 
 | What you want to do | Where to go |
 | --- | --- |
-| Check quota, route accounts, or toggle Native Codex chat (read-only) | **Sidebar → Subscriptions → Usage dashboard** (default) |
-| Sign in or choose which models appear | **Sidebar → Subscriptions → Account management** |
+| Check usage and quota | **Sidebar → Subscriptions → Usage dashboard** (default) |
+| Sign in, choose visible models, or adjust preferences | **Sidebar → Subscriptions → Account management** |
 | Add an OpenAI-compatible API or a local model | **Sidebar → Subscriptions → Account management** (collapsible **Custom API** at bottom) |
+| Lock a session account or toggle Local Codex native chat (read-only) | **Main chat current model menu → Session source** (bottom row) |
 
 ## Install
 
@@ -37,25 +38,31 @@ Supported providers: Codex, Claude, Grok, GitHub Copilot, and Google AI Ultra.
 2. Turn on **Show in model selector**, then choose the model in chat.
 3. Check your quota on the usage dashboard or beside the chat input. Use the gear in the upper right to change preferences.
 
-## 0.4.3 / 0.4.2 Changes & Migration from 0.4.0
+## 0.4.4 Changes & Migration
 
-- **Main-chat source status bar & clearer labels (0.4.3)**: Keeps the **Native Codex chat (read-only)** switch on the **Codex** row under **Subscriptions → Usage dashboard**; adds a compact clickable source status bar in the main chat composer (clicking returns to **Subscriptions**) backed by a session-level in-memory receipt shared across native and regular DSH calls; clarifies that **Manage provider** at the top of the dashboard only filters accounts and the switch without changing the main chat model.
-- **Streamlined navigation (0.4.2)**: **Sidebar → Subscriptions** now keeps only **Usage dashboard** (default) and **Account management**. **Custom API** is collapsed at the bottom of **Account management**, and **Settings** no longer keeps extra entry points.
-- **In-chat native mode (0.4.2)**: There is no longer a separate native chat view. The switch appears only when **Codex** is selected in the dashboard, and reuses the main chat composer.
+- **Session source moved into the model menu (0.4.4)**: Account locking and the **Local Codex native chat (read-only)** option are no longer on the Subscriptions page; both now live under the **Session source** row at the bottom of the main chat's current model menu. The status bar below the main chat input is now a read-only indicator and no longer links back to Subscriptions.
+- **Simplified Subscriptions page & routing (0.4.4)**: **Subscriptions** keeps only **Usage dashboard** and **Account management** (with collapsible **Custom API**, sign-in, quotas, and preferences); session-account, native toggle, and provider-filter routing controls have been removed. Workspace- and task-level account pinning are no longer active—0.4.4 supports session-level locking only, and any legacy rule data left on disk will not override **Account pool (auto)**.
+- **Migration from 0.4.2 / 0.4.0**: **Custom API** is collapsed at the bottom of **Account management** and **Settings** keeps no extra entry points. There is no separate native chat page; native mode reuses the main chat composer.
 
-## Account routing and native threads
+## Session source and native chat
 
-Open **Sidebar → Subscriptions** to land on the **Usage dashboard** by default. Choose **Manage provider** (only filters accounts and the switch; does not change the main chat model) and **Session account** at the top, or click **More** for workspace/task rules, task categories, model pools, **Last subscription success**, and native thread controls. In the default **Model mode**, DSH owns chat history, tools, and scheduled tasks. Use the built-in Models page for normal setup and Custom API only for extra compatible endpoints.
+Open the current model menu in the main chat and click the bottom **Session source** row (shown only when the current model has an eligible account pool, is a Codex model, or already has a session lock or native setting). Choose one execution source for the current session:
 
-- **Account routing** shows pool membership by provider and model. Two or more members allow a switch; this does not guarantee immediate availability. Automatic routing considers quota and session affinity. It never combines plans. Only use accounts and routing permitted by your provider.
-- **Pinning** applies to subscription chat models, not standalone tools such as image generation or **Native Codex chat (read-only)**. Rules take precedence by session, then workspace, then task. Use a named subagent or assign a task label to a regular session. If pinned capacity is unavailable, change or clear the rule instead of silently using another account. Clearing one scope can expose a lower-priority rule.
-- **Last subscription success** refers only to the latest recorded successful subscription request in this session—not a prediction and not a native-turn source. After a restart, wait for a new receipt. Missing quota or reset data is not zero. Cache share measures reported cache reads relative to input, not billing or quota.
-- **Native Codex chat (read-only)**: The switch remains on the **Codex** row under **Subscriptions → Usage dashboard**. It is intended to let a persistent local Codex thread avoid repacking full DSH context on every turn (actual usage depends on the session and provider; no token savings are guaranteed). Select a DSH session, pick **Codex** in the dashboard, turn on **Native Codex chat (read-only)**, then select a Codex model and send from the main chat. Turning it off restores normal subscription routing and saved account rules. Other providers are unaffected.
-- **Main-chat source status bar & in-memory receipt**: Shown in the main chat input area only when **Native Codex chat (read-only)** is enabled for this session or the last turn was actually handled by local Codex. Click it to return to **Subscriptions**. It distinguishes standing by, last turn answered by local Codex, current model will not take over (including no model selected or the legacy `deck-codex` alias), running, failed, canceled, turned off, and source unknown after restart. Native and regular DSH calls share a session-level in-memory **last receipt** recording only kind, provider, model, outcome, timestamp, and short error code/reason—never prompts. Restarting clears the receipt so a stale subscription-pool account is never presented as the current turn's source.
+- **Account pool (auto)** (default): Schedules automatically from the account pool by quota and stickiness without locking an account, and never combines plans. Two or more pooled accounts allow fallback, without guaranteeing immediate availability. Legacy workspace/task rules do not override this option. Only use accounts permitted by your provider.
+- **Specific pooled account**: Pick one account from the current model's provider pool that supports the model, locking it for this session only. Locking applies to subscription chat models—not standalone tools such as image generation or local Codex native chat. If a locked account becomes unavailable or no longer applies to the model, Model Deck will not silently borrow another account; pick another account or switch back to **Account pool (auto)**.
+- **Local Codex native chat (read-only)**: Shown only when the current model is Codex (the legacy `deck-codex` alias will not take over).
 
-Experimental native mode currently requires **Windows x64**, the official npm Codex CLI `0.179.0`, a locally signed-in CLI account, and a ready `elevated` read-only native Windows sandbox (`sandbox=elevated` is the sandbox service mode, not admin privileges for commands). It never falls back to unsandboxed execution. Thread IDs are stored and resumed per DSH session; turning the toggle off preserves the binding for later resume. Unlink under **More** before changing workspaces (unlinking does not delete Codex local history). A selectable Codex subscription model is still required in the main chat. Native mode handles only direct plain-text messages submitted by the user in the active session—not DSH tools, scheduled tasks, or other providers.
+Settings are **per session**. Changing the source never changes the selected model, and other providers or sessions are unaffected. Missing quota or reset data does not mean zero; cache share reflects reported cache reads relative to input rather than billing or remaining quota.
 
-Both modes share the main composer. **Native Codex chat (read-only)** uses the locally signed-in Codex CLI and sends only the current plain-text turn to continue the thread—no DSH tools, read-only, bypassing the account pool, without importing old chats, and messages sent while off are not backfilled—while Codex manages its own thread context and compaction. Stop unfinished requests before switching modes. Both modes may consume quota or incur cost, and native inputs and tool results may be sent to the Codex service.
+### Local Codex native chat (read-only)
+
+Experimental feature using the locally signed-in Codex CLI default account and a persistent thread. It is **read-only**, bypasses the account pool, sends only the current turn's directly typed plain text, does not import old DSH chats, has no DSH tools or scheduled tasks, and does not backfill messages sent while turned off—Codex manages its own thread context and compaction. The design motivation is to try reducing repeated per-turn context repacking by DSH, **not benchmarked, and actual token savings are not guaranteed**.
+
+Currently requires **Windows x64**, the official npm Codex CLI `0.179.0`, a locally signed-in CLI account, and a ready `elevated` read-only native Windows sandbox (`sandbox=elevated` is the sandbox service mode, not admin privileges for commands); it never falls back to unsandboxed execution. Thread IDs are stored and resumed per DSH session; turning it off keeps the binding for later resume. Stop unfinished requests before switching sources. Both modes may consume quota or incur cost, and native inputs and tool results may be sent to the Codex service.
+
+### Main-chat status bar & unified in-memory receipt
+
+The status bar below the main chat input is now a **read-only indicator** (no longer clickable to jump to Subscriptions). When relevant, it shows native running/success/error/canceled/standby or DSH fallback states, a session-locked account (including stale warnings), or the last native receipt after native mode is turned off. To change the source, use **Model menu → Session source**. Native and regular DSH calls share a session-level in-memory receipt (recording only kind, provider, model, outcome, timestamp, and short error code/reason—never prompts—and cleared on restart).
 
 ## Security & Scope
 
@@ -80,7 +87,7 @@ Both modes share the main composer. **Native Codex chat (read-only)** uses the l
 
 - `/api/model-deck/manage` mounts on host `connection` only (session auth + same-origin), requiring `POST`, `application/json`, `x-model-deck: 1`, rejecting `sec-fetch-site: cross-site`, max `131072`B.
 - APIs live in DSH `credentials` (`model-deck/providers`, `model-deck/provider-visibility`, etc.). Never put secrets in URLs or model names.
-- Routing rules, task labels, workspace paths and counters live in `~/.dsh/plugins/subscriptions/model-deck-routing.json`, without prompts. Native bindings are separate in host credentials; the session-level last receipt used by the main-chat status bar stays in host memory only (kind, provider, model, outcome, timestamp, short error code/reason; no prompts) and clears on restart; local Codex may retain its own history.
+- Session account lock rules and counters live in `~/.dsh/plugins/subscriptions/model-deck-routing.json` without prompts (legacy workspace/task rules are inactive and never override automatic pool routing). Native bindings are separate in host credentials; the unified in-memory receipt used by the main-chat status bar stays in host memory only (no prompts) and clears on restart; local Codex may retain its own history.
 - Subscription tokens, proxy creds, and usage live in `~/.dsh/plugins/subscriptions/` (`0600`), never returning plaintext. Usage stores aggregated counts and cycle metadata only (no prompts/request logs); clearing history keeps accounts and live quotas.
 
 </details>
@@ -89,13 +96,14 @@ Both modes share the main composer. **Native Codex chat (read-only)** uses the l
 <summary>Development & Offline Verification (Node 24)</summary>
 
 ```bash
-npm install --legacy-peer-deps && npm run build && npm test && npm pack --ignore-scripts
+npm install --legacy-peer-deps && npm run build && npm pack --ignore-scripts
+DSH_ROOT=/path/to/dsh npm test  # 170 offline tests under DSH_ROOT
 DSH_ROOT=/path/to/dsh npm run integration
 DSH_ROOT=/path/to/dsh node scripts/check-compaction.mjs
 DSH_ROOT=/path/to/dsh node scripts/check-subscription.mjs
 ```
 
-Integration checks use in-memory credentials and mock transports (no real network/inference). Layout: [catalog.js](catalog.js), [ui](ui), [host](host), [vendor/subscriptions](vendor/subscriptions).
+Offline tests (170 under `DSH_ROOT`) and integration checks use in-memory credentials and mock transports (no real network/inference). Layout: [catalog.js](catalog.js), [ui](ui), [host](host), [vendor/subscriptions](vendor/subscriptions).
 
 </details>
 

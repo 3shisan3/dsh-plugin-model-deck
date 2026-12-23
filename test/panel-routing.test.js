@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { localTime, mainSession, percent, poolFor, providerPlan, routingClient, scopedRouting } from '../ui/routing.js'
+import { localTime, mainSession, percent, poolFor, providerNames, routingClient, scopedRouting } from '../ui/routing.js'
 import { panelLocale } from '../ui/panel-locale.js'
 import { apiLocale } from '../ui/api-locale.js'
 
@@ -9,7 +9,10 @@ const data = {
   accounts: [{ provider: 'codex', id: 'a', pooled: false }, { provider: 'codex', id: 'b', pooled: true }],
   cwd: 'D:/work', task: 'review', taskSource: 'user',
   last: { provider: 'codex', accountId: 'a', model: 'one', at: 1700000000000 },
-  pools: [{ provider: 'codex', model: 'one', count: 1 }, { provider: 'codex', model: 'two', count: 2 }],
+  pools: [
+    { provider: 'codex', model: 'one', count: 1, accountIds: ['b'] },
+    { provider: 'codex', model: 'two', count: 2, accountIds: ['a', 'b', 'a'] },
+  ],
   rules: [rule('task', 'review', 'b'), rule('session', 'other', 'a'), rule('workspace', 'D:/work', 'b')],
 }
 
@@ -21,13 +24,27 @@ test('DSH mainView selects the viewed child, never its parent, newest or an ambi
   assert.equal(mainSession({ byId: { other: { ...other, retainedBy: { mainView: 1 } }, child } }), null)
 })
 
-test('without a session, discard global last, targets and rules; no writes', async () => {
+test('scopedRouting keeps only this session rule and exposes normalized pool accountIds', () => {
+  const view = scopedRouting({ ...data, rules: [...data.rules, rule('session', 'child', 'b')] }, 'child')
+  assert.deepEqual(view.rules, [rule('session', 'child', 'b')])
+  assert.deepEqual(view.pools, [
+    { provider: 'codex', model: 'one', count: 1, accountIds: ['b'] },
+    { provider: 'codex', model: 'two', count: 2, accountIds: ['a', 'b'] },
+  ])
+  const withoutSession = scopedRouting({ ...data, rules: [...data.rules, rule('session', 'child', 'b')] }, null)
+  assert.deepEqual(withoutSession.rules, [])
+  // Legacy workspace/task rules are never returned as active session rules.
+  assert.deepEqual(scopedRouting(data, 'child').rules, [])
+  const legacyPools = scopedRouting({ ...data, pools: [{ provider: 'codex', model: 'old', count: 1 }] }, 'child')
+  assert.deepEqual(legacyPools.pools, [{ provider: 'codex', model: 'old', count: 1, accountIds: [] }])
+})
+
+test('without a session, discard rules; no writes', async () => {
   const calls = []
   const api = routingClient({ async call(...args) { calls.push(args); return { ok: true, value: data } } })
   const snapshot = await api.load()
-  assert.equal(snapshot.last, null)
-  assert.deepEqual(snapshot.targets, { session: null, workspace: null, task: null })
   assert.deepEqual(snapshot.rules, [])
+  assert.deepEqual(snapshot.pools[0], { provider: 'codex', model: 'one', count: 1, accountIds: ['b'] })
   await assert.rejects(api.setTask('review'))
   await assert.rejects(api.setRoute(data.rules[0]))
   assert.deepEqual(calls, [['/api', 'model-deck/routing', {}]])
@@ -41,7 +58,7 @@ test('RPC sends scoped reads and flat route, automatic and task updates', async 
   } }, 'child')
   const next = rule('session', 'child', 'b')
   await api.setRoute(next)
-  assert.equal((await api.load()).last.accountId, 'a')
+  await api.load()
   await api.setRoute({ ...next, accountId: '' })
   await api.setTask(' review ')
   await api.setTask('')
@@ -53,36 +70,11 @@ test('RPC sends scoped reads and flat route, automatic and task updates', async 
   ])
 })
 
-test('priority is session > cwd > explicit task; excludes unpooled accounts and guessed tasks', () => {
-  const view = scopedRouting(data, 'child')
-  const plan = providerPlan(view, 'codex')
-  assert.equal(plan.priority.scope, 'workspace')
-  assert.deepEqual(plan.options.map(a => a.id), ['b'])
-  assert.equal(providerPlan(scopedRouting(data, 'other'), 'codex').priority.scope, 'session')
-  const noCwd = { ...data, cwd: null, taskSource: 'agent' }
-  assert.equal(providerPlan(scopedRouting(noCwd, 'child'), 'codex').priority.scope, 'task')
-  assert.equal(scopedRouting({ ...noCwd, taskSource: null }, 'child').rules.length, 0)
-})
-
-test('changing provider then session scopes both the account choices and the pinned rule', () => {
-  const snapshot = {
-    ...data,
-    accounts: [...data.accounts, { provider: 'claude', id: 'c', pooled: true }],
-    rules: [{ ...rule('session', 'A', 'c'), provider: 'claude' }, rule('session', 'B', 'b')],
-  }
-  const a = scopedRouting(snapshot, 'A'), b = scopedRouting(snapshot, 'B')
-  assert.equal(providerPlan(a, 'codex').priority, undefined)
-  assert.equal(providerPlan(a, 'claude').priority.accountId, 'c')
-  assert.deepEqual(providerPlan(a, 'claude').options.map(o => o.id), ['c'])
-  assert.equal(providerPlan(b, 'claude').priority, undefined)
-  assert.deepEqual(providerPlan(b, 'codex').options.map(o => o.id), ['b'])
-  assert.equal(providerPlan(b, 'codex').priority.accountId, 'b')
-})
-
 test('match exact provider and model, including legacy alias; not provider totals', () => {
   assert.equal(poolFor(data.pools, data.last).count, 1)
   assert.equal(poolFor(data.pools, { provider: 'deck-codex', model: 'two' }).count, 2)
   assert.equal(poolFor(data.pools, { provider: 'claude', model: 'two' }), undefined)
+  assert.equal(providerNames.get('codex'), 'Codex')
 })
 
 test('identical labels on separate accounts remain distinguishable', () => {

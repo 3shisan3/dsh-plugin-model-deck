@@ -1,4 +1,4 @@
-// Model Deck 0.4.3 client build.
+// Model Deck 0.4.4 client build.
 import { createRequire } from 'node:module'
 import { writeFile } from 'node:fs/promises'
 const { build } = createRequire(import.meta.url)(process.env.ESBUILD_PATH || 'esbuild')

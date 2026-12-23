@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Model Deck",
-    "description": "Route subscriptions by session, workspace or task. View model pools, quotas and cache usage. Enable read-only native Codex for the current main chat in Subscriptions, or add custom APIs. MIT-NC, non-commercial use only."
+    "description": "Choose a subscription account pool, a locked account, or read-only local native Codex per session. View model pools, quotas and cache usage, and add custom APIs. MIT-NC, non-commercial use only."
   }
 }

@@ -109,14 +109,10 @@ export class SubscriptionRouting {
   // prepareCall has no session identity. Only bind a rule at stream time.
   pin({ provider, sessionId }) {
     if (!sessionId || !this.state.rules.length) return
-    const { cwd, task } = this.context(sessionId)
-    const keys = { session: sessionId, workspace: cwd, task }
-    for (const scope of scopes) {
-      const value = keys[scope]
-      if (!value) continue
-      const rule = this.state.rules.find(r => r.provider === provider && r.scope === scope && same(scope, value, r.value))
-      if (rule) return account => idOf(provider, account) === rule.accountId
-    }
+    // Session scope is the only active pin level. Legacy workspace/task rules
+    // remain readable and writable for compatibility, but never override it.
+    const rule = this.state.rules.find(r => r.provider === provider && r.scope === 'session' && r.value === sessionId)
+    if (rule) return account => idOf(provider, account) === rule.accountId
   }
 
   async success({ provider, account, model, sessionId, usage, at }) {
@@ -166,12 +162,41 @@ export class SubscriptionRouting {
       pool()?.pools(),
     ])
     await this.pending
+    const knownIds = new Map()
+    for (const account of groups.flat()) {
+      if (!knownIds.has(account.provider)) knownIds.set(account.provider, new Set())
+      knownIds.get(account.provider).add(account.id)
+    }
+    // Tier members may omit the account to mean the provider's default login.
+    const defaultKeys = new Map()
+    for (const [, definition] of definitions ?? []) {
+      for (const member of definition.members) {
+        if (member.provider && (typeof member.account !== 'string' || !member.account) && !defaultKeys.has(member.provider)) {
+          defaultKeys.set(member.provider, null)
+        }
+      }
+    }
+    for (const provider of defaultKeys.keys()) {
+      const list = await tokens.get(provider)?.list() ?? []
+      defaultKeys.set(provider, list[0]?.key ?? null)
+    }
     const pools = []
     for (const [key, definition] of definitions ?? []) {
       const provider = key.split('/')[0]
       const model = key.slice(provider.length + 1)
-      const count = new Set(definition.members.filter(m => m.provider === provider && m.model === model).map(m => m.account)).size
-      if (count) pools.push({ provider, model, count })
+      const known = knownIds.get(provider)
+      const ids = []
+      const seen = new Set()
+      for (const member of definition.members) {
+        if (member.provider !== provider || member.model !== model) continue
+        const account = typeof member.account === 'string' && member.account ? member.account : defaultKeys.get(provider)
+        if (typeof account !== 'string' || !account) continue
+        const id = idOf(provider, account)
+        if (!known?.has(id) || seen.has(id)) continue
+        seen.add(id)
+        ids.push(id)
+      }
+      if (ids.length) pools.push({ provider, model, count: ids.length, accountIds: ids })
     }
     const context = this.context(sessionId)
     const rules = this.state.rules.map(({ provider, scope, value, accountId }) => ({

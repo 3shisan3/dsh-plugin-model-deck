@@ -1,12 +1,12 @@
 import React from 'react'
 import Deck from './Deck.jsx'
-import Panel from './Panel.jsx'
 import { panelLocale } from './panel-locale.js'
 import { apiLocale } from './api-locale.js'
 import { mountSubscriptions } from './subscription-mount.js'
 import { isValidManageResponse } from './subscriptions-panel.js'
 import { createModelDeckBridge } from './model-deck-bridge.js'
 import ChatStatus from './ChatStatus.jsx'
+import { SessionSourceRow, SessionSourcePane } from './SessionSource.jsx'
 import { presets } from '../catalog.js'
 
 const DEGRADED_STYLE = { fontSize: '12px', opacity: 0.72, padding: '1px 8px', whiteSpace: 'nowrap' }
@@ -68,40 +68,45 @@ export default {
       wrapBadge: (Component, state) => wrapBadge(Component, state, t),
       modelDeck,
       wrapPage: Accounts => function Subscriptions(props) {
-        return <Panel {...props} Accounts={Accounts} tPanel={t} models={() => ctx.get('modelDirectories')}
-          accountExtras={<Deck t={apiText} request={request} presets={presets} />} />
+        return <Accounts {...props} accountExtras={<Deck t={apiText} request={request} presets={presets} />} />
       },
     })
-    // One compact, read-only status in the main-chat composer dock. It never
-    // writes native mode; clicking opens the Subscriptions panel where the
-    // switch lives, and degrades to a no-op if panel navigation is unavailable.
-    // Only mount alongside a working Subscriptions page, since native routing
-    // itself only exists when subscriptions run in embedded mode.
+    // The model menu owns the session source picker and the composer dock keeps
+    // only a read-only status pill. Only mount alongside a working Subscriptions
+    // page, since routing and native mode exist only in embedded mode.
     let disposed = false
-    let disposeStatus = () => {}
+    const releases = []
+    function track(release) {
+      if (typeof release !== 'function') return
+      if (disposed) {
+        try { release() } catch {}
+      } else releases.push(release)
+    }
     ctx.effect(() => () => {
       disposed = true
-      disposeStatus()
+      for (const release of releases.splice(0).reverse()) {
+        try { release() } catch {}
+      }
     })
     subscriptionsUi.ready.then(() => {
       if (disposed || subscriptionsUi.getError()) return
-      const release = ctx.slots.inject('conversation.composer.dock', () => ctx.slots.register({
+      const inject = sessionId => ({
+        sessionId, t,
+        rpc: ctx.get('connection')?.rpc,
+        models: () => ctx.get('modelDirectories'),
+      })
+      track(ctx.slots.inject('conversation.composer.dock', () => ctx.slots.register({
         name: 'conversation.composer.dock', id: 'model-deck-native-status', order: 5,
-        locale: 'modelDeck.panel',
-        inject: sessionId => ({
-          sessionId, t,
-          rpc: ctx.get('connection')?.rpc,
-          models: () => ctx.get('modelDirectories'),
-          openSubscriptions: () => {
-            try {
-              const layout = ctx.get('layout')
-              if (typeof layout?.selectPanel === 'function') layout.selectPanel('subscriptions')
-            } catch {}
-          },
-        }),
-      }, ChatStatus))
-      if (disposed) release?.()
-      else disposeStatus = () => { release?.() }
+        locale: 'modelDeck.panel', inject,
+      }, ChatStatus)))
+      track(ctx.slots.inject('conversation.input.model.options', () => ctx.slots.register({
+        name: 'conversation.input.model.options', id: 'model-deck-session-source', order: 10,
+        locale: 'modelDeck.panel', inject,
+      }, SessionSourceRow)))
+      track(ctx.slots.inject('conversation.input.model.pane', () => ctx.slots.register({
+        name: 'conversation.input.model.pane', key: 'model-deck-session-source',
+        locale: 'modelDeck.panel', inject,
+      }, SessionSourcePane)))
     })
   }
 }
