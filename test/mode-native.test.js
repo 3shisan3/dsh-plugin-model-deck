@@ -36,6 +36,17 @@ test('only explicit Codex mode and unlink writes; no chat transport, polling or 
   assert.ok(calls.every(c => c.channel === '/model-deck' && c.method === 'native' && c.signal instanceof AbortSignal))
 })
 
+test('status accepts a valid last receipt and rejects malformed ones', async () => {
+  const last = { kind: 'native', provider: 'codex', model: 'gpt-test', outcome: 'ok', at: 1 }
+  const { request, last: state } = setup(ok({ enabled: true, last }))
+  assert.equal(await request('status'), true)
+  assert.deepEqual(state().snapshot, ok({ enabled: true, last }).value)
+  const bad = setup(ok({ last: { ...last, outcome: 'weird' } }), ok({ last: 'nope' }))
+  assert.equal(await bad.request('status'), false)
+  assert.equal(bad.last().error, true)
+  assert.equal(await bad.request('status'), false)
+})
+
 test('blocked while running, missing session or uncertain write; only a confirmed read restores writes', async () => {
   const empty = createNativeSession(null, {}, assert.fail)
   assert.equal(await empty.request('status'), false)

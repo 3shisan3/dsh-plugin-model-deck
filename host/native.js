@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { isAbsolute } from 'node:path'
 import { NativeError, requireSafe, launch } from './native-rpc.js'
-import { interceptChat, mainSession, promptText, startJob } from './native-chat.js'
+import { createReceipts, interceptChat, mainSession, promptText, startJob } from './native-chat.js'
 
 const endpoint = 'native'
 const hash = value => createHash('sha256').update(value).digest('hex')
@@ -31,6 +31,7 @@ export function registerNative(ctx, isLoop, spawn = launch) {
     if (!scope.connection?.rpc?.handle || !scope.sessions || !scope.workingDirectory) return
     const jobs = new Map()
     const attempts = new WeakMap()
+    const receipts = createReceipts()
     let closed = false, queue = Promise.resolve()
     function serialize(operation) {
       const task = queue.then(operation)
@@ -87,7 +88,8 @@ export function registerNative(ctx, isLoop, spawn = launch) {
           await save(enabled, state.threadId, state.directory ?? directory)
         }
       }
-      return { enabled: state.enabled, bound: !!state.threadId, running }
+      return { enabled: state.enabled, bound: !!state.threadId, running,
+        ...(action === 'status' ? { last: receipts.get(sessionId) } : {}) }
     }
 
     async function admit({ session, message, turn }, signal) {
@@ -121,9 +123,12 @@ export function registerNative(ctx, isLoop, spawn = launch) {
       }
     }
     if (typeof isLoop === 'function') {
-      interceptChat(scope, isLoop, (claim, signal) => serialize(() => admit(claim, signal)))
+      interceptChat(scope, isLoop, (claim, signal) => serialize(() => admit(claim, signal)), receipts)
     }
-    scope.on('session/disposed', session => jobs.get(session.id)?.stop(true), { global: true })
+    scope.on('session/disposed', session => {
+      jobs.get(session.id)?.stop(true)
+      receipts.clear(session.id)
+    }, { global: true })
     scope.connection.rpc.handle('/model-deck', handle)
     scope.effect(() => async () => {
       closed = true

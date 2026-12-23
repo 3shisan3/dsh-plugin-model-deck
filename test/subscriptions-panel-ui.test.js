@@ -276,7 +276,7 @@ function errJson(status, body) {
   return { ok: false, status, async json() { return body } }
 }
 
-function loadSourcePlugin({ fetchImpl, rpcCall, initialStorage = {}, withLayout = true, timers } = {}) {
+function loadSourcePlugin({ fetchImpl, rpcCall, initialStorage = {}, withLayout = true, timers, modelDirectories } = {}) {
   const focusedElements = []
   const { React, mount } = createMiniReact({ onFocusTrack: el => focusedElements.push(el) })
 
@@ -325,6 +325,7 @@ function loadSourcePlugin({ fetchImpl, rpcCall, initialStorage = {}, withLayout 
     },
     fetch: fetchImpl,
     AbortSignal,
+    AbortController,
     DOMException,
     URL,
     Date,
@@ -390,6 +391,7 @@ function loadSourcePlugin({ fetchImpl, rpcCall, initialStorage = {}, withLayout 
   const selectedPanels = []
   const services = {
     connection: { rpc: rpcCall ? { call: rpcCall } : undefined },
+    ...(modelDirectories ? { modelDirectories } : {}),
     ...(withLayout ? {
       layout: {
         panelInfo: { getSnapshot: () => ({ activePanelId: selectedPanels.at(-1) ?? null }) },
@@ -601,6 +603,13 @@ test('registers left-sidebar main Subscriptions page only, never global Settings
   assert.equal(typeof badgeProps.openSubscriptions, 'function')
   badgeProps.openSubscriptions()
   assert.deepEqual(selectedPanels, ['subscriptions'], 'badge opens main subscriptions page directly')
+
+  const statusSlot = dockSlots.find(s => s.spec.id === 'model-deck-native-status')
+  assert.ok(statusSlot, 'registers main-chat native status pill')
+  const statusProps = statusSlot.spec.inject('s1')
+  assert.equal(statusProps.sessionId, 's1')
+  statusProps.openSubscriptions()
+  assert.deepEqual(selectedPanels, ['subscriptions', 'subscriptions'])
 })
 
 function pageTabOf(tree, key) {
@@ -1487,5 +1496,97 @@ test('switching tabs never interrupts in-flight OAuth polling or loses drafts, e
   assert.equal(findAll(rendered.getTree(), n => n.type === 'button' && n.props['data-account-toggle'] === 'email:alice@example.com')[0].props['aria-expanded'], true, 'expanded account stays expanded')
   assert.ok(findAll(rendered.getTree(), n => n.props['data-subscriptions-display-panel'] === 'true')[0], 'Manage display panel stays open')
 
+  rendered.unmount()
+})
+
+test('main-chat native status pill shows the last receipt, refreshes by polling, and opens Subscriptions', async () => {
+  const timers = new Set()
+  const calls = []
+  let response = {
+    enabled: true, bound: true, running: false,
+    last: { kind: 'native', provider: 'codex', model: 'gpt-test', outcome: 'ok', at: 1 },
+  }
+  const baseRpc = subscriptionsRpc()
+  const rpcCall = async (channel, endpoint, payload) => {
+    if (channel === '/model-deck' && endpoint === 'native') {
+      calls.push({ channel, endpoint, ...payload })
+      return { ok: true, value: response }
+    }
+    return baseRpc(channel, endpoint, payload)
+  }
+  const current = { provider: 'codex', model: 'gpt-test' }
+  const directory = {
+    load: async () => ({ current }),
+    store: { getSnapshot: () => ({ current }), subscribe: () => () => {} },
+  }
+  const { React, mount, dockSlots, selectedPanels } = loadSourcePlugin({
+    fetchImpl: okManageFetch(), rpcCall, timers,
+    modelDirectories: { directoryFor: () => directory },
+  })
+  await settle()
+  const slot = dockSlots.find(s => s.spec.id === 'model-deck-native-status')
+  assert.ok(slot)
+  const rendered = mount(() => React.createElement(slot.comp, slot.spec.inject('s1')))
+  await rendered.flush()
+  assert.match(textOf(rendered.getTree()), /上轮由本机 Codex 回答/)
+  assert.ok(calls.length >= 1)
+  assert.ok(calls.every(call => call.provider === 'codex' && call.action === 'status'), 'read-only polling only')
+  assert.equal(timers.size, 1, 'cursor poll scheduled')
+
+  response = {
+    enabled: true, bound: true, running: true,
+    last: { kind: 'native', provider: 'codex', model: 'gpt-test', outcome: 'running', at: 2 },
+  }
+  const poll = [...timers][0]
+  poll()
+  await rendered.flush()
+  assert.match(textOf(rendered.getTree()), /本机 Codex 原生续聊中/)
+
+  const button = findAll(rendered.getTree(), n => n.type === 'button' && n.props.className === 'mdk-chat-status-btn')[0]
+  assert.ok(button)
+  button.props.onClick()
+  assert.deepEqual(selectedPanels, ['subscriptions'])
+
+  rendered.unmount()
+  await settle(4)
+  assert.equal(timers.size, 0, 'poll cleared on unmount')
+  assert.ok(calls.every(call => call.action === 'status'))
+})
+
+test('main-chat native status degrades safely when layout navigation is unavailable', async () => {
+  const { dockSlots, selectedPanels } = loadSourcePlugin({
+    fetchImpl: okManageFetch(), rpcCall: subscriptionsRpc(), withLayout: false,
+  })
+  await settle()
+  const slot = dockSlots.find(s => s.spec.id === 'model-deck-native-status')
+  assert.ok(slot)
+  const props = slot.spec.inject('s1')
+  assert.doesNotThrow(() => props.openSubscriptions())
+  assert.deepEqual(selectedPanels, [])
+})
+
+test('main-chat native status reads the raw model provider so legacy deck-codex is not mistaken for codex', async () => {
+  const timers = new Set()
+  const rpcCall = async (channel, endpoint, payload) => {
+    if (channel === '/model-deck' && endpoint === 'native') {
+      assert.equal(payload.action, 'status')
+      return { ok: true, value: { enabled: true, bound: false, running: false, last: null } }
+    }
+    return subscriptionsRpc()(channel, endpoint, payload)
+  }
+  const current = { provider: 'deck-codex', model: 'gpt-test' }
+  const directory = {
+    load: async () => ({ current }),
+    store: { getSnapshot: () => ({ current }), subscribe: () => () => {} },
+  }
+  const { React, mount, dockSlots } = loadSourcePlugin({
+    fetchImpl: okManageFetch(), rpcCall, timers,
+    modelDirectories: { directoryFor: () => directory },
+  })
+  await settle()
+  const slot = dockSlots.find(s => s.spec.id === 'model-deck-native-status')
+  const rendered = mount(() => React.createElement(slot.comp, slot.spec.inject('s1')))
+  await rendered.flush()
+  assert.match(textOf(rendered.getTree()), /旧别名 deck-codex 不会接管/)
   rendered.unmount()
 })

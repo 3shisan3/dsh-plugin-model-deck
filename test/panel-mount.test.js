@@ -126,9 +126,9 @@ test('Subscriptions mounts the actual page with a single session-scoped native c
     select.value = value
     select.dispatchEvent(new window.Event('change', { bubbles: true }))
   })
-  const provider = () => node.querySelector('select[aria-label="服务商"]')
+  const provider = () => node.querySelector('select[aria-label="管理服务商"]')
   const account = () => node.querySelector('select[aria-label="本会话账号"]')
-  const native = () => button('原生 Codex')
+  const native = () => button('本机 Codex 续聊（只读）')
   const checked = () => native().getAttribute('aria-checked')
   const more = () => node.querySelector('.mdk-routing button[aria-expanded]')
   await render(null)
@@ -150,6 +150,7 @@ test('Subscriptions mounts the actual page with a single session-scoped native c
   await render('A')
   assert.equal(usage.querySelectorAll('[role=switch]').length, 1)
   assert.equal(native().getAttribute('role'), 'switch')
+  assert.ok(node.textContent.includes('仅筛选账号与开关，不会切换主聊天模型'))
   assert.equal(provider().value, 'codex')
   assert.equal(account().value, '')
   assert.equal(more().getAttribute('aria-expanded'), 'false')
@@ -230,7 +231,7 @@ test('Subscriptions mounts the actual page with a single session-scoped native c
   language = 'en'
   await render('broken')
   assert.match(node.textContent, /Routing unavailable/)
-  assert.ok(!button('Native Codex').disabled)
+  assert.ok(!button('Native Codex chat (read-only)').disabled)
   assert.equal(slots.get('sidebar.panellist:subscriptions').spec.label(), 'Subscriptions')
   assert.ok(management.contains(button('Custom API')))
 })

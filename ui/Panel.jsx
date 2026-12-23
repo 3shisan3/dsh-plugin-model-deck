@@ -129,6 +129,7 @@ function Routing({ sessionId, models, rpc, t, usageRefreshKey }) {
       {codex && <NativeCodex native={native} sessionId={sessionId} t={t} />}
       <button type="button" aria-expanded={more} onClick={() => setMore(!more)}>{t('more')}</button>
     </div>
+    <small className="mdk-provider-hint">{t('providerFilterHint')}</small>
     {enabled && <small role="status">{t('bypass')}</small>}
     {!sessionId && !codex && <small>{t('noSession')}</small>}
     {status && <div className="mdk-line" role={busy || status === 'saved' ? 'status' : 'alert'}>
