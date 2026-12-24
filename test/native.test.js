@@ -73,7 +73,7 @@ function fixture(t, mode = '', store = {}, mount) {
   const enable = (sessionId, enabled = true) => rpc('set-mode', sessionId, { enabled })
   const status = async id => (await rpc('status', id)).value
   async function chat({ sessionId = 'a', text = 'hello', controller = new AbortController(), step = 1,
-    source = {}, request = {}, number = ++turn, chunks = [] } = {}) {
+    source = {}, request = {}, number = ++turn, chunks = [], next = () => ['pool'] } = {}) {
     const signal = controller.signal
     const message = { id: 'msg-' + number, role: 'user', content: [{ type: 'text', text }],
       source: { kind: 'user', rpcId: 'rpc-' + number, ...source } }
@@ -81,7 +81,7 @@ function fixture(t, mode = '', store = {}, mount) {
     const agent = { session: sessions.get(sessionId) }
     await hooks['agent/pre-step']({ agent, signal, turn: number, step, messages, modelSelection: { provider: 'codex' } },
       async () => ({ kind: 'enter', messages }))
-    const stream = hooks['llm/stream']({ loop: true, sessionId, signal, provider: 'codex', messages, ...request }, () => ['pool'])
+    const stream = hooks['llm/stream']({ loop: true, sessionId, signal, provider: 'codex', messages, ...request }, next)
     for await (const chunk of stream) chunks.push(chunk)
     return chunks
   }
@@ -90,7 +90,7 @@ function fixture(t, mode = '', store = {}, mount) {
 
 test('native: owner and provider required, old endpoints removed, no arbitrary inputs', async t => {
   const f = fixture(t)
-  assert.deepEqual(await f.status(), { running: false, enabled: false, bound: false })
+  assert.deepEqual(await f.status(), { running: false, enabled: false, bound: false, last: null })
   for (const extra of [{ cwd: '/' }, { command: 'test' }, { threadId: 'test' }, { text: 'x' }, { provider: 'grok' }, { enabled: 1 }]) {
     assert.equal((await f.rpc('set-mode', 'a', { enabled: true, ...extra })).ok, false)
   }
@@ -154,7 +154,7 @@ test('native: persistent choice, legacy binding opt-in, no fallback, reset after
   const result = f.chat(); await tick(); f.children[0].complete(); await result; await f.dispose()
   assert.doesNotMatch(JSON.stringify(f.store), /hello|early/)
   const g = fixture(t, 'lost', f.store)
-  assert.deepEqual(await g.status(), { enabled: true, bound: true, running: false })
+  assert.deepEqual(await g.status(), { enabled: true, bound: true, running: false, last: null })
   const failed = await g.chat()
   assert.match(failed.at(-1).reason.failure.message, /恢复/)
   assert.doesNotMatch(JSON.stringify(failed), /PRIVATE|thread-1/)
@@ -214,6 +214,127 @@ test('native: stop during initialize and dispose live processes', async t => {
   f.disposeSession(f.sessions.get('a'))
   await f.dispose(); await more
   assert.ok(f.children.every(c => c.exitCode === 0))
+})
+
+test('native: status exposes memory-only last receipts for native and DSH, pass-through streams', async t => {
+  const f = fixture(t)
+  await f.enable()
+  const running = f.chat({ text: 'TOP SECRET PROMPT', request: { provider: 'codex', model: 'gpt-test' } })
+  await tick()
+  let last = (await f.status()).last
+  assert.deepEqual({ kind: last.kind, provider: last.provider, model: last.model, outcome: last.outcome },
+    { kind: 'native', provider: 'codex', model: 'gpt-test', outcome: 'running' })
+  assert.equal(typeof last.at, 'number')
+  f.children[0].complete()
+  await running
+  last = (await f.status()).last
+  assert.equal(last.outcome, 'ok')
+  assert.doesNotMatch(JSON.stringify(last), /TOP SECRET/)
+  assert.doesNotMatch(JSON.stringify(f.store), /gpt-test/)
+
+  await f.enable('a', false)
+  const pool = await f.chat({ text: 'POOL SECRET', request: { provider: 'codex', model: 'pool-model' } })
+  assert.deepEqual(pool, ['pool'])
+  last = (await f.status()).last
+  assert.deepEqual({ kind: last.kind, provider: last.provider, model: last.model, outcome: last.outcome },
+    { kind: 'dsh', provider: 'codex', model: 'pool-model', outcome: 'ok' })
+  assert.doesNotMatch(JSON.stringify(last), /SECRET/)
+
+  const claude = await f.chat({ request: { provider: 'claude', model: 'claude-x' } })
+  assert.deepEqual(claude, ['pool'])
+  last = (await f.status()).last
+  assert.deepEqual({ kind: last.kind, provider: last.provider, model: last.model, outcome: last.outcome },
+    { kind: 'dsh', provider: 'claude', model: 'claude-x', outcome: 'ok' })
+
+  const errorChunks = [
+    { type: 'block-start', index: 0, blockType: 'text' },
+    { type: 'text-delta', index: 0, text: 'same' },
+    { type: 'finish', reason: { kind: 'error', failure: { code: 'BOOM', message: 'PRIVATE DETAIL' } } },
+  ]
+  const streamed = await f.chat({
+    request: { provider: 'claude', model: 'claude-x' },
+    next: async function* () { for (const chunk of errorChunks) yield chunk },
+  })
+  assert.deepEqual(streamed, errorChunks)
+  last = (await f.status()).last
+  assert.equal(last.kind, 'dsh')
+  assert.equal(last.outcome, 'error')
+  assert.equal(last.errorReason, 'BOOM')
+  assert.doesNotMatch(JSON.stringify(last), /PRIVATE DETAIL|same/)
+
+  const aborted = await f.chat({
+    request: { provider: 'claude', model: 'claude-x' },
+    next: async function* () {
+      yield { type: 'finish', reason: { kind: 'aborted', failure: { code: 'ABORTED', message: 'PRIVATE' } } }
+    },
+  })
+  assert.equal(aborted.at(-1).reason.kind, 'aborted')
+  last = (await f.status()).last
+  assert.equal(last.kind, 'dsh')
+  assert.equal(last.outcome, 'aborted')
+  assert.doesNotMatch(JSON.stringify(last), /PRIVATE/)
+
+  const controller = new AbortController()
+  controller.abort()
+  await assert.rejects(f.chat({
+    controller, request: { provider: 'claude', model: 'claude-x' },
+    next: async function* () { throw new Error('PRIVATE THROW') },
+  }), /PRIVATE THROW/)
+  last = (await f.status()).last
+  assert.equal(last.kind, 'dsh')
+  assert.equal(last.outcome, 'aborted')
+  assert.doesNotMatch(JSON.stringify(last), /PRIVATE THROW/)
+})
+
+test('native: receipt errors/aborts and session isolation, auxiliary calls, restart and clear', async t => {
+  const f = fixture(t)
+  await f.enable(); await f.enable('b')
+  await f.chat({ text: 'x'.repeat(16001), request: { provider: 'codex', model: 'gpt-test' } })
+  let last = (await f.status()).last
+  assert.equal(last.kind, 'native')
+  assert.equal(last.outcome, 'error')
+  assert.ok(typeof last.errorReason === 'string' && last.errorReason.length <= 120)
+
+  const first = f.chat({ text: 'A SECRET', request: { provider: 'codex', model: 'gpt-test' } })
+  await tick()
+  const child = f.children.at(-1)
+  child.complete()
+  await first
+  assert.equal((await f.status()).last.outcome, 'ok')
+  assert.equal((await f.status('b')).last, null)
+
+  // Title/auxiliary, non-loop and subagent calls never touch any receipt.
+  await f.chat({ sessionId: 'b', request: { provider: 'claude', model: 'title', purpose: 'title' } })
+  await f.chat({ sessionId: 'b', request: { provider: 'claude', model: 'one-shot', loop: false } })
+  f.sessions.get('b').header = { origin: 'subagent' }
+  await f.chat({ sessionId: 'b', request: { provider: 'claude', model: 'child' } })
+  assert.equal((await f.rpc('status', 'b')).ok, false)
+  assert.equal((await f.status('a')).last.outcome, 'ok')
+
+  delete f.sessions.get('b').header
+  assert.equal((await f.status('b')).last, null)
+  await f.chat({ sessionId: 'b', request: { provider: 'claude', model: 'b-model' } })
+  assert.deepEqual({ kind: (await f.status('b')).last.kind, provider: (await f.status('b')).last.provider },
+    { kind: 'dsh', provider: 'claude' })
+  assert.deepEqual({ kind: (await f.status('a')).last.kind, model: (await f.status('a')).last.model },
+    { kind: 'native', model: 'gpt-test' })
+
+  f.disposeSession(f.sessions.get('a'))
+  assert.equal((await f.status('a')).last, null)
+  assert.equal((await f.status('b')).last.kind, 'dsh')
+})
+
+test('native: aborted native turn records aborted, not ok', async t => {
+  const f = fixture(t, 'stall')
+  await f.enable()
+  const controller = new AbortController()
+  const first = f.chat({ controller, request: { provider: 'codex', model: 'gpt-test' } })
+  await tick()
+  controller.abort()
+  assert.equal((await first).at(-1).reason.kind, 'aborted')
+  const last = (await f.status()).last
+  assert.equal(last.kind, 'native')
+  assert.equal(last.outcome, 'aborted')
 })
 
 const cli = process.env.DSH_ROOT && resolve(process.env.DSH_ROOT, 'apps/cli')

@@ -7,7 +7,7 @@ const resumeError = '恢复原生线程失败。请检查 Codex 登录和线程�
 
 async function handshake(rpc, cwd) {
   const hello = await rpc.call('initialize', {
-    clientInfo: { name: 'model-deck', version: '0.4.2' }, capabilities: { experimentalApi: true },
+    clientInfo: { name: 'model-deck', version: '0.4.4' }, capabilities: { experimentalApi: true },
   })
   requireSafe(hello.platformOs === 'windows' && hello.userAgent?.startsWith('model-deck/0.179.0 '),
     '仅验证过 Windows Codex 0.179.0，拒绝未知沙箱协议。')

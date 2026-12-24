@@ -8,7 +8,7 @@ import { transformSync } from 'esbuild'
 
 // Run with the React and test dependencies in a DSH source checkout. No client build or live API.
 const checkout = process.env.DSH_ROOT
-test('Subscriptions mounts the actual page with a single session-scoped native control', {
+test('Subscriptions mounts only usage dashboard and account management; model menu slots register', {
   skip: !checkout && 'Set DSH_ROOT to the DSH checkout', timeout: 15000,
 }, async t => {
   const web = createRequire(join(checkout, 'apps/web/package.json'))
@@ -61,25 +61,18 @@ test('Subscriptions mounts the actual page with a single session-scoped native c
   const subscriptions = await import('../vendor/subscriptions/lib/client/index.js')
   provide('loadSubscriptions', () => subscriptions)
   const { default: plugin } = await import('../ui/main.jsx')
-  const slots = new Map(), dictionaries = new Map(), calls = [], listeners = new Set()
-  let language = 'zh', current = { current: { provider: 'codex', model: 'one' } }
+  const slots = new Map(), dictionaries = new Map(), calls = [], logins = [], listeners = new Set()
+  let language = 'zh'
+  const current = { current: { provider: 'codex', model: 'one' } }
   const directory = { load: async () => current, store: {
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn) },
     getSnapshot: () => current,
   } }
-  const enabled = new Set(), logins = [], routes = []
-  const accounts = [{ provider: 'codex', id: 'one', pooled: true }, { provider: 'claude', id: 'two', pooled: true }]
-  const rules = [{ provider: 'codex', scope: 'session', value: 'B', accountId: 'one' }]
   const rpc = { async call(channel, method, payload) {
     if (method === 'model-deck/routing') {
-      if (payload.sessionId === 'broken') return { ok: false }
-      return { ok: true, value: { accounts, rules, pools: [{ provider: 'claude', model: 'two', count: 1 }] } }
+      return { ok: true, value: { accounts: [], rules: [], pools: [] } }
     }
-    if (method === 'model-deck/set-route') {
-      routes.push({ channel, ...payload })
-      rules.push(payload)
-      return { ok: true, value: { ok: true } }
-    }
+    if (method === 'model-deck/set-route') return { ok: true, value: { ok: true } }
     if (method === 'subscriptions-auth.status') return { ok: true, value: { providers: { codex: { accounts: [] } } } }
     if (method === 'subscriptions-auth.login' || method === 'subscriptions-auth.cancel') {
       logins.push([method, payload.provider])
@@ -87,8 +80,7 @@ test('Subscriptions mounts the actual page with a single session-scoped native c
     }
     if (method.startsWith('subscriptions-auth.')) return { ok: false }
     calls.push({ channel, method, ...payload })
-    if (payload.action === 'set-mode') enabled[payload.enabled ? 'add' : 'delete'](payload.sessionId)
-    return { ok: true, value: { enabled: enabled.has(payload.sessionId), bound: payload.action !== 'reset', running: false } }
+    return { ok: true, value: { enabled: false, bound: false, running: false } }
   } }
   const services = { connection: { rpc }, modelDirectories: { directoryFor: () => directory } }
   plugin.apply({
@@ -104,98 +96,49 @@ test('Subscriptions mounts the actual page with a single session-scoped native c
     },
     locale: {
       register(ns, dict) { dictionaries.set(ns, dict); return () => dictionaries.delete(ns) },
-      bind: ns => key => dictionaries.get(ns)[language][key],
+      bind: ns => (key, params) => {
+        let text = dictionaries.get(ns)?.[language]?.[key] ?? key
+        for (const [name, value] of Object.entries(params ?? {})) text = text.replaceAll(`{${name}}`, String(value))
+        return text
+      },
     },
   })
   await new Promise(resolve => setImmediate(resolve))
   assert.equal([...slots.keys()].some(key => key.startsWith('settings.')), false)
   assert.equal(slots.get('sidebar.panellist:subscriptions').spec.label(), '订阅')
+  assert.ok(slots.get('conversation.input.model.options:model-deck-session-source'))
+  assert.ok(slots.get('conversation.input.model.pane:model-deck-session-source'))
+  assert.ok(slots.get('conversation.composer.dock:model-deck-native-status'))
   const { Component, spec } = slots.get('main:subscriptions')
   const node = document.createElement('div')
   document.body.append(node)
   const root = createRoot(node)
   cleanup.push(() => React.act(() => root.unmount()))
-  const render = id => React.act(async () => {
-    const byId = id ? { [id]: { id, retainedBy: { mainView: 1 } } } : {}
-    root.render(React.createElement(Component, { ...spec.inject(), useSessions: fn => fn({ byId }) }))
+  const render = () => React.act(async () => {
+    root.render(React.createElement(Component, { ...spec.inject(), useSessions: fn => fn({ byId: {} }) }))
   })
   const button = (label, area = node) => [...area.querySelectorAll('button')].find(b => b.textContent === label)
   const click = element => React.act(async () => element.click())
-  const choose = (select, value) => React.act(async () => {
-    assert.ok(!select.disabled)
-    select.value = value
-    select.dispatchEvent(new window.Event('change', { bubbles: true }))
-  })
-  const provider = () => node.querySelector('select[aria-label="服务商"]')
-  const account = () => node.querySelector('select[aria-label="本会话账号"]')
-  const native = () => button('原生 Codex')
-  const checked = () => native().getAttribute('aria-checked')
-  const more = () => node.querySelector('.mdk-routing button[aria-expanded]')
-  await render(null)
+  await render()
   assert.equal(node.querySelectorAll('[role=tablist]').length, 1)
   assert.deepEqual([...node.querySelectorAll('[role=tab]')].map(tab => tab.textContent), ['用量看板', '账号管理'])
+  assert.equal(node.querySelector('.mdk-routing'), null, 'no session routing widget on Subscriptions')
   assert.equal(node.querySelector('.mdk-nav'), null)
   assert.equal(button('账号调度'), undefined)
   assert.equal(button('账号与用量'), undefined)
+  assert.equal(button('本机 Codex 续聊（只读）'), undefined)
+  assert.equal(button('本机 Codex 原生续聊（只读）'), undefined)
+  assert.equal(node.querySelector('select[aria-label="管理服务商"]'), null)
+  assert.equal(node.querySelector('select[aria-label="本会话账号"]'), null)
+  assert.doesNotMatch(node.textContent, /请先打开一个 DSH 会话|仅筛选账号与开关|上次订阅成功|当前所选模型/)
   const usage = node.querySelector('[data-subscriptions-tabpanel=usage]')
   const management = node.querySelector('[data-subscriptions-tabpanel=accounts]')
   assert.equal(usage.hidden, false)
   assert.equal(management.hidden, true)
-  assert.ok(usage.contains(native()))
-  assert.ok(management.contains(button('自定义 API')))
-  assert.ok(account().disabled)
-  assert.ok(native().disabled)
-  assert.match(node.textContent, /请先打开一个 DSH 会话/)
-  assert.equal(calls.length, 0)
-  await render('A')
-  assert.equal(usage.querySelectorAll('[role=switch]').length, 1)
-  assert.equal(native().getAttribute('role'), 'switch')
-  assert.equal(provider().value, 'codex')
-  assert.equal(account().value, '')
-  assert.equal(more().getAttribute('aria-expanded'), 'false')
-  assert.equal(button('解除绑定'), undefined)
-  assert.equal(node.querySelector('textarea'), null)
-  assert.equal(checked(), 'false')
-  await React.act(async () => native().click())
-  assert.equal(checked(), 'true')
-  assert.ok(account().disabled)
-  assert.match(usage.textContent, /已开启/)
-  await click(more())
-  assert.match(usage.textContent, /已绑定原生线程/)
-  await React.act(async () => {
-    current = { current: { provider: 'claude', model: 'two' } }
-    for (const fn of listeners) fn()
-  })
-  assert.ok(node.textContent.includes('claude / two'))
-  await choose(provider(), 'claude')
-  assert.equal(native(), undefined)
   assert.equal(usage.querySelectorAll('[role=switch]').length, 0)
-  assert.deepEqual([...account().options].map(option => option.value), ['', 'two'])
-  await choose(account(), 'two')
-  assert.equal(account().value, 'two')
-  assert.deepEqual(routes, [{ channel: '/api', provider: 'claude', scope: 'session', value: 'A', accountId: 'two' }])
-  assert.equal(calls.length, 2)
-  await render('B')
-  assert.equal(provider().value, 'codex')
-  assert.equal(account().value, 'one')
-  assert.equal(more().getAttribute('aria-expanded'), 'false')
-  assert.equal(checked(), 'false')
-  await choose(provider(), 'claude')
-  assert.equal(account().value, '')
-  assert.equal(native(), undefined)
-  await render('A')
-  assert.equal(checked(), 'true')
-  assert.equal(account().value, '')
-  await click(more())
-  window.confirm = () => false
-  await React.act(async () => button('解除绑定').click())
-  assert.equal(calls.length, 4)
-  window.confirm = () => true
-  await React.act(async () => button('解除绑定').click())
-  assert.equal(checked(), 'true')
-  assert.equal(button('解除绑定'), undefined)
-  assert.deepEqual(calls.map(c => [c.sessionId, c.action]), [['A','status'], ['A','set-mode'], ['B','status'], ['A','status'], ['A','reset']])
-  assert.ok(calls.every(c => c.provider === 'codex' && c.channel === '/model-deck' && c.method === 'native'))
+  assert.ok(management.contains(button('自定义 API')), 'custom API stays folded under Account management')
+  assert.equal(management.querySelector('.mdk-routing'), null)
+  assert.equal(calls.length, 0, 'no native/routing calls from Subscriptions')
 
   await click(button('账号管理'))
   assert.equal(usage.hidden, true)
@@ -218,7 +161,6 @@ test('Subscriptions mounts the actual page with a single session-scoped native c
   assert.deepEqual(opened, ['https://auth.invalid'])
   await click(button('用量看板'))
   assert.equal(usage.hidden, false)
-  assert.equal(checked(), 'true')
   await click(button('账号管理'))
   await click(button('取消', codex))
   assert.deepEqual(logins, [['subscriptions-auth.login', 'codex'], ['subscriptions-auth.cancel', 'codex']])
@@ -226,11 +168,10 @@ test('Subscriptions mounts the actual page with a single session-scoped native c
   assert.ok(!editor.hidden && button('保存', editor))
   assert.equal(actions.filter(action => action === 'list').length, 1)
   await click(button('用量看板'))
+  assert.equal(calls.length, 0, 'only read-only status polling may touch RPC, never routing writes from Subscriptions')
 
   language = 'en'
-  await render('broken')
-  assert.match(node.textContent, /Routing unavailable/)
-  assert.ok(!button('Native Codex').disabled)
+  await render()
   assert.equal(slots.get('sidebar.panellist:subscriptions').spec.label(), 'Subscriptions')
   assert.ok(management.contains(button('Custom API')))
 })

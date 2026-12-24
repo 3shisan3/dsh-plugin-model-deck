@@ -276,7 +276,7 @@ function errJson(status, body) {
   return { ok: false, status, async json() { return body } }
 }
 
-function loadSourcePlugin({ fetchImpl, rpcCall, initialStorage = {}, withLayout = true, timers } = {}) {
+function loadSourcePlugin({ fetchImpl, rpcCall, initialStorage = {}, withLayout = true, timers, modelDirectories } = {}) {
   const focusedElements = []
   const { React, mount } = createMiniReact({ onFocusTrack: el => focusedElements.push(el) })
 
@@ -325,6 +325,7 @@ function loadSourcePlugin({ fetchImpl, rpcCall, initialStorage = {}, withLayout 
     },
     fetch: fetchImpl,
     AbortSignal,
+    AbortController,
     DOMException,
     URL,
     Date,
@@ -390,6 +391,7 @@ function loadSourcePlugin({ fetchImpl, rpcCall, initialStorage = {}, withLayout 
   const selectedPanels = []
   const services = {
     connection: { rpc: rpcCall ? { call: rpcCall } : undefined },
+    ...(modelDirectories ? { modelDirectories } : {}),
     ...(withLayout ? {
       layout: {
         panelInfo: { getSnapshot: () => ({ activePanelId: selectedPanels.at(-1) ?? null }) },
@@ -601,6 +603,22 @@ test('registers left-sidebar main Subscriptions page only, never global Settings
   assert.equal(typeof badgeProps.openSubscriptions, 'function')
   badgeProps.openSubscriptions()
   assert.deepEqual(selectedPanels, ['subscriptions'], 'badge opens main subscriptions page directly')
+
+  const statusSlot = dockSlots.find(s => s.spec.id === 'model-deck-native-status')
+  assert.ok(statusSlot, 'registers main-chat read-only status pill')
+  const statusProps = statusSlot.spec.inject('s1')
+  assert.equal(statusProps.sessionId, 's1')
+  assert.equal(typeof statusProps.openSubscriptions, 'undefined', 'status pill never navigates to Subscriptions')
+  const entries = [...activeSlots]
+  const optionsSlot = entries.find(entry => entry.spec.name === 'conversation.input.model.options')
+  const paneSlot = entries.find(entry => entry.spec.name === 'conversation.input.model.pane')
+  assert.ok(optionsSlot, 'registers the session source model-menu row')
+  assert.ok(paneSlot, 'registers the session source model-menu pane')
+  assert.equal(optionsSlot.spec.id, 'model-deck-session-source')
+  assert.equal(paneSlot.spec.key, 'model-deck-session-source')
+  assert.equal(optionsSlot.spec.inject('s1').sessionId, 's1')
+  assert.equal(paneSlot.spec.inject('s1').sessionId, 's1')
+  assert.deepEqual(selectedPanels, ['subscriptions'])
 })
 
 function pageTabOf(tree, key) {
@@ -1487,5 +1505,144 @@ test('switching tabs never interrupts in-flight OAuth polling or loses drafts, e
   assert.equal(findAll(rendered.getTree(), n => n.type === 'button' && n.props['data-account-toggle'] === 'email:alice@example.com')[0].props['aria-expanded'], true, 'expanded account stays expanded')
   assert.ok(findAll(rendered.getTree(), n => n.props['data-subscriptions-display-panel'] === 'true')[0], 'Manage display panel stays open')
 
+  rendered.unmount()
+})
+
+test('main-chat status pill shows receipts and locked accounts, polls both sources and never navigates', async () => {
+  const timers = new Set()
+  const nativeCalls = [], routingCalls = []
+  let response = {
+    enabled: true, bound: true, running: false,
+    last: { kind: 'native', provider: 'codex', model: 'gpt-test', outcome: 'ok', at: 1 },
+  }
+  let routing = {
+    accounts: [{ provider: 'codex', id: 'acc-a', label: 'Codex A', pooled: true, windows: [] }],
+    rules: [],
+    pools: [{ provider: 'codex', model: 'gpt-test', count: 1, accountIds: ['acc-a'] }],
+  }
+  const baseRpc = subscriptionsRpc()
+  const rpcCall = async (channel, endpoint, payload) => {
+    if (channel === '/model-deck' && endpoint === 'native') {
+      nativeCalls.push({ channel, endpoint, ...payload })
+      return { ok: true, value: response }
+    }
+    if (channel === '/api' && endpoint === 'model-deck/routing') {
+      routingCalls.push({ channel, endpoint, ...payload })
+      return { ok: true, value: routing }
+    }
+    return baseRpc(channel, endpoint, payload)
+  }
+  let current = { provider: 'codex', model: 'gpt-test' }
+  const listeners = new Set()
+  const directory = {
+    load: async () => ({ current }),
+    store: { getSnapshot: () => ({ current }), subscribe: fn => { listeners.add(fn); return () => listeners.delete(fn) } },
+  }
+  const { React, mount, dockSlots, selectedPanels } = loadSourcePlugin({
+    fetchImpl: okManageFetch(), rpcCall, timers,
+    modelDirectories: { directoryFor: () => directory },
+  })
+  await settle()
+  const slot = dockSlots.find(s => s.spec.id === 'model-deck-native-status')
+  assert.ok(slot)
+  const props = slot.spec.inject('s1')
+  assert.equal(typeof props.openSubscriptions, 'undefined')
+  const rendered = mount(() => React.createElement(slot.comp, props))
+  await rendered.flush()
+  assert.match(textOf(rendered.getTree()), /上轮由本机 Codex 回答/)
+  const pill = findAll(rendered.getTree(), n => n.props.className === 'mdk-chat-status')[0]
+  assert.ok(pill)
+  assert.match(pill.props.title, /在模型菜单的「本会话来源」中更改/)
+  assert.equal(findAll(rendered.getTree(), n => n.type === 'button').length, 0, 'status pill is not clickable')
+  assert.ok(nativeCalls.length >= 1)
+  assert.ok(nativeCalls.every(call => call.provider === 'codex' && call.action === 'status'), 'read-only native polling only')
+  assert.ok(routingCalls.length >= 1)
+  assert.ok(routingCalls.every(call => call.sessionId === 's1'))
+  assert.equal(timers.size, 1, 'single poll scheduled')
+
+  response = {
+    enabled: true, bound: true, running: true,
+    last: { kind: 'native', provider: 'codex', model: 'gpt-test', outcome: 'running', at: 2 },
+  }
+  const poll = [...timers][0]
+  poll()
+  await rendered.flush()
+  assert.match(textOf(rendered.getTree()), /本机 Codex 原生续聊中/)
+  assert.deepEqual(selectedPanels, [])
+
+  // Native off + session account lock shows the locked label instead of hiding.
+  response = { enabled: false, bound: false, running: false, last: null }
+  routing = {
+    accounts: [{ provider: 'codex', id: 'acc-a', label: 'Codex A', pooled: true, windows: [] }],
+    rules: [{ provider: 'codex', scope: 'session', value: 's1', accountId: 'acc-a' }],
+    pools: [{ provider: 'codex', model: 'gpt-test', count: 1, accountIds: ['acc-a'] }],
+  }
+  poll()
+  await rendered.flush()
+  assert.match(textOf(rendered.getTree()), /本会话固定账号：Codex A/)
+  assert.match(findAll(rendered.getTree(), n => n.props.className === 'mdk-chat-status')[0].props.title,
+    /在模型菜单的「本会话来源」中更改/)
+
+  // Non-Codex model with Codex native enabled on: no warning, no lock -> hidden.
+  current = { provider: 'claude', model: 'c' }
+  for (const fn of listeners) fn()
+  response = { enabled: true, bound: false, running: false, last: null }
+  routing = { accounts: [], rules: [], pools: [] }
+  poll()
+  await rendered.flush()
+  assert.equal(textOf(rendered.getTree()), '')
+  assert.deepEqual(selectedPanels, [])
+
+  rendered.unmount()
+  await settle(4)
+  assert.equal(timers.size, 0, 'poll cleared on unmount')
+  assert.ok(nativeCalls.every(call => call.action === 'status'))
+})
+
+test('main-chat status degrades quietly when status RPC is unavailable', async () => {
+  const timers = new Set()
+  const rpcCall = async () => ({ ok: false, error: { code: 'unavailable', message: 'offline' } })
+  const directory = {
+    load: async () => ({ current: { provider: 'codex', model: 'gpt-test' } }),
+    store: { getSnapshot: () => ({ current: { provider: 'codex', model: 'gpt-test' } }), subscribe: () => () => {} },
+  }
+  const { React, mount, dockSlots, selectedPanels } = loadSourcePlugin({
+    fetchImpl: okManageFetch(), rpcCall, timers,
+    modelDirectories: { directoryFor: () => directory }, withLayout: false,
+  })
+  await settle()
+  const slot = dockSlots.find(s => s.spec.id === 'model-deck-native-status')
+  assert.ok(slot)
+  const rendered = mount(() => React.createElement(slot.comp, slot.spec.inject('s1')))
+  await rendered.flush()
+  assert.equal(textOf(rendered.getTree()), '')
+  assert.deepEqual(selectedPanels, [])
+  rendered.unmount()
+})
+
+test('main-chat native status reads the raw model provider so legacy deck-codex is not mistaken for codex', async () => {
+  const timers = new Set()
+  const rpcCall = async (channel, endpoint, payload) => {
+    if (channel === '/model-deck' && endpoint === 'native') {
+      assert.equal(payload.action, 'status')
+      return { ok: true, value: { enabled: true, bound: false, running: false, last: null } }
+    }
+    return subscriptionsRpc()(channel, endpoint, payload)
+  }
+  const current = { provider: 'deck-codex', model: 'gpt-test' }
+  const directory = {
+    load: async () => ({ current }),
+    store: { getSnapshot: () => ({ current }), subscribe: () => () => {} },
+  }
+  const { React, mount, dockSlots, selectedPanels } = loadSourcePlugin({
+    fetchImpl: okManageFetch(), rpcCall, timers,
+    modelDirectories: { directoryFor: () => directory },
+  })
+  await settle()
+  const slot = dockSlots.find(s => s.spec.id === 'model-deck-native-status')
+  const rendered = mount(() => React.createElement(slot.comp, slot.spec.inject('s1')))
+  await rendered.flush()
+  assert.match(textOf(rendered.getTree()), /旧别名 deck-codex 不会接管/)
+  assert.deepEqual(selectedPanels, [])
   rendered.unmount()
 })
