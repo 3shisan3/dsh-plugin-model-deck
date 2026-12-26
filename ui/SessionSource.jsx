@@ -1,3 +1,4 @@
+import { Agy } from './Agy.jsx'
 import React from 'react'
 import { normalizeNativeSnapshot } from './native-session.js'
 import { providerNames } from './routing.js'
@@ -19,7 +20,7 @@ export function SessionSourceRow({ sessionId, rpc, models, t, locked, openPane }
     const controller = new AbortController()
     setLoaded(null)
     setFailed(false)
-    if (!sessionId || typeof rpc?.call !== 'function' || !provider) {
+    if (!sessionId || typeof rpc?.call !== 'function' || !provider || provider === 'deck-agy') {
       return () => { alive = false; controller.abort() }
     }
     fetchSessionSource({ rpc, sessionId, provider, signal: controller.signal }).then(result => {
@@ -27,7 +28,8 @@ export function SessionSourceRow({ sessionId, rpc, models, t, locked, openPane }
     }, () => { if (alive) setFailed(true) })
     return () => { alive = false; controller.abort() }
   }, [rpc, sessionId, provider, retryKey])
-  if (!loaded) {
+  const agy = provider === 'deck-agy' && sessionId
+  if (!loaded && !agy) {
     if (!failed || !provider || !sessionId) return null
     return <button type="button" role="menuitem" className="mdk-source-summary mdk-source-summary-error"
       data-model-deck-source-retry="" disabled={locked === true} title={t('sourceRowLoadError')}
@@ -36,9 +38,9 @@ export function SessionSourceRow({ sessionId, rpc, models, t, locked, openPane }
       <span className="mdk-source-summary-value">{t('sourceRowRetry')}</span>
     </button>
   }
-  const state = sessionSourceState({ data: loaded.data, sessionId, model, native: loaded.native })
+  const state = agy ? { visible: true } : sessionSourceState({ data: loaded.data, sessionId, model, native: loaded.native })
   if (!state.visible) return null
-  const value = sessionSourceValue(state, t)
+  const value = agy ? t('agySource') : sessionSourceValue(state, t)
   return <>
     <style>{sourceStyles}</style>
     <button type="button" role="menuitem" className="mdk-source-summary"
@@ -88,7 +90,7 @@ export function SessionSourcePane({ sessionId, rpc, models, t, locked, dismiss, 
     setLoaded(null)
     setStatus('loading')
     setError(null)
-    if (!sessionId || typeof rpc?.call !== 'function' || !provider) {
+    if (!sessionId || typeof rpc?.call !== 'function' || !provider || provider === 'deck-agy') {
       return () => { alive = false; controller.abort() }
     }
     fetchSessionSource({ rpc, sessionId, provider, signal: controller.signal }).then(result => {
@@ -283,6 +285,11 @@ export function SessionSourcePane({ sessionId, rpc, models, t, locked, dismiss, 
         : 'auto'
   const busy = pending || locked === true
 
+  if (provider === 'deck-agy' && sessionId) return <div ref={paneRef} className='mdk-source-pane' tabIndex={-1} onKeyDown={onKeyDown}>
+    <style>{sourceStyles}</style>
+    <Agy key={JSON.stringify([sessionId, model.model])} {...{ sessionId, rpc, t, locked }} model={model.model} />
+    <button type='button' data-model-deck-source-back='' onClick={() => dismiss?.()}>{t('sourceBack')}</button>
+  </div>
   return <div ref={paneRef} className="mdk-source-pane" tabIndex={-1} autoFocus onKeyDown={onKeyDown}>
     <style>{sourceStyles}</style>
     <div className="mdk-source-head">

@@ -8734,7 +8734,7 @@ function SubscriptionsPage(props) {
       tabRefs.current[tab.key] = node;
     else
       delete tabRefs.current[tab.key];
-  }, onClick: () => setActiveTab(tab.key), onKeyDown: (event) => handleTabKeyDown(event, index), children: tab.label }, tab.key)) }), (0, import_jsx_runtime22.jsx)("div", { className: "dsh-subscriptions-page-actions", children: (0, import_jsx_runtime22.jsx)("button", { type: "button", className: "dsh-subscriptions-prefs-toggle", "aria-expanded": preferencesOpen, "aria-controls": preferencesId, "aria-label": t("preferencesToggle"), title: t("preferencesToggle"), onClick: () => setPreferencesOpen((open) => !open), children: (0, import_jsx_runtime22.jsx)(ProviderActionIcon, { icon: "manage" }) }) })] }), (0, import_jsx_runtime22.jsx)(SubscriptionsSection, { modelDeck: props.modelDeck, accountExtras: props.accountExtras, ...rpc === void 0 ? {} : { rpc }, t, embedded: true, preferencesOpen, preferencesId, onClosePreferences: closePreferences, onAccountsChange: handleAccountsChange, accountsTabId, accountsPanelId, accountsHidden: activeTab !== "accounts" }), (0, import_jsx_runtime22.jsxs)("div", { id: usagePanelId, role: "tabpanel", "aria-labelledby": usageTabId, "data-subscriptions-tabpanel": "usage", className: "dsh-subscriptions-usage-panel", hidden: activeTab !== "usage", children: (0, import_jsx_runtime22.jsx)(UsageDashboard, { ...rpc === void 0 ? {} : { rpc }, t, embedded: true, refreshKey: usageRefreshKey }) })] })] });
+  }, onClick: () => setActiveTab(tab.key), onKeyDown: (event) => handleTabKeyDown(event, index), children: tab.label }, tab.key)) }), (0, import_jsx_runtime22.jsx)("div", { className: "dsh-subscriptions-page-actions", children: (0, import_jsx_runtime22.jsx)("button", { type: "button", className: "dsh-subscriptions-prefs-toggle", "aria-expanded": preferencesOpen, "aria-controls": preferencesId, "aria-label": t("preferencesToggle"), title: t("preferencesToggle"), onClick: () => setPreferencesOpen((open) => !open), children: (0, import_jsx_runtime22.jsx)(ProviderActionIcon, { icon: "manage" }) }) })] }), (0, import_jsx_runtime22.jsx)(SubscriptionsSection, { modelDeck: props.modelDeck, accountExtras: props.accountExtras, ...rpc === void 0 ? {} : { rpc }, t, embedded: true, preferencesOpen, preferencesId, onClosePreferences: closePreferences, onAccountsChange: handleAccountsChange, accountsTabId, accountsPanelId, accountsHidden: activeTab !== "accounts" }), (0, import_jsx_runtime22.jsxs)("div", { id: usagePanelId, role: "tabpanel", "aria-labelledby": usageTabId, "data-subscriptions-tabpanel": "usage", className: "dsh-subscriptions-usage-panel", hidden: activeTab !== "usage", children: [activeTab === "usage" && props.usageExtras, (0, import_jsx_runtime22.jsx)(UsageDashboard, { ...rpc === void 0 ? {} : { rpc }, t, embedded: true, refreshKey: usageRefreshKey })] })] })] });
 }
 
 // vendor/subscriptions/lib/client/index.js
@@ -8866,10 +8866,77 @@ __export(main_exports, {
   default: () => main_default
 });
 module.exports = __toCommonJS(main_exports);
-var import_react5 = __toESM(require("react"), 1);
+
+// ui/Agy.jsx
+var import_react = __toESM(require("react"), 1);
+function Agy({ rpc, t, sessionId, model, pill, locked }) {
+  const [data, setData] = import_react.default.useState();
+  const [busy, setBusy] = import_react.default.useState(false);
+  const current = import_react.default.useRef();
+  async function load(action) {
+    const controller = new AbortController();
+    current.current?.abort();
+    current.current = controller;
+    const { signal } = controller;
+    setBusy(true);
+    try {
+      const args = sessionId ? { action, sessionId, model } : { action };
+      const result = await rpc.call("/model-deck", "agy", args, signal);
+      if (!signal.aborted) setData(result?.ok ? result.value : null);
+    } catch {
+      if (!signal.aborted) setData(null);
+    } finally {
+      if (!signal.aborted) setBusy(false);
+    }
+  }
+  import_react.default.useEffect(() => {
+    load("status");
+    const timer = pill && setInterval(() => {
+      if (!document.hidden) load("status");
+    }, 4e3);
+    return () => {
+      clearInterval(timer);
+      current.current?.abort();
+    };
+  }, [rpc, sessionId, model, pill]);
+  const last = data?.last;
+  const outcome = data?.running ? "running" : last?.outcome;
+  const receipt = outcome && [t("agy_" + outcome), last?.model, last?.errorReason].filter(Boolean).join(" · ");
+  if (pill) return receipt ? /* @__PURE__ */ import_react.default.createElement("span", { className: "mdk-chat-status-text", "data-model-deck-native-status": "agy", title: String(last?.at ?? "") }, "agy · ", receipt) : null;
+  const unknown = t("agyUnknown");
+  return /* @__PURE__ */ import_react.default.createElement("section", { "data-agy": "", style: { display: "flex", flexWrap: "wrap", gap: 8, padding: 10, alignItems: "center", overflowWrap: "anywhere", fontSize: "13px" } }, /* @__PURE__ */ import_react.default.createElement("strong", null, "Antigravity CLI ", data?.version, " ", model), /* @__PURE__ */ import_react.default.createElement("span", { role: "status" }, !data ? data === null ? t("agyFailed") : "…" : [
+    data.available ? t("agyAvailable") : t("agyGuide"),
+    data.reason,
+    t("agyLogin") + ": " + (data.login === "已登录" && t("language") === "en" ? "Signed in" : data.login || unknown),
+    !data.quota && t("agyQuota") + ": " + unknown,
+    data.models?.length ? t("agyModels") + ": " + data.models.length : null,
+    sessionId && t(data.bound ? "agyBound" : "agyNew"),
+    sessionId && receipt
+  ].filter(Boolean).join(" · ")), data?.quota && /* @__PURE__ */ import_react.default.createElement("div", { style: { width: "100%", display: "grid", gap: 5, gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,225px),1fr))" } }, data.quota.split("\n").map((line, index) => {
+    const match = /^(.+) 剩余 (\d+(?:\.\d+)?)%(?: · 重置 (.+))?$/.exec(line);
+    if (!match || +match[2] > 100) return /* @__PURE__ */ import_react.default.createElement("span", { key: index }, line);
+    const [, name, percent2, reset] = match;
+    const en = t("language") === "en";
+    return /* @__PURE__ */ import_react.default.createElement("div", { key: index }, name, " · ", en ? "Remaining" : "剩余", " ", percent2, "%", /* @__PURE__ */ import_react.default.createElement("progress", { "aria-label": name, style: { width: "100%", display: "block", height: 6 }, max: 100, value: percent2 }), reset && /* @__PURE__ */ import_react.default.createElement("small", null, en ? "Resets" : "重置", " ", isNaN(Date.parse(reset)) ? reset : new Date(reset).toLocaleString(en ? "en" : "zh")));
+  })), sessionId && /* @__PURE__ */ import_react.default.createElement("div", null, t("agyBoundary")), /* @__PURE__ */ import_react.default.createElement("button", { type: "button", "data-model-deck-source-action": "refresh", disabled: busy, onClick: () => load("refresh") }, t("agyRefresh")), sessionId && /* @__PURE__ */ import_react.default.createElement(
+    "button",
+    {
+      type: "button",
+      "data-model-deck-source-action": "reset",
+      disabled: locked || busy || !model || !data?.bound || data.running,
+      onClick: () => {
+        if (window.confirm(t("agyConfirm"))) load("reset");
+      }
+    },
+    t("agyReset")
+  ));
+}
+
+// ui/main.jsx
+var import_react6 = __toESM(require("react"), 1);
 
 // ui/Deck.jsx
-var import_react = __toESM(require("react"), 1);
+var import_react2 = __toESM(require("react"), 1);
 var custom = { id: "custom", name: "", baseUrl: "", models: [] };
 function groupName(group, t) {
   if (/^(cn|china|domestic)$/i.test(group)) return t("domestic");
@@ -8940,7 +9007,7 @@ function Icon({ name }) {
     stack: "M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5",
     refresh: "M20 10a8 8 0 1 0-1 7M20 4v6h-6"
   };
-  return /* @__PURE__ */ import_react.default.createElement(
+  return /* @__PURE__ */ import_react2.default.createElement(
     "svg",
     {
       width: "16",
@@ -8953,14 +9020,14 @@ function Icon({ name }) {
       strokeLinecap: "round",
       strokeLinejoin: "round"
     },
-    /* @__PURE__ */ import_react.default.createElement("path", { d: paths[name] })
+    /* @__PURE__ */ import_react2.default.createElement("path", { d: paths[name] })
   );
 }
 function Button({ children, ...props }) {
-  return /* @__PURE__ */ import_react.default.createElement("button", { type: "button", ...props }, children);
+  return /* @__PURE__ */ import_react2.default.createElement("button", { type: "button", ...props }, children);
 }
 function Search({ value, setValue, label }) {
-  return /* @__PURE__ */ import_react.default.createElement("label", { className: "finder line" }, /* @__PURE__ */ import_react.default.createElement(Icon, { name: "search" }), /* @__PURE__ */ import_react.default.createElement(
+  return /* @__PURE__ */ import_react2.default.createElement("label", { className: "finder line" }, /* @__PURE__ */ import_react2.default.createElement(Icon, { name: "search" }), /* @__PURE__ */ import_react2.default.createElement(
     "input",
     {
       type: "search",
@@ -8972,7 +9039,7 @@ function Search({ value, setValue, label }) {
   ));
 }
 function Catalog({ t, presets: presets2, choose, cancel }) {
-  const [query, setQuery] = import_react.default.useState("");
+  const [query, setQuery] = import_react2.default.useState("");
   const found = presets2.filter((p) => p.id !== custom.id && matches(
     query,
     p.name,
@@ -8982,14 +9049,14 @@ function Catalog({ t, presets: presets2, choose, cancel }) {
     p.baseUrl,
     ...p.models
   ));
-  return /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment, null, /* @__PURE__ */ import_react.default.createElement("div", { className: "line wrap" }, /* @__PURE__ */ import_react.default.createElement(Button, { className: "plain", onClick: cancel }, /* @__PURE__ */ import_react.default.createElement(Icon, { name: "back" }), t("back")), /* @__PURE__ */ import_react.default.createElement("strong", { className: "grow title" }, t("addProvider")), /* @__PURE__ */ import_react.default.createElement(Button, { onClick: () => choose(custom) }, /* @__PURE__ */ import_react.default.createElement(Icon, { name: "plus" }), t("custom"))), /* @__PURE__ */ import_react.default.createElement(Search, { value: query, setValue: setQuery, label: t("search") }), /* @__PURE__ */ import_react.default.createElement("div", { className: "note" }, t("presets")), !found.length && /* @__PURE__ */ import_react.default.createElement("div", { className: "empty" }, t("noPreset")), groups(found, (p) => p.group, t).map(([group, entries]) => /* @__PURE__ */ import_react.default.createElement("div", { key: group }, /* @__PURE__ */ import_react.default.createElement("div", { className: "caption" }, group, " · ", entries.length), /* @__PURE__ */ import_react.default.createElement("div", { className: "directory" }, entries.map((p) => /* @__PURE__ */ import_react.default.createElement(Button, { className: "plain option", key: p.id, onClick: () => choose(p) }, /* @__PURE__ */ import_react.default.createElement("span", { className: "grow" }, /* @__PURE__ */ import_react.default.createElement("strong", null, p.name), /* @__PURE__ */ import_react.default.createElement("span", { className: "note clip" }, (query.trim() && p.models.some((id) => matches(query, id)) ? p.models.filter((id) => matches(query, id)) : p.models).slice(0, 2).join(" · ") || p.baseUrl)), /* @__PURE__ */ import_react.default.createElement(Icon, { name: "next" })))))));
+  return /* @__PURE__ */ import_react2.default.createElement(import_react2.default.Fragment, null, /* @__PURE__ */ import_react2.default.createElement("div", { className: "line wrap" }, /* @__PURE__ */ import_react2.default.createElement(Button, { className: "plain", onClick: cancel }, /* @__PURE__ */ import_react2.default.createElement(Icon, { name: "back" }), t("back")), /* @__PURE__ */ import_react2.default.createElement("strong", { className: "grow title" }, t("addProvider")), /* @__PURE__ */ import_react2.default.createElement(Button, { onClick: () => choose(custom) }, /* @__PURE__ */ import_react2.default.createElement(Icon, { name: "plus" }), t("custom"))), /* @__PURE__ */ import_react2.default.createElement(Search, { value: query, setValue: setQuery, label: t("search") }), /* @__PURE__ */ import_react2.default.createElement("div", { className: "note" }, t("presets")), !found.length && /* @__PURE__ */ import_react2.default.createElement("div", { className: "empty" }, t("noPreset")), groups(found, (p) => p.group, t).map(([group, entries]) => /* @__PURE__ */ import_react2.default.createElement("div", { key: group }, /* @__PURE__ */ import_react2.default.createElement("div", { className: "caption" }, group, " · ", entries.length), /* @__PURE__ */ import_react2.default.createElement("div", { className: "directory" }, entries.map((p) => /* @__PURE__ */ import_react2.default.createElement(Button, { className: "plain option", key: p.id, onClick: () => choose(p) }, /* @__PURE__ */ import_react2.default.createElement("span", { className: "grow" }, /* @__PURE__ */ import_react2.default.createElement("strong", null, p.name), /* @__PURE__ */ import_react2.default.createElement("span", { className: "note clip" }, (query.trim() && p.models.some((id) => matches(query, id)) ? p.models.filter((id) => matches(query, id)) : p.models).slice(0, 2).join(" · ") || p.baseUrl)), /* @__PURE__ */ import_react2.default.createElement(Icon, { name: "next" })))))));
 }
 function Editor({ t, initial, preset, cancel, save, remove, error, busy }) {
-  const [draft, setDraft] = import_react.default.useState(initial);
-  const [input, setInput] = import_react.default.useState("");
-  const [confirm, setConfirm] = import_react.default.useState(false);
-  const [issue, setIssue] = import_react.default.useState("");
-  const secret = import_react.default.useRef(null);
+  const [draft, setDraft] = import_react2.default.useState(initial);
+  const [input, setInput] = import_react2.default.useState("");
+  const [confirm, setConfirm] = import_react2.default.useState(false);
+  const [issue, setIssue] = import_react2.default.useState("");
+  const secret = import_react2.default.useRef(null);
   const editing = initial.id != null;
   const changed = editing && draft.baseUrl.trim() !== initial.baseUrl;
   const { models } = draft;
@@ -9013,7 +9080,7 @@ function Editor({ t, initial, preset, cancel, save, remove, error, busy }) {
     if (problem) return setIssue(problem);
     save({ ...draft, models: next }, key);
   }
-  return /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment, null, /* @__PURE__ */ import_react.default.createElement("div", { className: "line wrap" }, /* @__PURE__ */ import_react.default.createElement(Button, { className: "plain", onClick: cancel }, /* @__PURE__ */ import_react.default.createElement(Icon, { name: "back" }), t("back")), /* @__PURE__ */ import_react.default.createElement("strong", { className: "title grow" }, editing ? t("editProvider") : t("addProvider")), /* @__PURE__ */ import_react.default.createElement("span", { className: "note" }, preset.id === custom.id ? t("custom") : preset.name, initial.hidden && t("hiddenTag"))), /* @__PURE__ */ import_react.default.createElement("label", null, t("base"), /* @__PURE__ */ import_react.default.createElement(
+  return /* @__PURE__ */ import_react2.default.createElement(import_react2.default.Fragment, null, /* @__PURE__ */ import_react2.default.createElement("div", { className: "line wrap" }, /* @__PURE__ */ import_react2.default.createElement(Button, { className: "plain", onClick: cancel }, /* @__PURE__ */ import_react2.default.createElement(Icon, { name: "back" }), t("back")), /* @__PURE__ */ import_react2.default.createElement("strong", { className: "title grow" }, editing ? t("editProvider") : t("addProvider")), /* @__PURE__ */ import_react2.default.createElement("span", { className: "note" }, preset.id === custom.id ? t("custom") : preset.name, initial.hidden && t("hiddenTag"))), /* @__PURE__ */ import_react2.default.createElement("label", null, t("base"), /* @__PURE__ */ import_react2.default.createElement(
     "input",
     {
       className: "mono",
@@ -9026,7 +9093,7 @@ function Editor({ t, initial, preset, cancel, save, remove, error, busy }) {
         patch({ baseUrl: e.target.value });
       }
     }
-  ), /* @__PURE__ */ import_react.default.createElement("span", { className: "note" }, t("baseHint")), changed && /* @__PURE__ */ import_react.default.createElement("span", { className: "danger" }, t("changed"))), /* @__PURE__ */ import_react.default.createElement("div", { className: "fields" }, /* @__PURE__ */ import_react.default.createElement("label", null, t("provider"), /* @__PURE__ */ import_react.default.createElement("input", { value: draft.name, placeholder: t("name"), onChange: (e) => patch({ name: e.target.value }) })), /* @__PURE__ */ import_react.default.createElement("label", null, t("key"), /* @__PURE__ */ import_react.default.createElement(
+  ), /* @__PURE__ */ import_react2.default.createElement("span", { className: "note" }, t("baseHint")), changed && /* @__PURE__ */ import_react2.default.createElement("span", { className: "danger" }, t("changed"))), /* @__PURE__ */ import_react2.default.createElement("div", { className: "fields" }, /* @__PURE__ */ import_react2.default.createElement("label", null, t("provider"), /* @__PURE__ */ import_react2.default.createElement("input", { value: draft.name, placeholder: t("name"), onChange: (e) => patch({ name: e.target.value }) })), /* @__PURE__ */ import_react2.default.createElement("label", null, t("key"), /* @__PURE__ */ import_react2.default.createElement(
     "input",
     {
       type: "password",
@@ -9036,9 +9103,9 @@ function Editor({ t, initial, preset, cancel, save, remove, error, busy }) {
       onChange: () => setIssue(""),
       placeholder: changed ? t("keyHint") : initial.hasKey ? t("keep") : t("keyHint")
     }
-  ))), initial.hasKey && !changed && !urlProblem(draft.baseUrl.trim(), false, t) && /* @__PURE__ */ import_react.default.createElement("label", null, /* @__PURE__ */ import_react.default.createElement("input", { type: "checkbox", checked: !!draft.clearKey, onChange: (e) => patch({ clearKey: e.target.checked }) }), t("clear")), /* @__PURE__ */ import_react.default.createElement("div", { className: "line rule wrap" }, /* @__PURE__ */ import_react.default.createElement("strong", null, t("models"), models.length), /* @__PURE__ */ import_react.default.createElement("span", { className: "note" }, t("hideHint"))), examples.length > 0 && /* @__PURE__ */ import_react.default.createElement("div", { className: "line wrap samples" }, /* @__PURE__ */ import_react.default.createElement("span", { className: "note" }, t("examples")), examples.map((id) => /* @__PURE__ */ import_react.default.createElement(Button, { key: id, "aria-pressed": selected.has(id), onClick: () => patch({
+  ))), initial.hasKey && !changed && !urlProblem(draft.baseUrl.trim(), false, t) && /* @__PURE__ */ import_react2.default.createElement("label", null, /* @__PURE__ */ import_react2.default.createElement("input", { type: "checkbox", checked: !!draft.clearKey, onChange: (e) => patch({ clearKey: e.target.checked }) }), t("clear")), /* @__PURE__ */ import_react2.default.createElement("div", { className: "line rule wrap" }, /* @__PURE__ */ import_react2.default.createElement("strong", null, t("models"), models.length), /* @__PURE__ */ import_react2.default.createElement("span", { className: "note" }, t("hideHint"))), examples.length > 0 && /* @__PURE__ */ import_react2.default.createElement("div", { className: "line wrap samples" }, /* @__PURE__ */ import_react2.default.createElement("span", { className: "note" }, t("examples")), examples.map((id) => /* @__PURE__ */ import_react2.default.createElement(Button, { key: id, "aria-pressed": selected.has(id), onClick: () => patch({
     models: selected.has(id) ? models.filter((m) => m.id !== id) : appendModel(models, id)
-  }) }, /* @__PURE__ */ import_react.default.createElement(Icon, { name: selected.has(id) ? "tick" : "plus" }), /* @__PURE__ */ import_react.default.createElement("span", null, id)))), /* @__PURE__ */ import_react.default.createElement("div", { className: "line" }, /* @__PURE__ */ import_react.default.createElement(
+  }) }, /* @__PURE__ */ import_react2.default.createElement(Icon, { name: selected.has(id) ? "tick" : "plus" }), /* @__PURE__ */ import_react2.default.createElement("span", null, id)))), /* @__PURE__ */ import_react2.default.createElement("div", { className: "line" }, /* @__PURE__ */ import_react2.default.createElement(
     "input",
     {
       className: "mono grow",
@@ -9054,7 +9121,7 @@ function Editor({ t, initial, preset, cancel, save, remove, error, busy }) {
         }
       }
     }
-  ), /* @__PURE__ */ import_react.default.createElement(Button, { disabled: !pending || duplicate, onClick: add }, duplicate ? t("added") : t("addModel"))), models.length > 0 ? /* @__PURE__ */ import_react.default.createElement("div", null, models.map((m) => /* @__PURE__ */ import_react.default.createElement("div", { className: "line row", key: m.id }, /* @__PURE__ */ import_react.default.createElement("span", { className: "grow mono" + (m.hidden ? " muted" : "") }, m.id, m.hidden && t("hiddenTag")), /* @__PURE__ */ import_react.default.createElement("label", { className: "note" }, t("tokens"), " ", /* @__PURE__ */ import_react.default.createElement(
+  ), /* @__PURE__ */ import_react2.default.createElement(Button, { disabled: !pending || duplicate, onClick: add }, duplicate ? t("added") : t("addModel"))), models.length > 0 ? /* @__PURE__ */ import_react2.default.createElement("div", null, models.map((m) => /* @__PURE__ */ import_react2.default.createElement("div", { className: "line row", key: m.id }, /* @__PURE__ */ import_react2.default.createElement("span", { className: "grow mono" + (m.hidden ? " muted" : "") }, m.id, m.hidden && t("hiddenTag")), /* @__PURE__ */ import_react2.default.createElement("label", { className: "note" }, t("tokens"), " ", /* @__PURE__ */ import_react2.default.createElement(
     "input",
     {
       type: "number",
@@ -9069,7 +9136,7 @@ function Editor({ t, initial, preset, cancel, save, remove, error, busy }) {
         patch({ models: models.map((row) => row.id === m.id ? { ...row, contextWindow } : row) });
       }
     }
-  )), /* @__PURE__ */ import_react.default.createElement(Button, { className: "plain", onClick: () => patch({ models: toggleModel(models, m.id) }) }, m.hidden ? t("restore") : t("hide")), /* @__PURE__ */ import_react.default.createElement(
+  )), /* @__PURE__ */ import_react2.default.createElement(Button, { className: "plain", onClick: () => patch({ models: toggleModel(models, m.id) }) }, m.hidden ? t("restore") : t("hide")), /* @__PURE__ */ import_react2.default.createElement(
     Button,
     {
       className: "plain danger",
@@ -9077,17 +9144,17 @@ function Editor({ t, initial, preset, cancel, save, remove, error, busy }) {
       onClick: () => patch({ models: models.filter((item) => item.id !== m.id) })
     },
     t("delete")
-  )))) : /* @__PURE__ */ import_react.default.createElement("div", { className: "note" }, editing ? t("keepOne") : t("choose")), (issue || error) && /* @__PURE__ */ import_react.default.createElement("div", { role: "alert", className: "danger" }, issue || error), confirm ? /* @__PURE__ */ import_react.default.createElement("div", { className: "line rule wrap", role: "alert" }, /* @__PURE__ */ import_react.default.createElement("span", { className: "grow" }, t("warning", { name: initial.name })), /* @__PURE__ */ import_react.default.createElement(Button, { onClick: () => setConfirm(false) }, t("cancel")), /* @__PURE__ */ import_react.default.createElement(Button, { className: "danger", onClick: () => remove(initial.id) }, t("confirm"))) : /* @__PURE__ */ import_react.default.createElement("div", { className: "line rule wrap" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "grow" }, editing && /* @__PURE__ */ import_react.default.createElement(Button, { className: "plain danger", onClick: () => {
+  )))) : /* @__PURE__ */ import_react2.default.createElement("div", { className: "note" }, editing ? t("keepOne") : t("choose")), (issue || error) && /* @__PURE__ */ import_react2.default.createElement("div", { role: "alert", className: "danger" }, issue || error), confirm ? /* @__PURE__ */ import_react2.default.createElement("div", { className: "line rule wrap", role: "alert" }, /* @__PURE__ */ import_react2.default.createElement("span", { className: "grow" }, t("warning", { name: initial.name })), /* @__PURE__ */ import_react2.default.createElement(Button, { onClick: () => setConfirm(false) }, t("cancel")), /* @__PURE__ */ import_react2.default.createElement(Button, { className: "danger", onClick: () => remove(initial.id) }, t("confirm"))) : /* @__PURE__ */ import_react2.default.createElement("div", { className: "line rule wrap" }, /* @__PURE__ */ import_react2.default.createElement("div", { className: "grow" }, editing && /* @__PURE__ */ import_react2.default.createElement(Button, { className: "plain danger", onClick: () => {
     setIssue("");
     setConfirm(true);
-  } }, t("remove"))), /* @__PURE__ */ import_react.default.createElement(Button, { onClick: cancel }, t("cancel")), /* @__PURE__ */ import_react.default.createElement(Button, { className: "primary", onClick: submit, disabled: !models.length && !pending }, busy ? t("saving") : t("save"))));
+  } }, t("remove"))), /* @__PURE__ */ import_react2.default.createElement(Button, { onClick: cancel }, t("cancel")), /* @__PURE__ */ import_react2.default.createElement(Button, { className: "primary", onClick: submit, disabled: !models.length && !pending }, busy ? t("saving") : t("save"))));
 }
 function Library({ data, busy, error, refresh, ...props }) {
   const { t } = props;
-  return /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment, null, /* @__PURE__ */ import_react.default.createElement("fieldset", { disabled: busy, "aria-busy": busy }, error && /* @__PURE__ */ import_react.default.createElement("div", { className: "line wrap", role: "alert" }, /* @__PURE__ */ import_react.default.createElement("span", { className: "danger grow" }, error), /* @__PURE__ */ import_react.default.createElement(Button, { onClick: refresh }, t("reload"))), data ? /* @__PURE__ */ import_react.default.createElement(Providers, { ...props, providers: data.providers, refresh }) : busy && /* @__PURE__ */ import_react.default.createElement("div", { className: "note", role: "status" }, t("loading"))));
+  return /* @__PURE__ */ import_react2.default.createElement(import_react2.default.Fragment, null, /* @__PURE__ */ import_react2.default.createElement("fieldset", { disabled: busy, "aria-busy": busy }, error && /* @__PURE__ */ import_react2.default.createElement("div", { className: "line wrap", role: "alert" }, /* @__PURE__ */ import_react2.default.createElement("span", { className: "danger grow" }, error), /* @__PURE__ */ import_react2.default.createElement(Button, { onClick: refresh }, t("reload"))), data ? /* @__PURE__ */ import_react2.default.createElement(Providers, { ...props, providers: data.providers, refresh }) : busy && /* @__PURE__ */ import_react2.default.createElement("div", { className: "note", role: "status" }, t("loading"))));
 }
 function Providers({ t, providers, presets: presets2, add, edit, update, refresh, hidden, switchView, status }) {
-  const [query, setQuery] = import_react.default.useState("");
+  const [query, setQuery] = import_react2.default.useState("");
   const catalog = new Map(presets2.map((p) => [p.id, p]));
   const mine = providers.filter((p) => !p.hidden);
   const archived = providers.filter((p) => p.hidden || p.models.some((m) => m.hidden));
@@ -9103,21 +9170,21 @@ function Providers({ t, providers, presets: presets2, add, edit, update, refresh
       ...p.models.filter((m) => !hidden || p.hidden || m.hidden).map((m) => m.id)
     );
   });
-  return /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment, null, /* @__PURE__ */ import_react.default.createElement("div", { className: "line wrap" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "line tabs", role: "group", "aria-label": t("showProviders") }, /* @__PURE__ */ import_react.default.createElement(Button, { className: "plain", "aria-pressed": !hidden, onClick: () => switchView(false) }, t("providers"), " ", mine.length), /* @__PURE__ */ import_react.default.createElement(Button, { className: "plain", "aria-pressed": hidden, onClick: () => switchView(true) }, t("hidden"), " ", archived.length)), /* @__PURE__ */ import_react.default.createElement(Button, { className: "primary", onClick: add }, /* @__PURE__ */ import_react.default.createElement(Icon, { name: "plus" }), t("addProvider"))), /* @__PURE__ */ import_react.default.createElement("div", { className: "line" }, /* @__PURE__ */ import_react.default.createElement(Search, { value: query, setValue: setQuery, label: t("find") }), /* @__PURE__ */ import_react.default.createElement(Button, { className: "plain", "aria-label": t("refresh"), title: t("refresh"), onClick: refresh }, /* @__PURE__ */ import_react.default.createElement(Icon, { name: "refresh" }))), status && /* @__PURE__ */ import_react.default.createElement("div", { className: "note", role: "status" }, status), !found.length ? /* @__PURE__ */ import_react.default.createElement("div", { className: "empty" }, /* @__PURE__ */ import_react.default.createElement(Icon, { name: "stack" }), query.trim() ? t("noneFound") : hidden ? t("noneHidden") : t("noneVisible")) : /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment, null, /* @__PURE__ */ import_react.default.createElement("div", { className: "note" }, hidden ? t("restoreHint") : t("hiddenHint")), groups(found, (p) => catalog.get(p.preset)?.group, t).map(([group, items]) => /* @__PURE__ */ import_react.default.createElement("div", { key: group }, /* @__PURE__ */ import_react.default.createElement("div", { className: "caption" }, group, " · ", items.length), items.map((p) => {
+  return /* @__PURE__ */ import_react2.default.createElement(import_react2.default.Fragment, null, /* @__PURE__ */ import_react2.default.createElement("div", { className: "line wrap" }, /* @__PURE__ */ import_react2.default.createElement("div", { className: "line tabs", role: "group", "aria-label": t("showProviders") }, /* @__PURE__ */ import_react2.default.createElement(Button, { className: "plain", "aria-pressed": !hidden, onClick: () => switchView(false) }, t("providers"), " ", mine.length), /* @__PURE__ */ import_react2.default.createElement(Button, { className: "plain", "aria-pressed": hidden, onClick: () => switchView(true) }, t("hidden"), " ", archived.length)), /* @__PURE__ */ import_react2.default.createElement(Button, { className: "primary", onClick: add }, /* @__PURE__ */ import_react2.default.createElement(Icon, { name: "plus" }), t("addProvider"))), /* @__PURE__ */ import_react2.default.createElement("div", { className: "line" }, /* @__PURE__ */ import_react2.default.createElement(Search, { value: query, setValue: setQuery, label: t("find") }), /* @__PURE__ */ import_react2.default.createElement(Button, { className: "plain", "aria-label": t("refresh"), title: t("refresh"), onClick: refresh }, /* @__PURE__ */ import_react2.default.createElement(Icon, { name: "refresh" }))), status && /* @__PURE__ */ import_react2.default.createElement("div", { className: "note", role: "status" }, status), !found.length ? /* @__PURE__ */ import_react2.default.createElement("div", { className: "empty" }, /* @__PURE__ */ import_react2.default.createElement(Icon, { name: "stack" }), query.trim() ? t("noneFound") : hidden ? t("noneHidden") : t("noneVisible")) : /* @__PURE__ */ import_react2.default.createElement(import_react2.default.Fragment, null, /* @__PURE__ */ import_react2.default.createElement("div", { className: "note" }, hidden ? t("restoreHint") : t("hiddenHint")), groups(found, (p) => catalog.get(p.preset)?.group, t).map(([group, items]) => /* @__PURE__ */ import_react2.default.createElement("div", { key: group }, /* @__PURE__ */ import_react2.default.createElement("div", { className: "caption" }, group, " · ", items.length), items.map((p) => {
     const concealed = p.models.filter((m) => m.hidden);
     const visible = p.models.filter((m) => !m.hidden);
     const partial = hidden && !p.hidden;
-    return /* @__PURE__ */ import_react.default.createElement("div", { className: "entry", key: p.id }, /* @__PURE__ */ import_react.default.createElement("div", { className: "line wrap" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "grow summary" }, /* @__PURE__ */ import_react.default.createElement("strong", null, p.name), /* @__PURE__ */ import_react.default.createElement("span", { className: "note" }, p.hidden ? t("providerHidden") : `${visible.length}/${p.models.length} ${t("visible")}`), /* @__PURE__ */ import_react.default.createElement("div", { className: "clip note" }, p.baseUrl)), /* @__PURE__ */ import_react.default.createElement("div", { className: "line" }, /* @__PURE__ */ import_react.default.createElement(Button, { onClick: () => edit(p) }, t("edit")), !partial && /* @__PURE__ */ import_react.default.createElement(Button, { className: "plain", onClick: () => update(
+    return /* @__PURE__ */ import_react2.default.createElement("div", { className: "entry", key: p.id }, /* @__PURE__ */ import_react2.default.createElement("div", { className: "line wrap" }, /* @__PURE__ */ import_react2.default.createElement("div", { className: "grow summary" }, /* @__PURE__ */ import_react2.default.createElement("strong", null, p.name), /* @__PURE__ */ import_react2.default.createElement("span", { className: "note" }, p.hidden ? t("providerHidden") : `${visible.length}/${p.models.length} ${t("visible")}`), /* @__PURE__ */ import_react2.default.createElement("div", { className: "clip note" }, p.baseUrl)), /* @__PURE__ */ import_react2.default.createElement("div", { className: "line" }, /* @__PURE__ */ import_react2.default.createElement(Button, { onClick: () => edit(p) }, t("edit")), !partial && /* @__PURE__ */ import_react2.default.createElement(Button, { className: "plain", onClick: () => update(
       { ...p, hidden: !p.hidden },
       p.hidden ? t("restored") : t("undo")
-    ) }, p.hidden ? t("restore") : t("hide")))), partial ? concealed.map((m) => /* @__PURE__ */ import_react.default.createElement("div", { className: "line", key: m.id }, /* @__PURE__ */ import_react.default.createElement("span", { className: "mono muted grow" }, m.id), /* @__PURE__ */ import_react.default.createElement(Button, { className: "plain", onClick: () => update({ ...p, models: toggleModel(p.models, m.id) }, t("modelRestored")) }, t("restoreModel")))) : /* @__PURE__ */ import_react.default.createElement("div", { className: "line wrap samples" }, p.models.map((m) => /* @__PURE__ */ import_react.default.createElement("span", { className: m.hidden ? "muted" : "", key: m.id }, m.id, m.hidden && t("hiddenTag")))));
+    ) }, p.hidden ? t("restore") : t("hide")))), partial ? concealed.map((m) => /* @__PURE__ */ import_react2.default.createElement("div", { className: "line", key: m.id }, /* @__PURE__ */ import_react2.default.createElement("span", { className: "mono muted grow" }, m.id), /* @__PURE__ */ import_react2.default.createElement(Button, { className: "plain", onClick: () => update({ ...p, models: toggleModel(p.models, m.id) }, t("modelRestored")) }, t("restoreModel")))) : /* @__PURE__ */ import_react2.default.createElement("div", { className: "line wrap samples" }, p.models.map((m) => /* @__PURE__ */ import_react2.default.createElement("span", { className: m.hidden ? "muted" : "", key: m.id }, m.id, m.hidden && t("hiddenTag")))));
   })))));
 }
 function Deck(props) {
-  const controls = import_react.default.useId();
-  const [expanded, setExpanded] = import_react.default.useState(false);
-  const [mounted, setMounted] = import_react.default.useState(false);
-  return /* @__PURE__ */ import_react.default.createElement("section", { className: "mdk" }, /* @__PURE__ */ import_react.default.createElement("style", null, styles), /* @__PURE__ */ import_react.default.createElement(
+  const controls = import_react2.default.useId();
+  const [expanded, setExpanded] = import_react2.default.useState(false);
+  const [mounted, setMounted] = import_react2.default.useState(false);
+  return /* @__PURE__ */ import_react2.default.createElement("section", { className: "mdk" }, /* @__PURE__ */ import_react2.default.createElement("style", null, styles), /* @__PURE__ */ import_react2.default.createElement(
     Button,
     {
       className: "disclosure",
@@ -9128,19 +9195,19 @@ function Deck(props) {
         setExpanded((value) => !value);
       }
     },
-    /* @__PURE__ */ import_react.default.createElement(Icon, { name: "next" }),
+    /* @__PURE__ */ import_react2.default.createElement(Icon, { name: "next" }),
     props.t("api")
-  ), /* @__PURE__ */ import_react.default.createElement("div", { id: controls, hidden: !expanded }, mounted && /* @__PURE__ */ import_react.default.createElement(ApiManager, { ...props })));
+  ), /* @__PURE__ */ import_react2.default.createElement("div", { id: controls, hidden: !expanded }, mounted && /* @__PURE__ */ import_react2.default.createElement(ApiManager, { ...props })));
 }
 function ApiManager({ t, request, presets: presets2 = [] }) {
-  const [data, setData] = import_react.default.useState(null);
-  const [hidden, setHidden] = import_react.default.useState(false);
-  const [adding, setAdding] = import_react.default.useState(false);
-  const [initial, setInitial] = import_react.default.useState(null);
-  const [busy, setBusy] = import_react.default.useState(true);
-  const [error, setError] = import_react.default.useState("");
-  const [status, setStatus] = import_react.default.useState("");
-  const active = import_react.default.useRef(false);
+  const [data, setData] = import_react2.default.useState(null);
+  const [hidden, setHidden] = import_react2.default.useState(false);
+  const [adding, setAdding] = import_react2.default.useState(false);
+  const [initial, setInitial] = import_react2.default.useState(null);
+  const [busy, setBusy] = import_react2.default.useState(true);
+  const [error, setError] = import_react2.default.useState("");
+  const [status, setStatus] = import_react2.default.useState("");
+  const active = import_react2.default.useRef(false);
   function resetMessages() {
     setError("");
     setStatus("");
@@ -9168,10 +9235,10 @@ function ApiManager({ t, request, presets: presets2 = [] }) {
     }
   }
   const refresh = () => run({ action: "list" });
-  import_react.default.useEffect(() => {
+  import_react2.default.useEffect(() => {
     refresh();
   }, []);
-  return /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment, null, initial || adding ? /* @__PURE__ */ import_react.default.createElement("fieldset", { disabled: busy, "aria-busy": busy }, initial && error.includes("配置已更新") && /* @__PURE__ */ import_react.default.createElement(Button, { onClick: refresh }, t("discard")), initial ? /* @__PURE__ */ import_react.default.createElement(
+  return /* @__PURE__ */ import_react2.default.createElement(import_react2.default.Fragment, null, initial || adding ? /* @__PURE__ */ import_react2.default.createElement("fieldset", { disabled: busy, "aria-busy": busy }, initial && error.includes("配置已更新") && /* @__PURE__ */ import_react2.default.createElement(Button, { onClick: refresh }, t("discard")), initial ? /* @__PURE__ */ import_react2.default.createElement(
     Editor,
     {
       t,
@@ -9186,7 +9253,7 @@ function ApiManager({ t, request, presets: presets2 = [] }) {
       save: (draft, key) => run(savePayload(data.revision, draft, key), t("saved")),
       remove: (id) => run({ action: "delete", id, revision: data.revision }, t("deleted"))
     }
-  ) : /* @__PURE__ */ import_react.default.createElement(
+  ) : /* @__PURE__ */ import_react2.default.createElement(
     Catalog,
     {
       t,
@@ -9194,7 +9261,7 @@ function ApiManager({ t, request, presets: presets2 = [] }) {
       cancel: () => setAdding(false),
       choose: (preset) => setInitial(newProvider(preset, data.providers))
     }
-  )) : /* @__PURE__ */ import_react.default.createElement(
+  )) : /* @__PURE__ */ import_react2.default.createElement(
     Library,
     {
       t,
@@ -9288,6 +9355,24 @@ var panelLocale = {
     apiError: "无法访问 Model Deck，请刷新页面或检查权限。",
     mountError: "订阅未加载。请检查连接和订阅插件冲突。",
     quotaError: "额度暂不可用",
+    agy_ok: "上次成功",
+    agy_running: "运行中",
+    agy_aborted: "已中止",
+    agy_error: "运行失败",
+    agyUnknown: "未知",
+    agyFailed: "请求失败，请刷新",
+    agyAvailable: "可用",
+    agyGuide: "不可用，请检查 agy 安装并在终端登录后刷新",
+    agyLogin: "登录",
+    agyQuota: "额度",
+    agyModels: "模型数",
+    agyBound: "已绑定线程",
+    agyNew: "未绑定线程",
+    agyBoundary: "本机默认登录 · 原生续聊。计划模式并非只读，CLI 可能使用自带工具，不调用 DSH 工具，不导入 DSH 历史。",
+    agyRefresh: "刷新",
+    agyReset: "重置线程",
+    agyConfirm: "断开当前模型的线程？下次对话将开启新线程。",
+    agySource: "agy · 本机默认登录 · 原生",
     sourceRowLabel: "本会话来源",
     sourceTitle: "本会话来源",
     sourceValueAuto: "自动账号池",
@@ -9340,6 +9425,24 @@ var panelLocale = {
     apiError: "Cannot reach Model Deck. Refresh or check permissions.",
     mountError: "Subscriptions unavailable. Check the connection and conflicting plugins.",
     quotaError: "Quota unavailable",
+    agy_ok: "Last turn succeeded",
+    agy_running: "Running",
+    agy_aborted: "Aborted",
+    agy_error: "Turn failed",
+    agyUnknown: "Unknown",
+    agyFailed: "Request failed. Refresh to retry.",
+    agyAvailable: "Available",
+    agyGuide: "Unavailable. Check agy installation, sign in from the terminal and refresh.",
+    agyLogin: "Login",
+    agyQuota: "Quota",
+    agyModels: "Models",
+    agyBound: "Thread linked",
+    agyNew: "No linked thread",
+    agyBoundary: "Native thread with the default local login. Plan mode is not read-only. The CLI may use its own tools, not DSH tools. DSH history is not imported.",
+    agyRefresh: "Refresh",
+    agyReset: "Reset thread",
+    agyConfirm: "Unlink this model’s thread? The next turn starts a new one.",
+    agySource: "agy · Default local login · Native",
     sourceRowLabel: "Session source",
     sourceTitle: "Session source",
     sourceValueAuto: "Account pool (auto)",
@@ -9976,7 +10079,7 @@ function createModelDeckBridge(request) {
 }
 
 // ui/ChatStatus.jsx
-var import_react3 = __toESM(require("react"), 1);
+var import_react4 = __toESM(require("react"), 1);
 
 // ui/native-session.js
 var RECEIPT_KINDS = /* @__PURE__ */ new Set(["native", "dsh"]);
@@ -10214,12 +10317,12 @@ function describeChatStatus({ snapshot, model, t }) {
 }
 
 // ui/use-model.js
-var import_react2 = __toESM(require("react"), 1);
+var import_react3 = __toESM(require("react"), 1);
 function useRawCurrentModel(models, sessionId) {
-  const modelsRef = import_react2.default.useRef(models);
+  const modelsRef = import_react3.default.useRef(models);
   modelsRef.current = models;
-  const [model, setModel] = import_react2.default.useState(null);
-  import_react2.default.useEffect(() => {
+  const [model, setModel] = import_react3.default.useState(null);
+  import_react3.default.useEffect(() => {
     let alive = true;
     let directory;
     try {
@@ -10265,17 +10368,19 @@ function useRawCurrentModel(models, sessionId) {
 
 // ui/ChatStatus.jsx
 function ChatStatus({ sessionId, rpc, models, t }) {
-  const [snapshot, setSnapshot] = import_react3.default.useState(void 0);
-  import_react3.default.useEffect(() => {
+  const model = useRawCurrentModel(models, sessionId);
+  const agy = model?.provider === "deck-agy" && !!sessionId;
+  const [snapshot, setSnapshot] = import_react4.default.useState(void 0);
+  import_react4.default.useEffect(() => {
     setSnapshot(void 0);
-    if (!sessionId || typeof rpc?.call !== "function") return;
+    if (agy || !sessionId || typeof rpc?.call !== "function") return;
     const watcher = createChatStatusWatcher({ sessionId, rpc, onChange: setSnapshot });
     return watcher.dispose;
-  }, [rpc, sessionId]);
-  const model = useRawCurrentModel(models, sessionId);
+  }, [rpc, sessionId, agy]);
+  if (agy) return /* @__PURE__ */ import_react4.default.createElement(import_react4.default.Fragment, null, /* @__PURE__ */ import_react4.default.createElement("style", null, styles2), /* @__PURE__ */ import_react4.default.createElement(Agy, { pill: true, key: JSON.stringify([sessionId, model.model]), ...{ sessionId, rpc, t }, model: model.model }));
   const view = describeChatStatus({ snapshot, model, t });
   if (!view) return null;
-  return /* @__PURE__ */ import_react3.default.createElement(
+  return /* @__PURE__ */ import_react4.default.createElement(
     "span",
     {
       className: "mdk-chat-status",
@@ -10283,8 +10388,8 @@ function ChatStatus({ sessionId, rpc, models, t }) {
       "data-tone": view.tone,
       title: view.title
     },
-    /* @__PURE__ */ import_react3.default.createElement("style", null, styles2),
-    /* @__PURE__ */ import_react3.default.createElement("span", { className: "mdk-chat-status-text", "data-tone": view.tone }, view.text)
+    /* @__PURE__ */ import_react4.default.createElement("style", null, styles2),
+    /* @__PURE__ */ import_react4.default.createElement("span", { className: "mdk-chat-status-text", "data-tone": view.tone }, view.text)
   );
 }
 var styles2 = `
@@ -10298,7 +10403,7 @@ var styles2 = `
 `;
 
 // ui/SessionSource.jsx
-var import_react4 = __toESM(require("react"), 1);
+var import_react5 = __toESM(require("react"), 1);
 
 // ui/session-source.js
 function routeProviderOf(provider) {
@@ -10311,8 +10416,8 @@ function findSessionRule(data, sessionId, provider) {
 }
 function quotaHint(account) {
   const list = Array.isArray(account?.windows) ? account.windows : [];
-  const window = list.find((item) => item && typeof item.label === "string" && percent(item.remaining));
-  return window ? `${window.label} ${percent(window.remaining)}` : null;
+  const window2 = list.find((item) => item && typeof item.label === "string" && percent(item.remaining));
+  return window2 ? `${window2.label} ${percent(window2.remaining)}` : null;
 }
 function sessionSourceState({ data, sessionId, model, native } = {}) {
   const provider = typeof model?.provider === "string" && model.provider ? model.provider : null;
@@ -10384,15 +10489,15 @@ var PANE_KEY = "model-deck-session-source";
 function SessionSourceRow({ sessionId, rpc, models, t, locked, openPane }) {
   const model = useRawCurrentModel(models, sessionId);
   const provider = model?.provider;
-  const [loaded, setLoaded] = import_react4.default.useState(null);
-  const [failed, setFailed] = import_react4.default.useState(false);
-  const [retryKey, setRetryKey] = import_react4.default.useState(0);
-  import_react4.default.useEffect(() => {
+  const [loaded, setLoaded] = import_react5.default.useState(null);
+  const [failed, setFailed] = import_react5.default.useState(false);
+  const [retryKey, setRetryKey] = import_react5.default.useState(0);
+  import_react5.default.useEffect(() => {
     let alive = true;
     const controller = new AbortController();
     setLoaded(null);
     setFailed(false);
-    if (!sessionId || typeof rpc?.call !== "function" || !provider) {
+    if (!sessionId || typeof rpc?.call !== "function" || !provider || provider === "deck-agy") {
       return () => {
         alive = false;
         controller.abort();
@@ -10408,9 +10513,10 @@ function SessionSourceRow({ sessionId, rpc, models, t, locked, openPane }) {
       controller.abort();
     };
   }, [rpc, sessionId, provider, retryKey]);
-  if (!loaded) {
+  const agy = provider === "deck-agy" && sessionId;
+  if (!loaded && !agy) {
     if (!failed || !provider || !sessionId) return null;
-    return /* @__PURE__ */ import_react4.default.createElement(
+    return /* @__PURE__ */ import_react5.default.createElement(
       "button",
       {
         type: "button",
@@ -10421,14 +10527,14 @@ function SessionSourceRow({ sessionId, rpc, models, t, locked, openPane }) {
         title: t("sourceRowLoadError"),
         onClick: () => setRetryKey((key) => key + 1)
       },
-      /* @__PURE__ */ import_react4.default.createElement("span", { className: "mdk-source-summary-label" }, t("sourceRowLabel")),
-      /* @__PURE__ */ import_react4.default.createElement("span", { className: "mdk-source-summary-value" }, t("sourceRowRetry"))
+      /* @__PURE__ */ import_react5.default.createElement("span", { className: "mdk-source-summary-label" }, t("sourceRowLabel")),
+      /* @__PURE__ */ import_react5.default.createElement("span", { className: "mdk-source-summary-value" }, t("sourceRowRetry"))
     );
   }
-  const state = sessionSourceState({ data: loaded.data, sessionId, model, native: loaded.native });
+  const state = agy ? { visible: true } : sessionSourceState({ data: loaded.data, sessionId, model, native: loaded.native });
   if (!state.visible) return null;
-  const value = sessionSourceValue(state, t);
-  return /* @__PURE__ */ import_react4.default.createElement(import_react4.default.Fragment, null, /* @__PURE__ */ import_react4.default.createElement("style", null, sourceStyles), /* @__PURE__ */ import_react4.default.createElement(
+  const value = agy ? t("agySource") : sessionSourceValue(state, t);
+  return /* @__PURE__ */ import_react5.default.createElement(import_react5.default.Fragment, null, /* @__PURE__ */ import_react5.default.createElement("style", null, sourceStyles), /* @__PURE__ */ import_react5.default.createElement(
     "button",
     {
       type: "button",
@@ -10439,9 +10545,9 @@ function SessionSourceRow({ sessionId, rpc, models, t, locked, openPane }) {
       title: t("sourceTitle"),
       onClick: () => openPane?.({ key: PANE_KEY, title: t("sourceTitle") })
     },
-    /* @__PURE__ */ import_react4.default.createElement("span", { className: "mdk-source-summary-label" }, t("sourceRowLabel")),
-    /* @__PURE__ */ import_react4.default.createElement("span", { className: "mdk-source-summary-value" }, value),
-    /* @__PURE__ */ import_react4.default.createElement("span", { className: "mdk-source-chevron", "aria-hidden": "true" }, /* @__PURE__ */ import_react4.default.createElement(
+    /* @__PURE__ */ import_react5.default.createElement("span", { className: "mdk-source-summary-label" }, t("sourceRowLabel")),
+    /* @__PURE__ */ import_react5.default.createElement("span", { className: "mdk-source-summary-value" }, value),
+    /* @__PURE__ */ import_react5.default.createElement("span", { className: "mdk-source-chevron", "aria-hidden": "true" }, /* @__PURE__ */ import_react5.default.createElement(
       "svg",
       {
         width: "12",
@@ -10453,7 +10559,7 @@ function SessionSourceRow({ sessionId, rpc, models, t, locked, openPane }) {
         strokeLinecap: "round",
         strokeLinejoin: "round"
       },
-      /* @__PURE__ */ import_react4.default.createElement("path", { d: "M6 3.5 10.5 8 6 12.5" })
+      /* @__PURE__ */ import_react5.default.createElement("path", { d: "M6 3.5 10.5 8 6 12.5" })
     ))
   ));
 }
@@ -10471,24 +10577,24 @@ function focusableRows(root) {
 function SessionSourcePane({ sessionId, rpc, models, t, locked, dismiss, reportFailure }) {
   const model = useRawCurrentModel(models, sessionId);
   const provider = model?.provider;
-  const paneRef = import_react4.default.useRef(null);
-  const mounted = import_react4.default.useRef(true);
-  const pendingRef = import_react4.default.useRef(false);
-  const [loaded, setLoaded] = import_react4.default.useState(null);
-  const [status, setStatus] = import_react4.default.useState("loading");
-  const [pending, setPending] = import_react4.default.useState(false);
-  const [error, setError] = import_react4.default.useState(null);
-  const [reloadKey, setReloadKey] = import_react4.default.useState(0);
-  import_react4.default.useEffect(() => () => {
+  const paneRef = import_react5.default.useRef(null);
+  const mounted = import_react5.default.useRef(true);
+  const pendingRef = import_react5.default.useRef(false);
+  const [loaded, setLoaded] = import_react5.default.useState(null);
+  const [status, setStatus] = import_react5.default.useState("loading");
+  const [pending, setPending] = import_react5.default.useState(false);
+  const [error, setError] = import_react5.default.useState(null);
+  const [reloadKey, setReloadKey] = import_react5.default.useState(0);
+  import_react5.default.useEffect(() => () => {
     mounted.current = false;
   }, []);
-  import_react4.default.useEffect(() => {
+  import_react5.default.useEffect(() => {
     let alive = true;
     const controller = new AbortController();
     setLoaded(null);
     setStatus("loading");
     setError(null);
-    if (!sessionId || typeof rpc?.call !== "function" || !provider) {
+    if (!sessionId || typeof rpc?.call !== "function" || !provider || provider === "deck-agy") {
       return () => {
         alive = false;
         controller.abort();
@@ -10506,22 +10612,22 @@ function SessionSourcePane({ sessionId, rpc, models, t, locked, dismiss, reportF
       controller.abort();
     };
   }, [rpc, sessionId, provider, reloadKey]);
-  const state = import_react4.default.useMemo(() => {
+  const state = import_react5.default.useMemo(() => {
     if (!loaded || !model?.provider || !model?.model) return null;
     return sessionSourceState({ data: loaded.data, sessionId, model, native: loaded.native });
   }, [loaded, sessionId, model]);
-  const fail = import_react4.default.useCallback((message) => {
+  const fail = import_react5.default.useCallback((message) => {
     if (mounted.current) setError(message);
     try {
       reportFailure?.(message);
     } catch {
     }
   }, [reportFailure]);
-  const finish = import_react4.default.useCallback(() => {
+  const finish = import_react5.default.useCallback(() => {
     pendingRef.current = false;
     if (mounted.current) setPending(false);
   }, []);
-  const setNativeSnapshot = import_react4.default.useCallback((next) => {
+  const setNativeSnapshot = import_react5.default.useCallback((next) => {
     setLoaded((prev) => prev ? { ...prev, native: next } : prev);
   }, []);
   async function setNativeMode(enabled) {
@@ -10691,7 +10797,8 @@ function SessionSourcePane({ sessionId, rpc, models, t, locked, dismiss, reportF
   const modelLabel = modelLabelOf(model);
   const autoFocusKey = !ready ? null : state.selection === "native" ? "native" : state.selection === "locked" ? `account:${state.lockedAccountId}` : "auto";
   const busy = pending || locked === true;
-  return /* @__PURE__ */ import_react4.default.createElement("div", { ref: paneRef, className: "mdk-source-pane", tabIndex: -1, autoFocus: true, onKeyDown }, /* @__PURE__ */ import_react4.default.createElement("style", null, sourceStyles), /* @__PURE__ */ import_react4.default.createElement("div", { className: "mdk-source-head" }, /* @__PURE__ */ import_react4.default.createElement("div", { className: "mdk-source-title" }, modelLabel ? t("sourceCurrentModel", { model: modelLabel }) : t("sourceRowLabel")), /* @__PURE__ */ import_react4.default.createElement("div", { className: "mdk-source-note" }, t("sourceScopeNote"))), status === "loading" && /* @__PURE__ */ import_react4.default.createElement("div", { className: "mdk-source-status", role: "status" }, t("sourceLoading")), status === "error" && /* @__PURE__ */ import_react4.default.createElement("div", { className: "mdk-source-alert", role: "alert" }, /* @__PURE__ */ import_react4.default.createElement("span", null, t("sourceLoadError")), " ", /* @__PURE__ */ import_react4.default.createElement(
+  if (provider === "deck-agy" && sessionId) return /* @__PURE__ */ import_react5.default.createElement("div", { ref: paneRef, className: "mdk-source-pane", tabIndex: -1, onKeyDown }, /* @__PURE__ */ import_react5.default.createElement("style", null, sourceStyles), /* @__PURE__ */ import_react5.default.createElement(Agy, { key: JSON.stringify([sessionId, model.model]), ...{ sessionId, rpc, t, locked }, model: model.model }), /* @__PURE__ */ import_react5.default.createElement("button", { type: "button", "data-model-deck-source-back": "", onClick: () => dismiss?.() }, t("sourceBack")));
+  return /* @__PURE__ */ import_react5.default.createElement("div", { ref: paneRef, className: "mdk-source-pane", tabIndex: -1, autoFocus: true, onKeyDown }, /* @__PURE__ */ import_react5.default.createElement("style", null, sourceStyles), /* @__PURE__ */ import_react5.default.createElement("div", { className: "mdk-source-head" }, /* @__PURE__ */ import_react5.default.createElement("div", { className: "mdk-source-title" }, modelLabel ? t("sourceCurrentModel", { model: modelLabel }) : t("sourceRowLabel")), /* @__PURE__ */ import_react5.default.createElement("div", { className: "mdk-source-note" }, t("sourceScopeNote"))), status === "loading" && /* @__PURE__ */ import_react5.default.createElement("div", { className: "mdk-source-status", role: "status" }, t("sourceLoading")), status === "error" && /* @__PURE__ */ import_react5.default.createElement("div", { className: "mdk-source-alert", role: "alert" }, /* @__PURE__ */ import_react5.default.createElement("span", null, t("sourceLoadError")), " ", /* @__PURE__ */ import_react5.default.createElement(
     "button",
     {
       type: "button",
@@ -10701,7 +10808,7 @@ function SessionSourcePane({ sessionId, rpc, models, t, locked, dismiss, reportF
       onClick: () => setReloadKey((key) => key + 1)
     },
     t("retry")
-  )), status === "ready" && !state && /* @__PURE__ */ import_react4.default.createElement("div", { className: "mdk-source-status", role: "status" }, t("sourceNoModel")), ready && /* @__PURE__ */ import_react4.default.createElement(import_react4.default.Fragment, null, state.lockedStale && /* @__PURE__ */ import_react4.default.createElement("p", { className: "mdk-source-warning", role: "status" }, t("sourceStale")), error && /* @__PURE__ */ import_react4.default.createElement("p", { className: "mdk-source-alert", role: "alert" }, error), /* @__PURE__ */ import_react4.default.createElement(
+  )), status === "ready" && !state && /* @__PURE__ */ import_react5.default.createElement("div", { className: "mdk-source-status", role: "status" }, t("sourceNoModel")), ready && /* @__PURE__ */ import_react5.default.createElement(import_react5.default.Fragment, null, state.lockedStale && /* @__PURE__ */ import_react5.default.createElement("p", { className: "mdk-source-warning", role: "status" }, t("sourceStale")), error && /* @__PURE__ */ import_react5.default.createElement("p", { className: "mdk-source-alert", role: "alert" }, error), /* @__PURE__ */ import_react5.default.createElement(
     "button",
     {
       type: "button",
@@ -10715,12 +10822,12 @@ function SessionSourcePane({ sessionId, rpc, models, t, locked, dismiss, reportF
         void commit("");
       }
     },
-    /* @__PURE__ */ import_react4.default.createElement("span", { className: "mdk-source-check", "aria-hidden": "true" }, state.selection === "auto" ? "✓" : ""),
-    /* @__PURE__ */ import_react4.default.createElement("span", { className: "mdk-source-option-copy" }, /* @__PURE__ */ import_react4.default.createElement("span", { className: "mdk-source-option-label" }, t("sourceAuto")), /* @__PURE__ */ import_react4.default.createElement("span", { className: "mdk-source-option-hint" }, t("sourceAutoHint")))
+    /* @__PURE__ */ import_react5.default.createElement("span", { className: "mdk-source-check", "aria-hidden": "true" }, state.selection === "auto" ? "✓" : ""),
+    /* @__PURE__ */ import_react5.default.createElement("span", { className: "mdk-source-option-copy" }, /* @__PURE__ */ import_react5.default.createElement("span", { className: "mdk-source-option-label" }, t("sourceAuto")), /* @__PURE__ */ import_react5.default.createElement("span", { className: "mdk-source-option-hint" }, t("sourceAutoHint")))
   ), state.accounts.map((account) => {
     const checked = state.selection === "locked" && state.lockedAccountId === account.id;
     const hint = quotaHint(account);
-    return /* @__PURE__ */ import_react4.default.createElement(
+    return /* @__PURE__ */ import_react5.default.createElement(
       "button",
       {
         type: "button",
@@ -10735,10 +10842,10 @@ function SessionSourcePane({ sessionId, rpc, models, t, locked, dismiss, reportF
           void commit(account.id);
         }
       },
-      /* @__PURE__ */ import_react4.default.createElement("span", { className: "mdk-source-check", "aria-hidden": "true" }, checked ? "✓" : ""),
-      /* @__PURE__ */ import_react4.default.createElement("span", { className: "mdk-source-option-copy" }, /* @__PURE__ */ import_react4.default.createElement("span", { className: "mdk-source-option-label" }, account.label || t("sourceAccountGone")), hint && /* @__PURE__ */ import_react4.default.createElement("span", { className: "mdk-source-option-hint" }, hint))
+      /* @__PURE__ */ import_react5.default.createElement("span", { className: "mdk-source-check", "aria-hidden": "true" }, checked ? "✓" : ""),
+      /* @__PURE__ */ import_react5.default.createElement("span", { className: "mdk-source-option-copy" }, /* @__PURE__ */ import_react5.default.createElement("span", { className: "mdk-source-option-label" }, account.label || t("sourceAccountGone")), hint && /* @__PURE__ */ import_react5.default.createElement("span", { className: "mdk-source-option-hint" }, hint))
     );
-  }), state.nativeAvailable && /* @__PURE__ */ import_react4.default.createElement(
+  }), state.nativeAvailable && /* @__PURE__ */ import_react5.default.createElement(
     "button",
     {
       type: "button",
@@ -10752,9 +10859,9 @@ function SessionSourcePane({ sessionId, rpc, models, t, locked, dismiss, reportF
         void chooseNative();
       }
     },
-    /* @__PURE__ */ import_react4.default.createElement("span", { className: "mdk-source-check", "aria-hidden": "true" }, state.selection === "native" ? "✓" : ""),
-    /* @__PURE__ */ import_react4.default.createElement("span", { className: "mdk-source-option-copy" }, /* @__PURE__ */ import_react4.default.createElement("span", { className: "mdk-source-option-label" }, t("sourceNative")), /* @__PURE__ */ import_react4.default.createElement("span", { className: "mdk-source-option-hint" }, t("sourceNativeHint")))
-  )), /* @__PURE__ */ import_react4.default.createElement("hr", { className: "mdk-source-divider" }), /* @__PURE__ */ import_react4.default.createElement(
+    /* @__PURE__ */ import_react5.default.createElement("span", { className: "mdk-source-check", "aria-hidden": "true" }, state.selection === "native" ? "✓" : ""),
+    /* @__PURE__ */ import_react5.default.createElement("span", { className: "mdk-source-option-copy" }, /* @__PURE__ */ import_react5.default.createElement("span", { className: "mdk-source-option-label" }, t("sourceNative")), /* @__PURE__ */ import_react5.default.createElement("span", { className: "mdk-source-option-hint" }, t("sourceNativeHint")))
+  )), /* @__PURE__ */ import_react5.default.createElement("hr", { className: "mdk-source-divider" }), /* @__PURE__ */ import_react5.default.createElement(
     "button",
     {
       type: "button",
@@ -11018,7 +11125,7 @@ var presets = [
 
 // ui/main.jsx
 var DEGRADED_STYLE = { fontSize: "12px", opacity: 0.72, padding: "1px 8px", whiteSpace: "nowrap" };
-var BadgeErrorBoundary = class extends import_react5.default.Component {
+var BadgeErrorBoundary = class extends import_react6.default.Component {
   constructor(props) {
     super(props);
     this.state = { failed: false };
@@ -11028,7 +11135,7 @@ var BadgeErrorBoundary = class extends import_react5.default.Component {
   }
   render() {
     if (this.state.failed) {
-      return /* @__PURE__ */ import_react5.default.createElement(
+      return /* @__PURE__ */ import_react6.default.createElement(
         "span",
         {
           className: "mdk-quota-degraded",
@@ -11044,9 +11151,9 @@ var BadgeErrorBoundary = class extends import_react5.default.Component {
 };
 function wrapBadge(Component, badgeState, t) {
   return function GuardedSubscriptionUsageBadge(props) {
-    const [status, setStatus] = import_react5.default.useState(() => badgeState.get());
-    import_react5.default.useEffect(() => badgeState.subscribe(setStatus), []);
-    return /* @__PURE__ */ import_react5.default.createElement(BadgeErrorBoundary, { t }, /* @__PURE__ */ import_react5.default.createElement(Component, { ...props }), status.degraded && status.showFallback && /* @__PURE__ */ import_react5.default.createElement(
+    const [status, setStatus] = import_react6.default.useState(() => badgeState.get());
+    import_react6.default.useEffect(() => badgeState.subscribe(setStatus), []);
+    return /* @__PURE__ */ import_react6.default.createElement(BadgeErrorBoundary, { t }, /* @__PURE__ */ import_react6.default.createElement(Component, { ...props }), status.degraded && status.showFallback && /* @__PURE__ */ import_react6.default.createElement(
       "span",
       {
         className: "mdk-quota-degraded",
@@ -11087,7 +11194,7 @@ var main_default = {
       wrapBadge: (Component, state) => wrapBadge(Component, state, t),
       modelDeck,
       wrapPage: (Accounts) => function Subscriptions(props) {
-        return /* @__PURE__ */ import_react5.default.createElement(Accounts, { ...props, accountExtras: /* @__PURE__ */ import_react5.default.createElement(Deck, { t: apiText, request, presets }) });
+        return /* @__PURE__ */ import_react6.default.createElement(Accounts, { ...props, usageExtras: /* @__PURE__ */ import_react6.default.createElement(Agy, { rpc: ctx.get("connection")?.rpc, t }), accountExtras: /* @__PURE__ */ import_react6.default.createElement(Deck, { t: apiText, request, presets }) });
       }
     });
     let disposed = false;

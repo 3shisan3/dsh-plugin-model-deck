@@ -138,7 +138,8 @@ test('Subscriptions mounts only usage dashboard and account management; model me
   assert.equal(usage.querySelectorAll('[role=switch]').length, 0)
   assert.ok(management.contains(button('自定义 API')), 'custom API stays folded under Account management')
   assert.equal(management.querySelector('.mdk-routing'), null)
-  assert.equal(calls.length, 0, 'no native/routing calls from Subscriptions')
+  assert.deepEqual(calls, [{ channel: '/model-deck', method: 'agy', action: 'status' }],
+    'only cached CLI quota is read without a session from Subscriptions')
 
   await click(button('账号管理'))
   assert.equal(usage.hidden, true)
@@ -168,7 +169,8 @@ test('Subscriptions mounts only usage dashboard and account management; model me
   assert.ok(!editor.hidden && button('保存', editor))
   assert.equal(actions.filter(action => action === 'list').length, 1)
   await click(button('用量看板'))
-  assert.equal(calls.length, 0, 'only read-only status polling may touch RPC, never routing writes from Subscriptions')
+  for (const call of calls) assert.deepEqual(call, { channel: '/model-deck', method: 'agy', action: 'status' },
+    'tab changes should not write routes or re-run CLI discovery')
 
   language = 'en'
   await render()

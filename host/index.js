@@ -1,6 +1,7 @@
 import {apiFallback,validWindow} from './capacity.js'
 import * as llm from '@deepseek-ai/dsh-llm'
 import { registerNative } from './native.js'
+import { registerAgy } from './agy-host.js'
 import {installSubscriptions} from './subscriptions.js'
 import { streamChat } from './chat.js'
 import { recordKey, change, decode, publicState, InputError } from './store.js'
@@ -60,7 +61,17 @@ export async function apply(ctx) {
   }
   const subscriptions = await installSubscriptions(ctx)
   const { mode } = await subscriptions({ action: 'subscriptions-mode' })
-  if (mode === 'embedded') registerNative(ctx, llm.isAgentLoopRequest)
+  let native
+  if (mode === 'embedded') registerNative(ctx, llm.isAgentLoopRequest, undefined, (scope, handle) => {
+    native = handle
+    scope.effect(() => () => { if (native === handle) native = undefined })
+  })
+  ctx.inject(['connection', 'sessions'], scope => {
+    if (!scope.connection?.rpc?.handle || !scope.sessions) return
+    registerAgy(scope, llm, undefined, (...args) => native?.(...args) ?? {
+      ok: false, error: { code: 'model-deck/native', message: '原生通道不可用。', details: {} },
+    })
+  })
   async function manage(cmd) {
     if (['codex-status','codex-refresh','codex-visibility','subscriptions-mode','subscription-status','subscription-refresh','subscription-visibility','subscription-provider-visibility','subscription-provider-list'].includes(cmd?.action)) return subscriptions(cmd)
     let state, previous

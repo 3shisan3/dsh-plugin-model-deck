@@ -2,7 +2,7 @@
 
 [简体中文](README.md) · English
 
-Connect an API or sign in with an existing subscription in DeepSeek Harness Web. You can use either option on its own.
+Use custom APIs, subscriptions, or the local Antigravity CLI independently in DeepSeek Harness Web.
 
 | What you want to do | Where to go |
 | --- | --- |
@@ -38,6 +38,14 @@ Supported providers: Codex, Claude, Grok, GitHub Copilot, and Google AI Ultra.
 2. Turn on **Show in model selector**, then choose the model in chat.
 3. Check your quota on the usage dashboard or beside the chat input. Use the gear in the upper right to change preferences.
 
+## 0.5.0 · Local Antigravity CLI (`deck-agy`)
+
+1. Sign in to `agy` on the DSH host before starting DSH. This independent channel uses the CLI’s default login, not the subscription pool or Google AI Ultra.
+2. Choose a `deck-agy` model in the main chat model picker. Status uses cached discovery results. Refresh to discover models again after changing the CLI or login.
+3. Continue with the same DSH session and model. To start fresh, stop the current request and reset that pair’s binding. Reset does not erase CLI or provider history.
+
+**Before sending:** A listed model proves neither paid access nor availability. The CLI may send your input to an external service and consume quota or incur charges. Token and cost savings are not guaranteed. Send only authorized content. Only direct plain text from the main chat is supported. Existing chats and DSH tools are not passed through. CLI plan mode is not a read-only sandbox and may use built-in tools. Refresh the Usage dashboard to check remaining quota and reset times reported by the CLI. Missing values are unknown.
+
 ## 0.4.4 Changes & Migration
 
 - **Session source moved into the model menu (0.4.4)**: Account locking and the **Local Codex native chat (read-only)** option are no longer on the Subscriptions page; both now live under the **Session source** row at the bottom of the main chat's current model menu. The status bar below the main chat input is now a read-only indicator and no longer links back to Subscriptions.
@@ -46,7 +54,7 @@ Supported providers: Codex, Claude, Grok, GitHub Copilot, and Google AI Ultra.
 
 ## Session source and native chat
 
-Open the current model menu in the main chat and click the bottom **Session source** row (shown only when the current model has an eligible account pool, is a Codex model, or already has a session lock or native setting). Choose one execution source for the current session:
+Open the current model menu in the main chat and click the bottom **Session source** row (shown when the current model has an eligible account pool, is a Codex or `deck-agy` model, or already has a session lock or native setting). Choose one execution source for the current session:
 
 - **Account pool (auto)** (default): Schedules automatically from the account pool by quota and stickiness without locking an account, and never combines plans. Two or more pooled accounts allow fallback, without guaranteeing immediate availability. Legacy workspace/task rules do not override this option. Only use accounts permitted by your provider.
 - **Specific pooled account**: Pick one account from the current model's provider pool that supports the model, locking it for this session only. Locking applies to subscription chat models—not standalone tools such as image generation or local Codex native chat. If a locked account becomes unavailable or no longer applies to the model, Model Deck will not silently borrow another account; pick another account or switch back to **Account pool (auto)**.
@@ -97,13 +105,13 @@ The status bar below the main chat input is now a **read-only indicator** (no lo
 
 ```bash
 npm install --legacy-peer-deps && npm run build && npm pack --ignore-scripts
-DSH_ROOT=/path/to/dsh npm test  # 170 offline tests under DSH_ROOT
+DSH_ROOT=/path/to/dsh npm test  # offline tests under DSH_ROOT
 DSH_ROOT=/path/to/dsh npm run integration
 DSH_ROOT=/path/to/dsh node scripts/check-compaction.mjs
 DSH_ROOT=/path/to/dsh node scripts/check-subscription.mjs
 ```
 
-Offline tests (170 under `DSH_ROOT`) and integration checks use in-memory credentials and mock transports (no real network/inference). Layout: [catalog.js](catalog.js), [ui](ui), [host](host), [vendor/subscriptions](vendor/subscriptions).
+Offline tests and integration checks use in-memory credentials and mock transports (no real network/inference). Layout: [catalog.js](catalog.js), [ui](ui), [host](host), [vendor/subscriptions](vendor/subscriptions).
 
 </details>
 
