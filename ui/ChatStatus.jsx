@@ -1,3 +1,4 @@
+import { Agy } from './Agy.jsx'
 import React from 'react'
 import { createChatStatusWatcher, describeChatStatus } from './chat-status.js'
 import { useRawCurrentModel } from './use-model.js'
@@ -5,14 +6,16 @@ import { useRawCurrentModel } from './use-model.js'
 // A read-only status pill in the main-chat composer dock. It never navigates
 // or writes; source changes live in the model menu's "Session source" pane.
 export default function ChatStatus({ sessionId, rpc, models, t }) {
+  const model = useRawCurrentModel(models, sessionId)
+  const agy = model?.provider === 'deck-agy' && !!sessionId
   const [snapshot, setSnapshot] = React.useState(undefined)
   React.useEffect(() => {
     setSnapshot(undefined)
-    if (!sessionId || typeof rpc?.call !== 'function') return
+    if (agy || !sessionId || typeof rpc?.call !== 'function') return
     const watcher = createChatStatusWatcher({ sessionId, rpc, onChange: setSnapshot })
     return watcher.dispose
-  }, [rpc, sessionId])
-  const model = useRawCurrentModel(models, sessionId)
+  }, [rpc, sessionId, agy])
+  if (agy) return <><style>{styles}</style><Agy pill key={JSON.stringify([sessionId, model.model])} {...{ sessionId, rpc, t }} model={model.model} /></>
   const view = describeChatStatus({ snapshot, model, t })
   if (!view) return null
   return <span className="mdk-chat-status" data-model-deck-native-status={view.kind}

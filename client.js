@@ -3868,8 +3868,25 @@ function diagBadgeClass(tone) {
     return `dsh-codex-badge dsh-codex-badge-diag-${tone}`;
   return "dsh-codex-badge";
 }
-function ProviderAccountManager({ provider, name, accountsVersion, statusAccounts, onAddWorkspace, onRefreshStatus, rpc, t, onClose }) {
+function useManagerDialog() {
   const dialog = (0, import_react8.useRef)(null);
+  const alive = (0, import_react8.useRef)(true);
+  (0, import_react8.useEffect)(() => {
+    alive.current = true;
+    const element = dialog.current;
+    const previous = document.activeElement;
+    element.showModal();
+    return () => {
+      alive.current = false;
+      element.close();
+      if (previous instanceof HTMLElement && previous.isConnected)
+        previous.focus();
+    };
+  }, []);
+  return { dialog, alive };
+}
+function ProviderAccountManager({ provider, name, accountsVersion, statusAccounts, onAddWorkspace, onRefreshStatus, rpc, t, onClose }) {
+  const { dialog, alive } = useManagerDialog();
   const title = (0, import_react8.useId)();
   const description = (0, import_react8.useId)();
   const cacheTtlId = (0, import_react8.useId)();
@@ -3908,7 +3925,6 @@ function ProviderAccountManager({ provider, name, accountsVersion, statusAccount
   const [defaultErrors, setDefaultErrors] = (0, import_react8.useState)({});
   const [addWorkspaceBusy, setAddWorkspaceBusy] = (0, import_react8.useState)(false);
   const [addWorkspaceError, setAddWorkspaceError] = (0, import_react8.useState)("");
-  const alive = (0, import_react8.useRef)(true);
   (0, import_react8.useEffect)(() => {
     setDefaultOverride(void 0);
   }, [statusAccounts, catalog]);
@@ -4019,18 +4035,6 @@ function ProviderAccountManager({ provider, name, accountsVersion, statusAccount
         setDiagLoading((prev) => ({ ...prev, [accountKey]: false }));
     }
   }
-  (0, import_react8.useEffect)(() => {
-    alive.current = true;
-    const element = dialog.current;
-    const previous = document.activeElement;
-    element.showModal();
-    return () => {
-      alive.current = false;
-      element.close();
-      if (previous instanceof HTMLElement && previous.isConnected)
-        previous.focus();
-    };
-  }, []);
   function applyCatalog(data) {
     if (!initialized.current) {
       setDisplayName(data.settings.displayName ?? "");
@@ -4451,7 +4455,7 @@ var styles5 = {
     background: "transparent",
     color: "var(--dsw-alias-label-primary)"
   },
-  switchOn: { borderColor: "var(--dsw-alias-border-selected, var(--dsw-alias-state-business-primary))" },
+  switchOn: { border: "0.5px solid var(--dsw-alias-border-selected, var(--dsw-alias-state-business-primary))" },
   error: {
     margin: 0,
     fontSize: 12,
@@ -5100,6 +5104,15 @@ function SubscriptionsSection(props) {
   const quotaMode = useQuotaDisplayMode();
   const quotaNow = useQuotaClock();
   const displayPref = useProviderCardDisplay();
+  const [order, setOrder] = (0, import_react12.useState)(() => {
+    try {
+      const ids2 = JSON.parse(localStorage.getItem("model-deck.provider-order"));
+      return Array.isArray(ids2) ? ids2 : [];
+    } catch {
+      return [];
+    }
+  });
+  const drag = (0, import_react12.useRef)(null);
   const displayPanelId = (0, import_react12.useId)();
   const accountsSectionId = (0, import_react12.useId)();
   const [displayPanelOpen, setDisplayPanelOpen] = (0, import_react12.useState)(false);
@@ -5690,6 +5703,63 @@ function SubscriptionsSection(props) {
       void loadUsage("codex", account.key, true);
     }, children: isLoadingUsage ? t("codexDiagRefreshing") : t("codexDiagRefresh") })] }), (0, import_jsx_runtime13.jsx)("p", { style: styles6.statusLine, children: t(codexDiag.summaryKey) }), codexDiag.detail !== void 0 && (0, import_jsx_runtime13.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 4 }, children: [(0, import_jsx_runtime13.jsx)("span", { style: styles6.statusLine, children: t("codexDiagDetailLabel") }), (0, import_jsx_runtime13.jsx)("p", { className: "dsh-codex-diag-detail", children: codexDiag.detail })] }), (0, import_jsx_runtime13.jsx)("p", { style: styles6.statusLine, children: t(codexDiag.inferenceNoteKey) })] })] })] }, account.key);
   };
+  const agy = props.agy;
+  const ids = partition.visible.map((p) => p.id);
+  if (agy) ids.push("deck-agy");
+  const connected = (id) => id === "deck-agy" ? !!agy.connected : hasAccount(statuses[id]);
+  const rank = (id) => order.includes(id) ? order.indexOf(id) : order.length + Number(!connected(id));
+  ids.sort((a, b) => rank(a) - rank(b));
+  function handle(id, name) {
+    const from = ids.indexOf(id);
+    const title = name + (agy?.en ? " · Drag or use ↑ ↓ to reorder" : " · 上下拖动或按 ↑ ↓ 排序");
+    function move(to, button) {
+      if (to < 0 || to >= ids.length || to === from) return;
+      const next = ids.slice();
+      next.splice(from, 1);
+      next.splice(to, 0, id);
+      const saved = next.concat(order.filter((key) => !ids.includes(key) && PROVIDERS.some((p) => p.id === key)));
+      setOrder(saved);
+      try {
+        localStorage.setItem("model-deck.provider-order", JSON.stringify(saved));
+      } catch {
+        setDisplayStorageWarn(true);
+      }
+      requestAnimationFrame(() => button.focus());
+    }
+    return (0, import_jsx_runtime13.jsx)("button", {
+      type: "button",
+      title,
+      "aria-label": title,
+      "data-provider-handle": id,
+      style: { cursor: "grab", touchAction: "none", padding: 2, minWidth: 24, height: 26, color: "inherit", background: "transparent" },
+      onKeyDown(e) {
+        if (!["ArrowUp", "ArrowDown"].includes(e.key)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        move(from + (e.key === "ArrowUp" ? -1 : 1), e.currentTarget);
+      },
+      onPointerDown(e) {
+        if (e.button !== 0) return;
+        e.currentTarget.setPointerCapture?.(e.pointerId);
+        drag.current = e.pointerId;
+      },
+      onLostPointerCapture() {
+        drag.current = null;
+      },
+      onPointerCancel() {
+        drag.current = null;
+      },
+      onPointerUp(e) {
+        if (drag.current !== e.pointerId) return;
+        drag.current = null;
+        const grid = e.currentTarget.closest(".dsh-subscriptions-providers-grid");
+        const cards = [...grid.children];
+        const to = cards.findIndex((card) => e.clientY <= card.getBoundingClientRect().bottom);
+        move(to < 0 ? cards.length - 1 : to, e.currentTarget);
+      },
+      children: "⠿"
+    });
+  }
   const providerCards = partition.visible.map(({ id, name }) => {
     const status = statuses[id];
     const busy = status?.busy === true;
@@ -5711,7 +5781,7 @@ function SubscriptionsSection(props) {
         cardRefs.current[id] = node;
       else
         delete cardRefs.current[id];
-    }, "data-subscription-provider": id, className: "dsh-subscription-settings-card dsh-subscription-provider-card", style: styles6.card, tabIndex: -1, children: [(0, import_jsx_runtime13.jsxs)("div", { className: "dsh-subscription-provider-header", children: [(0, import_jsx_runtime13.jsxs)("div", { className: "dsh-subscription-provider-identity", children: [(0, import_jsx_runtime13.jsxs)("div", { style: { ...styles6.cardHeader, flexWrap: "wrap" }, children: [(0, import_jsx_runtime13.jsx)("span", { style: { ...styles6.dot, background: dotColor(status) } }), (0, import_jsx_runtime13.jsx)("span", { style: styles6.name, children: status?.displayName || name }), status?.displayName && (0, import_jsx_runtime13.jsx)("small", { style: styles6.statusLine, children: name }), (0, import_jsx_runtime13.jsx)(ClientVersionTag, { clientVersion: status?.clientVersion, t })] }), (0, import_jsx_runtime13.jsx)("p", { style: styles6.statusLine, children: statusText(t, status) })] }), (0, import_jsx_runtime13.jsxs)("div", { className: "dsh-subscription-provider-actions", children: [!busy && accounts.length === 0 && (0, import_jsx_runtime13.jsx)("button", { type: "button", onClick: () => {
+    }, "data-provider-id": id, "data-subscription-provider": id, className: "dsh-subscription-settings-card dsh-subscription-provider-card", style: styles6.card, tabIndex: -1, children: [(0, import_jsx_runtime13.jsxs)("div", { className: "dsh-subscription-provider-header", children: [(0, import_jsx_runtime13.jsxs)("div", { className: "dsh-subscription-provider-identity", children: [(0, import_jsx_runtime13.jsxs)("div", { style: { ...styles6.cardHeader, flexWrap: "wrap" }, children: [handle(id, name), (0, import_jsx_runtime13.jsx)("span", { style: { ...styles6.dot, background: dotColor(status) } }), (0, import_jsx_runtime13.jsx)("span", { style: styles6.name, children: status?.displayName || name }), status?.displayName && (0, import_jsx_runtime13.jsx)("small", { style: styles6.statusLine, children: name }), (0, import_jsx_runtime13.jsx)(ClientVersionTag, { clientVersion: status?.clientVersion, t })] }), (0, import_jsx_runtime13.jsx)("p", { style: styles6.statusLine, children: statusText(t, status) })] }), (0, import_jsx_runtime13.jsxs)("div", { className: "dsh-subscription-provider-actions", children: [!busy && accounts.length === 0 && (0, import_jsx_runtime13.jsx)("button", { type: "button", onClick: () => {
       void login(id);
     }, children: t("login") }), !busy && accounts.length > 0 && id === "claude" && (0, import_jsx_runtime13.jsxs)(import_jsx_runtime13.Fragment, { children: [(0, import_jsx_runtime13.jsxs)("div", { className: "dsh-subscription-add-account", children: [(0, import_jsx_runtime13.jsx)(SettingHelp, { title: t("addAccountOAuth"), hint: t("addAccountHint"), t }), (0, import_jsx_runtime13.jsxs)("button", { type: "button", onClick: () => {
       void login(id, "oauth");
@@ -5766,7 +5836,7 @@ function SubscriptionsSection(props) {
         usageErrors,
         t
       });
-      return (0, import_jsx_runtime13.jsxs)("div", { className: "dsh-subscription-account-group", "data-account-group": group.id, "data-codex-email-group": isMultiCodexGroup ? "true" : void 0, "data-account-count": group.accounts.length, "data-expanded": isExpanded ? "true" : "false", children: [(0, import_jsx_runtime13.jsxs)("button", { type: "button", className: "dsh-subscription-account-summary", "data-account-toggle": group.id, "aria-expanded": isExpanded, "aria-controls": bodyId, onClick: () => toggleAccountGroup(groupKey), children: [(0, import_jsx_runtime13.jsxs)("span", { className: "dsh-subscription-account-summary-main", children: [(0, import_jsx_runtime13.jsx)("span", { className: "dsh-subscription-account-summary-name", children: summaryTitle }), (0, import_jsx_runtime13.jsxs)("span", { className: "dsh-codex-badges", children: [isMultiCodexGroup && (0, import_jsx_runtime13.jsx)("span", { className: "dsh-codex-badge dsh-codex-badge-muted", "data-codex-auth-count": group.accounts.length, children: translateCodexCopy(t, "codexGroupAuthCount", { count: group.accounts.length }) }), summaryPlans.map((planLabel, pIdx) => (0, import_jsx_runtime13.jsx)("span", { className: "dsh-codex-badge dsh-codex-badge-plan", "data-account-summary-plan": "true", children: planLabel }, `${planLabel}-${pIdx}`)), group.hasDefault && (0, import_jsx_runtime13.jsx)("span", { className: "dsh-codex-badge dsh-codex-badge-default", "data-account-summary-default": "true", children: t("defaultBadge") }), anomalySummary && (0, import_jsx_runtime13.jsx)("span", { className: diagBadgeClass2(anomalySummary.tone), "data-account-anomaly-summary": anomalySummary.code, children: anomalySummary.text })] })] }), (0, import_jsx_runtime13.jsxs)("span", { className: "dsh-subscription-account-summary-chevron", "aria-hidden": "true", children: [isExpanded ? t("modelsCollapse") : t("modelsExpand"), (0, import_jsx_runtime13.jsx)("svg", { width: "12", height: "12", viewBox: "0 0 16 16", children: (0, import_jsx_runtime13.jsx)("path", { d: "m4 6 4 4 4-4", fill: "none", stroke: "currentColor", strokeWidth: "1.5", strokeLinecap: "round", strokeLinejoin: "round" }) })] })] }), isExpanded && (0, import_jsx_runtime13.jsx)("div", { id: bodyId, className: "dsh-subscription-account-details", "data-account-group-body": group.id, children: group.accounts.map((account) => renderAccountDetailRow(id, name, account)) })] }, group.id);
+      return (0, import_jsx_runtime13.jsxs)("div", { className: "dsh-subscription-account-group", "data-account-group": group.id, "data-codex-email-group": isMultiCodexGroup ? "true" : void 0, "data-account-count": group.accounts.length, "data-expanded": isExpanded ? "true" : "false", children: [accountToggle(group, groupKey, bodyId, isExpanded, summaryTitle, isMultiCodexGroup, summaryPlans, anomalySummary), isExpanded && (0, import_jsx_runtime13.jsx)("div", { id: bodyId, className: "dsh-subscription-account-details", "data-account-group-body": group.id, children: group.accounts.map((account) => renderAccountDetailRow(id, name, account)) })] }, group.id);
     }), id === "codex" && (0, import_jsx_runtime13.jsxs)("details", { className: "dsh-codex-workspace-guide", open: busy ? true : void 0, children: [(0, import_jsx_runtime13.jsx)("summary", { className: "dsh-codex-workspace-guide-summary", children: codexSameEmail ? translateCodexCopy(t, "codexSameEmailSummary", { count: codexSameEmailCount }) : translateCodexCopy(t, "codexWorkspaceGuideSummary") }), (0, import_jsx_runtime13.jsxs)("div", { role: "note", className: "dsh-codex-workspace-guide-body", children: [codexSameEmail && (0, import_jsx_runtime13.jsx)("span", { style: { fontWeight: 500, color: "var(--dsw-alias-label-primary)" }, children: t("codexSameEmailNotice", { count: codexSameEmailCount }) }), (0, import_jsx_runtime13.jsx)("span", { children: busy ? t("codexWorkspaceLoginBusyHint") : t("codexWorkspaceGuidanceBody") }), accounts.length > 0 && (0, import_jsx_runtime13.jsx)("span", { children: translateCodexCopy(t, "codexDefaultPriorityNote") })] })] }), busy && deviceCode !== void 0 && (0, import_jsx_runtime13.jsxs)("div", { style: styles6.deviceCode, children: [(0, import_jsx_runtime13.jsx)("span", { style: styles6.statusLine, children: t("deviceCodePrompt") }), (0, import_jsx_runtime13.jsx)("span", { style: styles6.deviceCodeText, children: deviceCode.userCode }), (0, import_jsx_runtime13.jsxs)("div", { style: styles6.actions, children: [(0, import_jsx_runtime13.jsx)("button", { type: "button", onClick: () => {
       copyDeviceCode(id, deviceCode.userCode);
     }, children: copiedCode === id ? t("deviceCodeCopied") : t("deviceCodeCopy") }), (0, import_jsx_runtime13.jsx)("button", { type: "button", onClick: () => {
@@ -5775,7 +5845,7 @@ function SubscriptionsSection(props) {
       void submitManual(id);
     }, children: t("submit") })] })] })] }, id);
   });
-  const displayToolbarNode = (0, import_jsx_runtime13.jsxs)("div", { className: "dsh-subscriptions-toolbar", children: [(0, import_jsx_runtime13.jsx)("span", { className: "dsh-subscriptions-toolbar-summary", children: partition.hasAnyConnected ? translateCodexCopy(t, "displayConnectedSummary", { count: partition.connectedCount }) : translateCodexCopy(t, "displayAllUnboundSummary") }), (0, import_jsx_runtime13.jsxs)("div", { className: "dsh-subscriptions-toolbar-actions", children: [partition.isCustomPreference && (0, import_jsx_runtime13.jsx)("button", { type: "button", className: "dsh-subscription-quiet", "data-display-action": "reset-auto", onClick: handleResetAutoProviders, children: translateCodexCopy(t, "displayResetAuto") }), (0, import_jsx_runtime13.jsx)("button", { type: "button", className: "dsh-subscriptions-display-toggle", "data-subscriptions-display-toggle": "true", "aria-expanded": displayPanelOpen, "aria-controls": displayPanelId, onClick: () => setDisplayPanelOpen((open) => !open), children: translateCodexCopy(t, "displayManage") })] })] });
+  const displayToolbarNode = (0, import_jsx_runtime13.jsxs)("div", { className: "dsh-subscriptions-toolbar", children: [(0, import_jsx_runtime13.jsx)("span", { className: "dsh-subscriptions-toolbar-summary", children: partition.hasAnyConnected ? translateCodexCopy(t, "displayConnectedSummary", { count: partition.connectedCount }) : translateCodexCopy(t, "displayAllUnboundSummary") }), (0, import_jsx_runtime13.jsxs)("div", { className: "dsh-subscriptions-toolbar-actions", children: [partition.isCustomPreference && (0, import_jsx_runtime13.jsx)("button", { type: "button", className: "dsh-subscription-quiet", "data-display-action": "reset-auto", onClick: handleResetAutoProviders, children: translateCodexCopy(t, "displayResetAuto") }), (0, import_jsx_runtime13.jsx)("button", { type: "button", className: "dsh-subscriptions-display-toggle", "data-subscriptions-display-toggle": "true", "aria-expanded": displayPanelOpen, "aria-controls": displayPanelId, onClick: () => setDisplayPanelOpen((open2) => !open2), children: translateCodexCopy(t, "displayManage") })] })] });
   const displayPanelNode = displayPanelOpen && (0, import_jsx_runtime13.jsxs)("section", { id: displayPanelId, className: "dsh-subscriptions-display-panel", "data-subscriptions-display-panel": "true", "aria-label": translateCodexCopy(t, "displayManageTitle"), children: [(0, import_jsx_runtime13.jsxs)("div", { className: "dsh-subscriptions-display-header", children: [(0, import_jsx_runtime13.jsx)("strong", { children: translateCodexCopy(t, "displayManageTitle") }), (0, import_jsx_runtime13.jsxs)("div", { className: "dsh-subscriptions-display-header-actions", children: [(0, import_jsx_runtime13.jsx)("button", { type: "button", "data-display-action": "show-all", onClick: handleShowAllProviders, children: translateCodexCopy(t, "displayShowAll") }), (0, import_jsx_runtime13.jsx)("button", { type: "button", "data-display-action": "reset-auto", onClick: handleResetAutoProviders, children: translateCodexCopy(t, "displayResetAuto") }), (0, import_jsx_runtime13.jsx)("button", { type: "button", className: "dsh-subscription-quiet", onClick: () => setDisplayPanelOpen(false), children: t("preferencesClose") })] })] }), (0, import_jsx_runtime13.jsx)("p", { className: "dsh-subscription-hint", children: translateCodexCopy(t, "displayManageHint") }), displayStorageWarn && (0, import_jsx_runtime13.jsx)("p", { role: "status", className: "dsh-subscription-hint", "data-display-storage-warning": "true", children: translateCodexCopy(t, "displayStorageFallback") }), (0, import_jsx_runtime13.jsx)("div", { className: "dsh-subscriptions-display-list", children: sortedProviders.map(({ id, name }) => {
     const status = statuses[id];
     const meta = partition.metaById[id];
@@ -5805,8 +5875,57 @@ function SubscriptionsSection(props) {
     }, children: t("login") }), (0, import_jsx_runtime13.jsx)("button", { type: "button", "data-more-show": id, onClick: () => handleShowProvider(id), children: translateCodexCopy(t, "displayShowCard") })] })] }, id);
   }) }), (0, import_jsx_runtime13.jsxs)("div", { className: "dsh-subscriptions-more-footer", children: [(0, import_jsx_runtime13.jsx)("button", { type: "button", "data-more-show-all": "true", onClick: handleShowAllProviders, children: translateCodexCopy(t, "displayShowAll") }), partition.isCustomPreference && (0, import_jsx_runtime13.jsx)("button", { type: "button", className: "dsh-subscription-quiet", "data-more-reset-auto": "true", onClick: handleResetAutoProviders, children: translateCodexCopy(t, "displayResetAuto") })] })] })] });
   const resetTargetAccount = resetConfirmation ? statuses.codex?.accounts.find((a) => a.key === resetConfirmation.account) : void 0;
-  const accountsContent = (0, import_jsx_runtime13.jsxs)(import_jsx_runtime13.Fragment, { children: [displayToolbarNode, displayPanelNode, emptyStateNode, providerCards.length > 0 && (0, import_jsx_runtime13.jsx)("section", { className: "dsh-subscriptions-providers-grid", "aria-label": t("providerTabs"), children: providerCards }), moreProvidersNode] });
-  return (0, import_jsx_runtime13.jsxs)("div", { className: outerClassName, style: outerStyle, children: [(0, import_jsx_runtime13.jsx)("style", { children: providerSettingsCss }), preferencesOpen && preferencesNode, wrapAccountsPanel(accountsContent), managedProvider && (0, import_jsx_runtime13.jsx)(ProviderAccountManager, { provider: managedProvider.id, name: managedProvider.name, rpc, t, statusAccounts: statuses[managedProvider.id]?.accounts, onAddWorkspace: managedProvider.id === "codex" ? () => {
+  function accountToggle(group, groupKey, bodyId, isExpanded, summaryTitle, isMultiCodexGroup = false, summaryPlans = [], anomalySummary) {
+    return (0, import_jsx_runtime13.jsxs)("button", { type: "button", className: "dsh-subscription-account-summary", "data-account-toggle": group.id, "aria-expanded": isExpanded, "aria-controls": bodyId, onClick: () => toggleAccountGroup(groupKey), children: [(0, import_jsx_runtime13.jsxs)("span", { className: "dsh-subscription-account-summary-main", children: [(0, import_jsx_runtime13.jsx)("span", { className: "dsh-subscription-account-summary-name", children: summaryTitle }), (0, import_jsx_runtime13.jsxs)("span", { className: "dsh-codex-badges", children: [isMultiCodexGroup && (0, import_jsx_runtime13.jsx)("span", { className: "dsh-codex-badge dsh-codex-badge-muted", "data-codex-auth-count": group.accounts.length, children: translateCodexCopy(t, "codexGroupAuthCount", { count: group.accounts.length }) }), summaryPlans.map((planLabel, pIdx) => (0, import_jsx_runtime13.jsx)("span", { className: "dsh-codex-badge dsh-codex-badge-plan", "data-account-summary-plan": "true", children: planLabel }, `${planLabel}-${pIdx}`)), group.hasDefault && (0, import_jsx_runtime13.jsx)("span", { className: "dsh-codex-badge dsh-codex-badge-default", "data-account-summary-default": "true", children: t("defaultBadge") }), anomalySummary && (0, import_jsx_runtime13.jsx)("span", { className: diagBadgeClass2(anomalySummary.tone), "data-account-anomaly-summary": anomalySummary.code, children: anomalySummary.text })] })] }), (0, import_jsx_runtime13.jsxs)("span", { className: "dsh-subscription-account-summary-chevron", "aria-hidden": "true", children: [isExpanded ? t("modelsCollapse") : t("modelsExpand"), (0, import_jsx_runtime13.jsx)("svg", { width: "12", height: "12", viewBox: "0 0 16 16", children: (0, import_jsx_runtime13.jsx)("path", { d: "m4 6 4 4 4-4", fill: "none", stroke: "currentColor", strokeWidth: "1.5", strokeLinecap: "round", strokeLinejoin: "round" }) })] })] });
+  }
+  const open = expandedAccounts["deck-agy"] === true;
+  const agyBody = `${accountsSectionId}-agy`;
+  if (agy) providerCards.push((0, import_jsx_runtime13.jsxs)("section", {
+    "data-agy-card": "",
+    "data-provider-id": "deck-agy",
+    className: "dsh-subscription-settings-card dsh-subscription-provider-card",
+    style: { ...styles6.card, minWidth: 0, overflowWrap: "anywhere" },
+    children: [
+      (0, import_jsx_runtime13.jsxs)("div", { className: "dsh-subscription-provider-header", children: [
+        (0, import_jsx_runtime13.jsxs)("div", { className: "dsh-subscription-provider-identity", children: [
+          (0, import_jsx_runtime13.jsxs)("div", { style: { ...styles6.cardHeader, flexWrap: "wrap" }, children: [
+            handle("deck-agy", "Antigravity CLI"),
+            (0, import_jsx_runtime13.jsx)("span", { style: styles6.name, children: "Antigravity CLI" }),
+            (0, import_jsx_runtime13.jsx)("small", { style: styles6.statusLine, children: agy.version })
+          ] }),
+          (0, import_jsx_runtime13.jsx)("p", { role: "status", style: styles6.statusLine, children: agy.status })
+        ] }),
+        (0, import_jsx_runtime13.jsxs)("button", {
+          type: "button",
+          "data-agy-manage": "",
+          "aria-haspopup": "dialog",
+          onClick: () => setManagedProvider({ id: "deck-agy" }),
+          children: [(0, import_jsx_runtime13.jsx)(ProviderActionIcon, { icon: "manage" }), t("accountsManage")]
+        })
+      ] }),
+      agy.visibility(t),
+      (0, import_jsx_runtime13.jsxs)("div", { className: "dsh-subscription-account-group", "data-account-group": "deck-agy", "data-expanded": String(open), children: [
+        accountToggle({ id: "deck-agy" }, "deck-agy", agyBody, open, agy.email || (agy.en ? "Default local account" : "本机默认账号")),
+        open && (0, import_jsx_runtime13.jsx)("div", { id: agyBody, className: "dsh-subscription-account-details", children: agy.rows.map(({ name, remaining, date }, index) => {
+          const used = 100 - remaining;
+          const color = usageBarColor(used);
+          return (0, import_jsx_runtime13.jsxs)("div", { style: styles6.usageRow, children: [
+            (0, import_jsx_runtime13.jsxs)("div", { style: { ...styles6.usageMeta, flexWrap: "wrap", minWidth: 0 }, children: [
+              (0, import_jsx_runtime13.jsx)("span", { children: name }),
+              (0, import_jsx_runtime13.jsxs)("span", { style: { color, fontVariantNumeric: "tabular-nums" }, children: [
+                quotaText(used, quotaMode, t),
+                date && ` · ${t("usageResets", { date })}`
+              ] })
+            ] }),
+            (0, import_jsx_runtime13.jsx)("div", { style: styles6.usageTrack, "aria-hidden": true, children: (0, import_jsx_runtime13.jsx)("div", { style: { ...styles6.usageFill, width: `${quotaPercent(used, quotaMode)}%`, background: color } }) })
+          ] }, index);
+        }) })
+      ] })
+    ]
+  }, "deck-agy"));
+  providerCards.sort((a, b) => ids.indexOf(a.props["data-provider-id"]) - ids.indexOf(b.props["data-provider-id"]));
+  const accountsContent = (0, import_jsx_runtime13.jsxs)(import_jsx_runtime13.Fragment, { children: [displayToolbarNode, displayPanelNode, emptyStateNode, providerCards.length > 0 && (0, import_jsx_runtime13.jsx)("section", { className: "dsh-subscriptions-providers-grid", style: { gridTemplateColumns: "minmax(0, 1fr)" }, "aria-label": t("providerTabs"), children: providerCards }), moreProvidersNode] });
+  return (0, import_jsx_runtime13.jsxs)("div", { className: outerClassName, style: outerStyle, children: [(0, import_jsx_runtime13.jsx)("style", { children: providerSettingsCss }), preferencesOpen && preferencesNode, wrapAccountsPanel(accountsContent), managedProvider?.id === "deck-agy" ? agy?.editor(() => setManagedProvider(void 0), t) : managedProvider && (0, import_jsx_runtime13.jsx)(ProviderAccountManager, { provider: managedProvider.id, name: managedProvider.name, rpc, t, statusAccounts: statuses[managedProvider.id]?.accounts, onAddWorkspace: managedProvider.id === "codex" ? () => {
     void login("codex");
   } : void 0, onRefreshStatus: refresh, accountsVersion: JSON.stringify((statuses[managedProvider.id]?.accounts ?? []).map((account) => account.key).sort()), onClose: () => {
     setManagedProvider(void 0);
@@ -8734,7 +8853,7 @@ function SubscriptionsPage(props) {
       tabRefs.current[tab.key] = node;
     else
       delete tabRefs.current[tab.key];
-  }, onClick: () => setActiveTab(tab.key), onKeyDown: (event) => handleTabKeyDown(event, index), children: tab.label }, tab.key)) }), (0, import_jsx_runtime22.jsx)("div", { className: "dsh-subscriptions-page-actions", children: (0, import_jsx_runtime22.jsx)("button", { type: "button", className: "dsh-subscriptions-prefs-toggle", "aria-expanded": preferencesOpen, "aria-controls": preferencesId, "aria-label": t("preferencesToggle"), title: t("preferencesToggle"), onClick: () => setPreferencesOpen((open) => !open), children: (0, import_jsx_runtime22.jsx)(ProviderActionIcon, { icon: "manage" }) }) })] }), (0, import_jsx_runtime22.jsx)(SubscriptionsSection, { modelDeck: props.modelDeck, accountExtras: props.accountExtras, ...rpc === void 0 ? {} : { rpc }, t, embedded: true, preferencesOpen, preferencesId, onClosePreferences: closePreferences, onAccountsChange: handleAccountsChange, accountsTabId, accountsPanelId, accountsHidden: activeTab !== "accounts" }), (0, import_jsx_runtime22.jsxs)("div", { id: usagePanelId, role: "tabpanel", "aria-labelledby": usageTabId, "data-subscriptions-tabpanel": "usage", className: "dsh-subscriptions-usage-panel", hidden: activeTab !== "usage", children: (0, import_jsx_runtime22.jsx)(UsageDashboard, { ...rpc === void 0 ? {} : { rpc }, t, embedded: true, refreshKey: usageRefreshKey }) })] })] });
+  }, onClick: () => setActiveTab(tab.key), onKeyDown: (event) => handleTabKeyDown(event, index), children: tab.label }, tab.key)) }), (0, import_jsx_runtime22.jsx)("div", { className: "dsh-subscriptions-page-actions", children: (0, import_jsx_runtime22.jsx)("button", { type: "button", className: "dsh-subscriptions-prefs-toggle", "aria-expanded": preferencesOpen, "aria-controls": preferencesId, "aria-label": t("preferencesToggle"), title: t("preferencesToggle"), onClick: () => setPreferencesOpen((open) => !open), children: (0, import_jsx_runtime22.jsx)(ProviderActionIcon, { icon: "manage" }) }) })] }), (0, import_jsx_runtime22.jsx)(SubscriptionsSection, { modelDeck: props.modelDeck, agy: props.agy, accountExtras: props.accountExtras, ...rpc === void 0 ? {} : { rpc }, t, embedded: true, preferencesOpen, preferencesId, onClosePreferences: closePreferences, onAccountsChange: handleAccountsChange, accountsTabId, accountsPanelId, accountsHidden: activeTab !== "accounts" }), (0, import_jsx_runtime22.jsxs)("div", { id: usagePanelId, role: "tabpanel", "aria-labelledby": usageTabId, "data-subscriptions-tabpanel": "usage", className: "dsh-subscriptions-usage-panel", hidden: activeTab !== "usage", children: [props.usageExtras, (0, import_jsx_runtime22.jsx)(UsageDashboard, { ...rpc === void 0 ? {} : { rpc }, t, embedded: true, refreshKey: usageRefreshKey })] })] })] });
 }
 
 // vendor/subscriptions/lib/client/index.js
@@ -8866,10 +8985,1685 @@ __export(main_exports, {
   default: () => main_default
 });
 module.exports = __toCommonJS(main_exports);
-var import_react5 = __toESM(require("react"), 1);
+
+// ui/Agy.jsx
+var import_react7 = __toESM(require("react"), 1);
+
+// vendor/subscriptions/lib/client/ProviderAccountManager.js
+var import_jsx_runtime7 = require("react/jsx-runtime");
+var import_react5 = require("react");
+
+// vendor/subscriptions/lib/client/usage-cache.js
+var caches = /* @__PURE__ */ new WeakMap();
+function cache(rpc) {
+  let value = caches.get(rpc);
+  if (!value) {
+    value = { values: /* @__PURE__ */ new Map(), listeners: /* @__PURE__ */ new Set() };
+    caches.set(rpc, value);
+  }
+  return value;
+}
+function readUsageCache(rpc, key) {
+  return cache(rpc).values.get(key);
+}
+function publishUsage(rpc, key, usage) {
+  const state = cache(rpc);
+  state.values.set(key, usage);
+  for (const listener of state.listeners)
+    listener(key, usage);
+}
+function failUsage(rpc, key) {
+  const previous = readUsageCache(rpc, key);
+  if (previous)
+    publishUsage(rpc, key, { ...previous, stale: true, refreshFailed: true });
+}
+function retainUsageAccounts(rpc, live) {
+  for (const key of cache(rpc).values.keys())
+    if (!live.has(key))
+      cache(rpc).values.delete(key);
+}
+
+// vendor/subscriptions/lib/client/subscriptions-rpc.js
+var SUBSCRIPTIONS_AUTH_CHANNEL = "/api";
+var SUBSCRIPTIONS_AUTH_PREFIX = "subscriptions-auth.";
+var SubscriptionsAuthError = class extends Error {
+};
+async function callSubscriptionsAuth(rpc, endpoint, payload) {
+  const request = payload;
+  const usageKey = endpoint === "usage" && request?.provider && request.account ? `${request.provider}:${request.account}` : void 0;
+  let result;
+  try {
+    result = await rpc.call(SUBSCRIPTIONS_AUTH_CHANNEL, `${SUBSCRIPTIONS_AUTH_PREFIX}${endpoint}`, payload);
+  } catch (error) {
+    if (usageKey)
+      failUsage(rpc, usageKey);
+    throw new SubscriptionsAuthError(error instanceof Error ? error.message : String(error));
+  }
+  if (!result.ok) {
+    if (usageKey)
+      failUsage(rpc, usageKey);
+    throw new SubscriptionsAuthError(result.error.message);
+  }
+  let value = result.value;
+  if (usageKey) {
+    value = { ...value, receivedAt: Date.now() };
+    publishUsage(rpc, usageKey, value);
+  }
+  if (endpoint === "status") {
+    const status = result.value;
+    retainUsageAccounts(rpc, new Set(Object.entries(status.providers).flatMap(([provider, state]) => state.accounts.map((account) => `${provider}:${account.key}`))));
+  }
+  return value;
+}
+
+// vendor/subscriptions/lib/client/ProviderModelEditor.js
+var import_jsx_runtime4 = require("react/jsx-runtime");
+var import_react2 = require("react");
+
+// vendor/subscriptions/lib/client/model-filter.js
+function modelListState(total, matched) {
+  if (total === 0)
+    return "provider-empty";
+  return matched === 0 ? "filter-empty" : "rows";
+}
+function savedModelIds(visibleModels, displayNames, subagentSpeeds = void 0) {
+  return [.../* @__PURE__ */ new Set([...visibleModels ?? [], ...Object.keys(displayNames ?? {}), ...Object.keys(subagentSpeeds ?? {})])];
+}
+function modelEditorNotice(accounts) {
+  if (accounts.length === 0)
+    return "noAccount";
+  return accounts.every((account) => account.unavailable === true) ? "discoveryFailed" : "noModels";
+}
+var NOTICE_KEYS = {
+  noAccount: "modelDefaultsNoAccount",
+  discoveryFailed: "modelDefaultsDiscoveryFailed",
+  noModels: "modelDefaultsNoModels"
+};
+function modelEditorState(input) {
+  return {
+    listState: modelListState(input.discovered + input.saved, input.matched),
+    noticeKey: NOTICE_KEYS[modelEditorNotice(input.accounts)]
+  };
+}
+function formatWindowLabel(tokens) {
+  if (tokens === void 0)
+    return "";
+  if (tokens >= 1e6 && tokens % 1e6 === 0)
+    return `${tokens / 1e6}M`;
+  if (tokens >= 1e3 && tokens % 1e3 === 0)
+    return `${tokens / 1e3}K`;
+  return String(tokens);
+}
+function contextWindowTiers(model) {
+  return (model.contextWindowOptions ?? []).filter((tier) => tier !== model.defaultContextWindow);
+}
+function contextWindowChoice(saved, model) {
+  const tiers = contextWindowTiers(model);
+  const trimmed = saved.trim();
+  const savedValue = trimmed === "" ? void 0 : Number(trimmed);
+  if (savedValue === void 0 || !Number.isSafeInteger(savedValue) || savedValue <= 0)
+    return { value: "", tiers };
+  if (savedValue === model.defaultContextWindow)
+    return { value: "", tiers };
+  if (tiers.includes(savedValue))
+    return { value: String(savedValue), tiers };
+  return { value: String(savedValue), tiers, unavailable: savedValue };
+}
+function pruneDefaultContextOverrides(windows, models) {
+  const defaults = new Map(models.map((model) => [model.id, model.defaultContextWindow]));
+  const kept = /* @__PURE__ */ Object.create(null);
+  for (const [model, value] of Object.entries(windows)) {
+    if (defaults.get(model) === value)
+      continue;
+    kept[model] = value;
+  }
+  return kept;
+}
+
+// vendor/subscriptions/lib/client/SettingHelp.js
+var import_jsx_runtime = require("react/jsx-runtime");
+
+// ui/primitives.jsx
+var import_react = __toESM(require("react"), 1);
+var import_react_dom = require("react-dom");
+function useDismissOnOutsidePointer(anchor, open, setOpen, panel) {
+  import_react.default.useEffect(() => {
+    if (!open) return;
+    function outside(event) {
+      if (!anchor.current?.contains(event.target) && !panel?.current?.contains(event.target)) setOpen(false);
+    }
+    document.addEventListener("pointerdown", outside, true);
+    return () => document.removeEventListener("pointerdown", outside, true);
+  }, [anchor, open, setOpen, panel]);
+}
+function Tooltip({ label, children, maxWidth = 340, portal = true }) {
+  const id = import_react.default.useId();
+  const anchor = import_react.default.useRef(null);
+  const tip = import_react.default.useRef(null);
+  const [open, setOpen] = import_react.default.useState(false);
+  useDismissOnOutsidePointer(anchor, open, setOpen, tip);
+  import_react.default.useLayoutEffect(() => {
+    if (!open) return;
+    function position() {
+      const box = anchor.current.getBoundingClientRect();
+      const { width, height } = tip.current.getBoundingClientRect();
+      const x = Math.max(8, Math.min(box.left + (box.width - width) / 2, window.innerWidth - width - 8));
+      const y = box.bottom + 6 + height > window.innerHeight ? box.top - height - 6 : box.bottom + 6;
+      tip.current.style.left = `${x}px`;
+      tip.current.style.top = `${Math.max(8, y)}px`;
+    }
+    function escape(e) {
+      if (e.key === "Escape") setOpen(false);
+    }
+    position();
+    window.addEventListener("resize", position);
+    window.addEventListener("scroll", position, true);
+    document.addEventListener("keydown", escape);
+    return () => {
+      window.removeEventListener("resize", position);
+      window.removeEventListener("scroll", position, true);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [open, label]);
+  const help = open && /* @__PURE__ */ import_react.default.createElement("span", { ref: tip, id, role: "tooltip", style: {
+    position: "fixed",
+    zIndex: 1e4,
+    maxWidth: `min(${maxWidth}px, 100vw - 16px)`,
+    boxSizing: "border-box",
+    padding: "8px 12px",
+    fontSize: 13,
+    lineHeight: 1.5,
+    overflowWrap: "anywhere",
+    pointerEvents: "none",
+    background: "var(--dsw-alias-bg-base)",
+    color: "var(--dsw-alias-label-primary)",
+    border: "1px solid var(--dsw-alias-border-l2)",
+    borderRadius: 8
+  } }, label);
+  return /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment, null, import_react.default.cloneElement(children, {
+    ref: anchor,
+    "aria-describedby": open ? id : void 0,
+    onFocus: () => setOpen(true),
+    onBlur: () => setOpen(false),
+    onMouseEnter: () => setOpen(true),
+    onMouseLeave: () => setOpen(false),
+    onClick: () => setOpen(true)
+  }), portal && open ? (0, import_react_dom.createPortal)(help, document.body) : help);
+}
+
+// vendor/subscriptions/lib/client/SettingHelp.js
+function SettingHelp({ title, hint, t, portal = true }) {
+  return (0, import_jsx_runtime.jsx)(Tooltip, { label: hint, side: "bottom", portal, openOnClick: true, maxWidth: 340, children: (0, import_jsx_runtime.jsx)("button", { type: "button", className: "dsh-subscription-setting-help", "aria-label": t("settingsHelpLabel", { setting: title }), children: (0, import_jsx_runtime.jsxs)("svg", { "aria-hidden": "true", width: "16", height: "16", viewBox: "0 0 16 16", fill: "none", children: [(0, import_jsx_runtime.jsx)("circle", { cx: "8", cy: "8", r: "6.25", stroke: "currentColor", strokeWidth: "1.3" }), (0, import_jsx_runtime.jsx)("path", { d: "M8 7v4M8 4.75v.1", stroke: "currentColor", strokeWidth: "1.5", strokeLinecap: "round" })] }) }) });
+}
+
+// vendor/subscriptions/lib/client/ProviderRefreshButton.js
+var import_jsx_runtime3 = require("react/jsx-runtime");
+
+// vendor/subscriptions/lib/client/ProviderActionIcon.js
+var import_jsx_runtime2 = require("react/jsx-runtime");
+function ProviderActionIcon({ icon }) {
+  return (0, import_jsx_runtime2.jsx)("svg", { "aria-hidden": "true", width: "16", height: "16", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.7", strokeLinecap: "round", strokeLinejoin: "round", children: icon === "add" ? (0, import_jsx_runtime2.jsx)("path", { d: "M12 5v14M5 12h14" }) : icon === "refresh" ? (0, import_jsx_runtime2.jsxs)(import_jsx_runtime2.Fragment, { children: [(0, import_jsx_runtime2.jsx)("path", { d: "M20 7v5h-5M4 17v-5h5" }), (0, import_jsx_runtime2.jsx)("path", { d: "M5.6 9a7 7 0 0 1 11.7-2L20 12M4 12l2.7 5a7 7 0 0 0 11.7-2" })] }) : (0, import_jsx_runtime2.jsxs)(import_jsx_runtime2.Fragment, { children: [(0, import_jsx_runtime2.jsx)("path", { d: "M10 3h4l.6 2.6 1.5.9 2.6-.8 2 3.5-2 1.8v2l2 1.8-2 3.5-2.6-.8-1.5.9L14 21h-4l-.6-2.6-1.5-.9-2.6.8-2-3.5 2-1.8v-2l-2-1.8 2-3.5 2.6.8 1.5-.9z" }), (0, import_jsx_runtime2.jsx)("circle", { cx: "12", cy: "12", r: "2.7" })] }) });
+}
+
+// vendor/subscriptions/lib/client/ProviderRefreshButton.js
+function ProviderRefreshButton({ label, disabled, onClick }) {
+  return (0, import_jsx_runtime3.jsxs)("button", { type: "button", className: "dsh-subscription-quiet", style: { gap: 6, marginLeft: "auto" }, disabled, onClick, children: [(0, import_jsx_runtime3.jsx)(ProviderActionIcon, { icon: "refresh" }), label] });
+}
+
+// vendor/subscriptions/lib/client/ProviderModelEditor.js
+var border = "0.5px solid var(--dsw-alias-border-l2, #ddd)";
+var actions = { display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" };
+function ToolIcon({ tool }) {
+  return (0, import_jsx_runtime4.jsx)("svg", { "aria-hidden": "true", width: "16", height: "16", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.7", strokeLinecap: "round", strokeLinejoin: "round", style: { flex: "0 0 auto", marginTop: 2 }, children: tool === "image_generate" ? (0, import_jsx_runtime4.jsxs)(import_jsx_runtime4.Fragment, { children: [(0, import_jsx_runtime4.jsx)("rect", { x: "3", y: "4", width: "18", height: "16", rx: "2" }), (0, import_jsx_runtime4.jsx)("circle", { cx: "8", cy: "9", r: "1.5" }), (0, import_jsx_runtime4.jsx)("path", { d: "m4 18 5-5 3 3 3-4 5 6" })] }) : tool === "video_generate" ? (0, import_jsx_runtime4.jsxs)(import_jsx_runtime4.Fragment, { children: [(0, import_jsx_runtime4.jsx)("rect", { x: "3", y: "5", width: "13", height: "14", rx: "2" }), (0, import_jsx_runtime4.jsx)("path", { d: "m16 10 5-3v10l-5-3z" })] }) : tool === "web_search" ? (0, import_jsx_runtime4.jsxs)(import_jsx_runtime4.Fragment, { children: [(0, import_jsx_runtime4.jsx)("circle", { cx: "12", cy: "12", r: "9" }), (0, import_jsx_runtime4.jsx)("path", { d: "M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18" })] }) : (0, import_jsx_runtime4.jsxs)(import_jsx_runtime4.Fragment, { children: [(0, import_jsx_runtime4.jsx)("path", { d: "M5 4 19 20M19 4 5 20" }), (0, import_jsx_runtime4.jsx)("circle", { cx: "18", cy: "18", r: "3" }), (0, import_jsx_runtime4.jsx)("path", { d: "m20.2 20.2 1.8 1.8" })] }) });
+}
+var ProviderModelEditor = (0, import_react2.forwardRef)(function ProviderModelEditor2({ provider, rpc, t, disabled = false, globalContextWindow, onDirtyChange, externalCatalog, externalLoading = false, managed = false, onCatalogLoaded }, ref) {
+  const [catalog, setCatalog] = (0, import_react2.useState)();
+  const [draft, setDraft] = (0, import_react2.useState)({});
+  const [contexts, setContexts] = (0, import_react2.useState)({});
+  const [efforts, setEfforts] = (0, import_react2.useState)({});
+  const [query, setQuery] = (0, import_react2.useState)("");
+  const [expanded, setExpanded] = (0, import_react2.useState)(() => /* @__PURE__ */ new Set());
+  const [revealedInvalidModel, setRevealedInvalidModel] = (0, import_react2.useState)();
+  const [editingName, setEditingName] = (0, import_react2.useState)();
+  const idPrefix = (0, import_react2.useId)();
+  const [busy, setBusy] = (0, import_react2.useState)(false);
+  const [dirty, setDirty] = (0, import_react2.useState)(false);
+  const [error, setError] = (0, import_react2.useState)("");
+  const generation = (0, import_react2.useRef)(0);
+  const dirtyRef = (0, import_react2.useRef)(false);
+  dirtyRef.current = dirty;
+  const catalogRef = (0, import_react2.useRef)(void 0);
+  catalogRef.current = catalog;
+  const lastExternalCatalog = (0, import_react2.useRef)(void 0);
+  (0, import_react2.useEffect)(() => () => {
+    generation.current++;
+  }, []);
+  (0, import_react2.useEffect)(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty]);
+  function reset(data) {
+    setCatalog(data);
+    setExpanded(/* @__PURE__ */ new Set());
+    setRevealedInvalidModel(void 0);
+    setDraft(data.settings);
+    setEfforts(Object.fromEntries(data.models.map((model) => [model.id, model.configured ?? ""])));
+    setContexts(Object.fromEntries(Object.entries(data.settings.contextWindows ?? {}).map(([id, value]) => [id, String(value)])));
+    setDirty(false);
+  }
+  async function load(force = false) {
+    const request = ++generation.current;
+    setBusy(true);
+    setError("");
+    try {
+      const data = await callSubscriptionsAuth(rpc, "providerSettings", { provider, force });
+      if (generation.current === request) {
+        lastExternalCatalog.current = data;
+        reset(data);
+        onCatalogLoaded?.(data);
+      }
+    } catch (error2) {
+      if (generation.current === request)
+        setError(String(error2 instanceof Error ? error2.message : error2));
+    } finally {
+      if (generation.current === request)
+        setBusy(false);
+    }
+  }
+  function edit(next) {
+    setDraft(next);
+    setDirty(true);
+  }
+  function hasGrokContextOverride(model) {
+    const saved = Object.hasOwn(draft.contextWindows ?? {}, model.id) ? draft.contextWindows[model.id] : void 0;
+    return saved !== void 0 && saved !== model.defaultContextWindow;
+  }
+  function grokContextPicker(model) {
+    const choice = contextWindowChoice(contexts[model.id] ?? "", model);
+    return (0, import_jsx_runtime4.jsxs)("div", { style: actions, children: [(0, import_jsx_runtime4.jsxs)("label", { style: actions, children: [t("modelsContextWindow"), (0, import_jsx_runtime4.jsxs)("select", { "aria-label": `${model.name} ${t("modelsContextWindow")}`, value: choice.value, onChange: (event) => {
+      setContexts({ ...contexts, [model.id]: event.target.value });
+      setDirty(true);
+    }, children: [(0, import_jsx_runtime4.jsx)("option", { value: "", children: t("modelsContextFollow", { default: formatWindowLabel(model.defaultContextWindow) }) }), choice.tiers.map((tier) => (0, import_jsx_runtime4.jsx)("option", { value: String(tier), children: formatWindowLabel(tier) }, tier)), choice.unavailable !== void 0 && (0, import_jsx_runtime4.jsx)("option", { value: String(choice.unavailable), disabled: true, children: t("modelsContextUnavailableOption", { value: formatWindowLabel(choice.unavailable) }) })] })] }), (0, import_jsx_runtime4.jsx)("small", { children: t("modelsContextBounds", {
+      default: formatWindowLabel(model.defaultContextWindow),
+      max: formatWindowLabel(model.maxContextWindow)
+    }) })] });
+  }
+  (0, import_react2.useEffect)(() => {
+    lastExternalCatalog.current = void 0;
+    if (!managed)
+      void load();
+  }, [provider, rpc, managed]);
+  (0, import_react2.useEffect)(() => {
+    if (!managed || externalCatalog === void 0 || externalCatalog === lastExternalCatalog.current)
+      return;
+    lastExternalCatalog.current = externalCatalog;
+    if (!dirtyRef.current || catalogRef.current === void 0)
+      reset(externalCatalog);
+    else
+      setCatalog(externalCatalog);
+  }, [managed, externalCatalog]);
+  (0, import_react2.useImperativeHandle)(ref, () => ({
+    collect() {
+      if (!catalog || !dirty)
+        return { efforts: [] };
+      const windows = /* @__PURE__ */ Object.create(null);
+      for (const [model, text2] of Object.entries(contexts)) {
+        if (!text2.trim())
+          continue;
+        const value = Number(text2);
+        if (!/^\d+$/.test(text2.trim()) || !Number.isSafeInteger(value) || value <= 0) {
+          setExpanded((previous) => new Set(previous).add(model));
+          setRevealedInvalidModel(model);
+          setError(t("modelsContextInvalid", { model }));
+          return void 0;
+        }
+        windows[model] = value;
+      }
+      setError("");
+      setRevealedInvalidModel(void 0);
+      const keptWindows = provider === "grok" ? pruneDefaultContextOverrides(windows, catalog.models) : windows;
+      const { accounts: _accounts, ...settings } = { ...draft, ...provider === "codex" || provider === "grok" ? { contextWindows: keptWindows } : {} };
+      return {
+        settings,
+        efforts: catalog.models.flatMap((model) => {
+          const effort = efforts[model.id] ?? "";
+          return effort === (model.configured ?? "") || !model.efforts?.length ? [] : [{ model: model.id, effort }];
+        })
+      };
+    }
+  }), [catalog, dirty, draft, contexts, efforts, provider]);
+  const allModels = catalog?.models ?? [];
+  const known = new Set(allModels.map((model) => model.id));
+  const savedIds = savedModelIds(draft.visibleModels, draft.modelDisplayNames, draft.subagentSpeeds);
+  const missing = savedIds.filter((id) => !known.has(id)).map((id) => ({ id, name: id }));
+  const customName = (id) => Object.hasOwn(draft.modelDisplayNames ?? {}, id) ? draft.modelDisplayNames[id] : "";
+  const editName = (id, value) => {
+    const names = Object.assign(/* @__PURE__ */ Object.create(null), draft.modelDisplayNames);
+    if (value.trim())
+      names[id] = value;
+    else
+      delete names[id];
+    edit({ ...draft, modelDisplayNames: names });
+  };
+  const displayName = (model) => customName(model.id).trim() || model.name;
+  const models = [...allModels, ...missing].filter((model) => model.id === editingName || model.id === revealedInvalidModel || `${model.name} ${model.id} ${customName(model.id)}`.toLowerCase().includes(query.trim().toLowerCase())).sort((a, b) => displayName(b).localeCompare(displayName(a), void 0, { sensitivity: "base", numeric: true }) || b.id.localeCompare(a.id));
+  const editorState = modelEditorState({
+    discovered: allModels.length,
+    saved: missing.length,
+    matched: models.length,
+    accounts: catalog?.accounts ?? []
+  });
+  const selected = new Set(draft.visibleModels ?? allModels.map((model) => model.id));
+  const isBusy = busy || managed && externalLoading && catalog === void 0;
+  const modelDescriptionId = (id) => idPrefix + "-model-id-" + Array.from({ length: id.length }, (_, i) => id.charCodeAt(i).toString(16).padStart(4, "0")).join("");
+  return (0, import_jsx_runtime4.jsxs)("div", { style: { borderTop: border, marginTop: 12, paddingTop: 12 }, children: [(0, import_jsx_runtime4.jsxs)("div", { style: { ...actions, gap: 4 }, children: [(0, import_jsx_runtime4.jsx)("h3", { style: { margin: 0 }, children: t("modelsEdit") }), (0, import_jsx_runtime4.jsx)(SettingHelp, { title: t("modelsEdit"), hint: t("modelsHint"), t, portal: false }), (0, import_jsx_runtime4.jsx)(ProviderRefreshButton, { label: t("usageRefresh"), disabled: isBusy || disabled || dirty, onClick: () => {
+    void load(true);
+  } }), isBusy && (0, import_jsx_runtime4.jsx)("span", { role: "status", children: t("modelDefaultsLoading") })] }), (0, import_jsx_runtime4.jsxs)("div", { style: { display: "grid", gap: 12, marginTop: 12 }, children: [error && (0, import_jsx_runtime4.jsx)("p", { role: "alert", children: error }), catalog && (0, import_jsx_runtime4.jsxs)("fieldset", { disabled: isBusy || disabled, style: { border: 0, padding: 0, margin: 0, minWidth: 0, display: "grid", gap: 12 }, children: [(0, import_jsx_runtime4.jsxs)("label", { children: [(0, import_jsx_runtime4.jsx)("input", { type: "checkbox", checked: draft.visibleModels === void 0, onChange: (event) => {
+    const next = { ...draft };
+    if (event.target.checked)
+      delete next.visibleModels;
+    else
+      next.visibleModels = allModels.map((model) => model.id);
+    edit(next);
+  } }), " ", t("modelsAutomatic")] }), editorState.listState === "provider-empty" ? (0, import_jsx_runtime4.jsx)("p", { className: "dsh-subscription-hint", children: t(editorState.noticeKey) }) : (0, import_jsx_runtime4.jsxs)(import_jsx_runtime4.Fragment, { children: [(0, import_jsx_runtime4.jsxs)("div", { style: actions, children: [(0, import_jsx_runtime4.jsx)("input", { style: { flex: "1 1 180px" }, value: query, onChange: (event) => {
+    setQuery(event.target.value);
+    setRevealedInvalidModel(void 0);
+  }, placeholder: t("modelDefaultsFilterPlaceholder"), "aria-label": t("modelDefaultsFilterPlaceholder") }), (0, import_jsx_runtime4.jsx)("button", { type: "button", onClick: () => edit({ ...draft, visibleModels: allModels.map((model) => model.id) }), children: t("modelsSelectAll") }), (0, import_jsx_runtime4.jsx)("button", { type: "button", onClick: () => edit({ ...draft, visibleModels: [] }), children: t("modelsSelectNone") })] }), (0, import_jsx_runtime4.jsxs)("div", { style: { maxHeight: 360, overflowY: "auto", display: "grid", gap: 0, alignContent: "start" }, children: [models.map((model) => (0, import_jsx_runtime4.jsxs)("div", { style: { borderBottom: expanded.has(model.id) ? border : "none", padding: expanded.has(model.id) ? "2px 2px 10px" : "2px", display: "grid", gap: expanded.has(model.id) ? 8 : 0 }, children: [(0, import_jsx_runtime4.jsxs)("div", { style: { ...actions, flexWrap: "nowrap", minWidth: 0 }, children: [(0, import_jsx_runtime4.jsx)("input", { type: "checkbox", "aria-describedby": modelDescriptionId(model.id), "aria-label": `${displayName(model)}${!known.has(model.id) ? ` (${t("modelsUnavailable")})` : ""}`, checked: selected.has(model.id), onChange: (event) => {
+    const next = new Set(selected);
+    if (event.target.checked)
+      next.add(model.id);
+    else
+      next.delete(model.id);
+    edit({ ...draft, visibleModels: [...next] });
+  } }), (0, import_jsx_runtime4.jsxs)("button", { type: "button", "aria-labelledby": modelDescriptionId(model.id) + "-name", "aria-describedby": modelDescriptionId(model.id), "aria-expanded": expanded.has(model.id), onClick: () => setExpanded((previous) => {
+    const next = new Set(previous);
+    if (next.has(model.id))
+      next.delete(model.id);
+    else
+      next.add(model.id);
+    return next;
+  }), className: "dsh-subscription-model-toggle", children: [(0, import_jsx_runtime4.jsxs)("span", { className: "dsh-subscription-model-name", id: modelDescriptionId(model.id) + "-name", children: [displayName(model), !known.has(model.id) && ` (${t("modelsUnavailable")})`] }), (0, import_jsx_runtime4.jsxs)("span", { className: "dsh-subscription-model-id", id: modelDescriptionId(model.id), children: ["ID: ", model.id] }), (0, import_jsx_runtime4.jsxs)("span", { className: "dsh-subscription-model-action", "aria-hidden": "true", children: [t(expanded.has(model.id) ? "modelsCollapse" : "modelsExpand"), (0, import_jsx_runtime4.jsx)("svg", { width: "16", height: "16", viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: "1.7", strokeLinecap: "round", strokeLinejoin: "round", children: (0, import_jsx_runtime4.jsx)("path", { d: expanded.has(model.id) ? "m4 10 4-4 4 4" : "m4 6 4 4 4-4" }) })] })] })] }), expanded.has(model.id) && (0, import_jsx_runtime4.jsxs)(import_jsx_runtime4.Fragment, { children: [(0, import_jsx_runtime4.jsxs)("div", { style: actions, children: [(0, import_jsx_runtime4.jsxs)("label", { style: { display: "grid", gap: 6, flex: "1 1 200px", minWidth: 0 }, children: [(0, import_jsx_runtime4.jsx)("span", { style: { fontSize: 12 }, children: t("modelDisplayName") }), (0, import_jsx_runtime4.jsx)("input", { maxLength: 80, "aria-label": `${model.name} ${t("modelDisplayName")}`, placeholder: model.name, value: customName(model.id), onFocus: () => setEditingName(model.id), onBlur: () => setEditingName(void 0), onChange: (event) => editName(model.id, event.target.value) })] }), (0, import_jsx_runtime4.jsx)("button", { type: "button", style: { alignSelf: "end" }, "aria-label": `${model.name} ${t("displayNameReset")}`, disabled: !customName(model.id), onClick: () => editName(model.id, ""), children: t("displayNameReset") })] }), (0, import_jsx_runtime4.jsx)("small", { style: { color: "var(--dsw-alias-label-tertiary)" }, children: t("modelDisplayNameHint") }), (0, import_jsx_runtime4.jsxs)("div", { style: actions, children: [(model.efforts?.length ?? 0) > 0 && (0, import_jsx_runtime4.jsxs)("label", { style: actions, children: [t("modelDefaultsTitle"), (0, import_jsx_runtime4.jsxs)("select", { "aria-label": `${model.name} ${t("modelDefaultsTitle")}`, value: efforts[model.id] ?? "", onChange: (event) => {
+    setEfforts({ ...efforts, [model.id]: event.target.value });
+    setDirty(true);
+  }, children: [(0, import_jsx_runtime4.jsx)("option", { value: "", children: t("modelDefaultsFollowProvider") }), model.configured && !model.efforts?.some((effort) => effort.id === model.configured) && (0, import_jsx_runtime4.jsxs)("option", { value: model.configured, disabled: true, children: [model.configured, " (", t("modelsUnavailable"), ")"] }), model.efforts?.map((effort) => (0, import_jsx_runtime4.jsx)("option", { value: effort.id, children: effort.name }, effort.id))] })] }), provider === "codex" && model.maxContextWindow !== void 0 && (0, import_jsx_runtime4.jsxs)("div", { style: actions, children: [(0, import_jsx_runtime4.jsxs)("label", { style: actions, children: [t("modelsContext"), (0, import_jsx_runtime4.jsx)("input", { style: { width: 140 }, inputMode: "numeric", value: contexts[model.id] ?? "", "aria-label": `${model.name} ${t("modelsContext")}`, placeholder: globalContextWindow === void 0 ? String(model.defaultContextWindow ?? "") : String(Math.min(globalContextWindow, model.maxContextWindow)), onChange: (event) => {
+    setContexts({ ...contexts, [model.id]: event.target.value });
+    setDirty(true);
+  } })] }), (0, import_jsx_runtime4.jsx)("small", { children: globalContextWindow === void 0 ? t("modelsContextBounds", { default: model.defaultContextWindow, max: model.maxContextWindow }) : t("modelsGlobalContextBounds", { default: Math.min(globalContextWindow, model.maxContextWindow), max: model.maxContextWindow }) })] }), provider === "grok" && model.defaultContextWindow !== void 0 && ((model.contextWindowOptions?.length ?? 0) > 1 || hasGrokContextOverride(model)) && grokContextPicker(model)] }), provider === "codex" && (model.fastTier || Object.hasOwn(draft.subagentSpeeds ?? {}, model.id)) && (0, import_jsx_runtime4.jsx)("div", { style: { display: "grid", gap: 6 }, children: (0, import_jsx_runtime4.jsxs)("div", { style: actions, children: [(0, import_jsx_runtime4.jsxs)("label", { style: actions, children: [t("modelsSubagentSpeed"), (0, import_jsx_runtime4.jsxs)("select", { "aria-label": `${model.name} ${t("modelsSubagentSpeed")}`, value: Object.hasOwn(draft.subagentSpeeds ?? {}, model.id) ? draft.subagentSpeeds[model.id] : "standard", onChange: (event) => edit({ ...draft, subagentSpeeds: {
+    ...draft.subagentSpeeds,
+    [model.id]: event.target.value
+  } }), children: [(0, import_jsx_runtime4.jsx)("option", { value: "standard", children: t("speedStandard") }), (0, import_jsx_runtime4.jsxs)("option", { value: "fast", disabled: !model.fastTier, children: [t("speedFast"), !model.fastTier && ` (${t("modelsUnavailable")})`] })] })] }), (0, import_jsx_runtime4.jsx)(SettingHelp, { title: `${model.name} ${t("modelsSubagentSpeed")}`, hint: t("modelsSubagentSpeedHint"), t, portal: false })] }) })] })] }, model.id)), models.length === 0 && (0, import_jsx_runtime4.jsx)("span", { children: t("modelDefaultsFilterEmpty", { query }) })] })] }), provider === "codex" && (0, import_jsx_runtime4.jsx)("small", { children: t("modelsContextHint") }), provider === "grok" && (0, import_jsx_runtime4.jsx)("small", { children: t("modelsContextGrokHint") }), catalog.tools.length > 0 && (0, import_jsx_runtime4.jsxs)("div", { style: { display: "grid", gap: 8 }, children: [(0, import_jsx_runtime4.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 4 }, children: [(0, import_jsx_runtime4.jsx)("strong", { children: t("modelsTools") }), (0, import_jsx_runtime4.jsx)(SettingHelp, { title: t("modelsTools"), hint: t("modelsToolsHint"), t, portal: false })] }), (0, import_jsx_runtime4.jsx)("div", { className: "dsh-subscription-tools", children: catalog.tools.map((tool) => (0, import_jsx_runtime4.jsxs)("label", { children: [(0, import_jsx_runtime4.jsx)("input", { type: "checkbox", checked: draft.tools?.[tool] !== false, onChange: (event) => edit({
+    ...draft,
+    tools: { ...draft.tools, [tool]: event.target.checked }
+  }) }), (0, import_jsx_runtime4.jsx)(ToolIcon, { tool }), (0, import_jsx_runtime4.jsx)("span", { children: t(tool === "image_generate" ? "modelsImage" : tool === "video_generate" ? "modelsVideo" : tool === "web_search" ? "modelsWebSearch" : "modelsSearch") })] }, tool)) })] })] })] })] });
+});
+
+// vendor/subscriptions/lib/client/provider-settings-styles.js
+var formScope = ":is(.dsh-subscription-manager, .dsh-subscriptions-settings)";
+var dialogLayout = {
+  border: "0.5px solid var(--dsw-alias-border-l2)",
+  stack: { display: "grid", gap: 12, minWidth: 0 },
+  actions: { display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }
+};
+var providerSettingsCss = `
+.dsh-subscription-manager {
+  box-sizing: border-box;
+  padding: 0;
+  border: 0;
+  border-radius: var(--dsw-radius-panel, 16px);
+  background: var(--dsw-alias-bg-layer-2, var(--dsw-alias-bg-layer-1));
+  color: var(--dsw-alias-label-primary);
+  box-shadow: var(--dsw-elevation-prominent, 0 20px 70px #0004);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+  color-scheme: light;
+}
+.dsh-subscriptions-settings {
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+  color-scheme: light;
+}
+.dsh-subscription-provider-area { min-width: 0; }
+.dsh-subscription-provider-header {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.dsh-subscription-provider-identity { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; }
+.dsh-subscription-provider-actions,
+.dsh-subscription-add-account {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.dsh-subscription-provider-actions { margin-left: auto; }
+.dsh-subscription-add-account { gap: 2px; }
+.dsh-subscription-provider-actions button { gap: 5px; }
+.subscriptions-credit-summary { padding-top: 8px; }
+.subscriptions-credit-line,
+.subscriptions-reset-credits > summary {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.subscriptions-reset-count {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+.subscriptions-credit-line > :not(.subscriptions-reset-count) ~ .subscriptions-reset-count,
+.subscriptions-reset-credits > summary > :not(.subscriptions-reset-count) ~ .subscriptions-reset-count {
+  margin-inline-start: auto;
+}
+.subscriptions-reset-credits > summary { list-style: none; cursor: pointer; }
+.subscriptions-reset-credits > summary::-webkit-details-marker { display: none; }
+.subscriptions-reset-disclosure { display: inline-flex; align-items: center; gap: 3px; }
+.subscriptions-reset-credits:not([open]) .subscriptions-reset-collapse,
+.subscriptions-reset-credits[open] .subscriptions-reset-expand { display: none; }
+.subscriptions-reset-credits[open] .subscriptions-reset-disclosure svg { transform: rotate(180deg); }
+.subscriptions-reset-list { display: grid; gap: 4px; margin-top: 6px; }
+.subscriptions-reset-row { display: flex; align-items: center; gap: 8px; min-height: 28px; }
+.subscriptions-reset-row > span { min-width: 0; overflow-wrap: anywhere; }
+.dsh-subscription-tabs-shell {
+  position: relative;
+  min-width: 0;
+  margin-bottom: 4px;
+  --tabs-surface: var(--dsw-alias-bg-layer-2, var(--dsw-alias-bg-layer-1, Canvas));
+}
+.dsh-subscription-tabs {
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.dsh-subscription-tabs::-webkit-scrollbar { display: none; }
+.dsh-subscription-tabs-track {
+  display: flex;
+  width: max-content;
+  gap: 6px;
+  padding: 4px 4px 10px;
+}
+.dsh-subscription-tabs-shell::before,
+.dsh-subscription-tabs-shell::after {
+  position: absolute;
+  z-index: 1;
+  top: 4px;
+  bottom: 10px;
+  width: 44px;
+  content: '';
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+.dsh-subscription-tabs-shell::before {
+  left: 0;
+  background: linear-gradient(to right, var(--tabs-surface) 24px, transparent);
+}
+.dsh-subscription-tabs-shell::after {
+  right: 0;
+  background: linear-gradient(to left, var(--tabs-surface) 24px, transparent);
+}
+.dsh-subscription-tabs-shell[data-left]::before,
+.dsh-subscription-tabs-shell[data-right]::after { opacity: 1; }
+${formScope} button.dsh-subscription-tabs-arrow {
+  position: absolute;
+  z-index: 2;
+  top: 6px;
+  width: 24px;
+  height: 24px;
+  min-height: 24px;
+  padding: 0;
+  border: 1px solid var(--dsw-alias-border-l2, #8884);
+  border-radius: 9px;
+  color: var(--dsw-alias-label-secondary, inherit);
+  background: var(--tabs-surface);
+  box-shadow: 0 1px 3px #0002;
+  transition: opacity 120ms ease, visibility 120ms;
+}
+${formScope} button.dsh-subscription-tabs-arrow-left { left: 0; }
+${formScope} button.dsh-subscription-tabs-arrow-right { right: 0; }
+${formScope} button.dsh-subscription-tabs-arrow:disabled {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+${formScope} .dsh-subscription-tabs button {
+  gap: 6px;
+  white-space: nowrap;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+${formScope} .dsh-subscription-tabs button:focus-visible { outline-offset: -2px; }
+@media (prefers-reduced-motion: reduce) {
+  .dsh-subscription-tabs-shell::before,
+  .dsh-subscription-tabs-shell::after,
+  ${formScope} button.dsh-subscription-tabs-arrow,
+  ${formScope} .dsh-subscription-tabs button { transition: none; }
+}
+${formScope} .dsh-subscription-tabs button[aria-selected="true"] {
+  background: var(--dsw-alias-interactive-bg-active, var(--dsw-alias-bg-layer-3));
+  border-color: var(--dsw-alias-state-business-primary, var(--dsw-alias-brand-primary));
+}
+body[data-ds-dark-theme] ${formScope} {
+  color-scheme: dark;
+}
+.dsh-subscription-manager::backdrop {
+  background: var(--dsw-alias-bg-mask-1, #0006);
+  backdrop-filter: var(--dsw-mask-blur, none);
+}
+${formScope} h2 {
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 500;
+}
+${formScope} h3 {
+  font-size: 14px;
+  line-height: 22px;
+  font-weight: 500;
+}
+${formScope} strong,
+${formScope} .dsh-subscription-label {
+  font-size: 13px;
+  line-height: 1.5;
+  font-weight: 500;
+}
+${formScope} legend {
+  font-size: 14px;
+  line-height: 22px;
+  font-weight: 500;
+}
+${formScope} small,
+${formScope} .dsh-subscription-hint,
+${formScope} [role="status"] {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--dsw-alias-label-tertiary);
+}
+${formScope} [role="alert"] {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--dsw-alias-state-error-primary, #b42318);
+}
+${formScope} input:not([type="checkbox"]),
+${formScope} select {
+  box-sizing: border-box;
+  min-width: 0;
+  height: 34px;
+  padding: 0 12px;
+  border: 0.5px solid var(--dsw-alias-border-l4, var(--dsw-alias-border-l2));
+  border-radius: var(--dsw-radius-md, 8px);
+  background: var(--dsw-alias-bg-layer-3, var(--dsw-alias-bg-layer-1));
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+.dsh-subscription-select-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+}
+${formScope} select.dsh-subscription-select {
+  appearance: none;
+  -webkit-appearance: none;
+  height: 36px;
+  padding: 0 34px 0 12px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 10px;
+  background: var(--dsw-alias-bg-layer-2, var(--dsw-alias-bg-base));
+  cursor: pointer;
+}
+.dsh-subscription-select-chevron {
+  position: absolute;
+  right: 11px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  color: var(--dsw-alias-label-tertiary);
+}
+${formScope} input::placeholder {
+  color: var(--dsw-alias-label-tertiary);
+  opacity: 1;
+}
+${formScope} input:not([type="checkbox"]):focus-visible,
+${formScope} select:focus-visible {
+  outline: none;
+  border-color: var(--dsw-alias-state-business-primary, var(--dsw-alias-brand-primary));
+}
+${formScope} input:not([type="checkbox"]):disabled,
+${formScope} select:disabled {
+  color: var(--dsw-alias-label-tertiary);
+  cursor: default;
+}
+${formScope} input[aria-invalid="true"] {
+  border-color: var(--dsw-alias-state-error-primary, #b42318);
+}
+${formScope} option {
+  background: var(--dsw-alias-bg-layer-2, var(--dsw-alias-bg-layer-1));
+  color: var(--dsw-alias-label-primary);
+}
+${formScope} label:has(> input[type="checkbox"]) {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 14px;
+  line-height: 20px;
+  cursor: pointer;
+}
+${formScope} input[type="checkbox"] {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  margin: 2px 0;
+  accent-color: var(--dsw-alias-brand-primary);
+  cursor: inherit;
+}
+${formScope} label:has(> input[type="checkbox"]:disabled) {
+  cursor: default;
+  opacity: 0.5;
+}
+${formScope} button {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  max-width: 100%;
+  min-height: 28px;
+  padding: 0 10px;
+  border: 0.5px solid var(--dsw-alias-border-l3, var(--dsw-alias-border-l2));
+  border-radius: var(--dsw-radius-sm, 6px);
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 12px;
+  line-height: 18px;
+  cursor: pointer;
+}
+${formScope} button:hover:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-hover, var(--dsw-alias-bg-layer-3));
+}
+${formScope} button:active:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-active, var(--dsw-alias-bg-layer-3));
+}
+${formScope} button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+${formScope} button.dsh-subscription-setting-help {
+  min-height: 24px;
+  width: 24px;
+  padding: 4px;
+  border: 0;
+  border-radius: 50%;
+  color: var(--dsw-alias-label-tertiary);
+}
+${formScope} button.dsh-subscription-setting-help:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary, var(--dsw-alias-brand-primary));
+  outline-offset: 2px;
+}
+
+${formScope} button.dsh-subscription-model-toggle {
+  flex: 1 1 0;
+  min-width: 0;
+  justify-content: flex-start;
+  gap: 6px;
+  padding: 4px 6px;
+  border: 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.dsh-subscription-model-name { min-width: 0; overflow-wrap: anywhere; }
+.dsh-subscription-model-id {
+  min-width: 0;
+  padding-left: 6px;
+  color: var(--dsw-alias-label-tertiary, #888);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dsh-subscription-model-action {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  color: var(--dsw-alias-label-tertiary, #888);
+  font-size: 12px;
+}
+.dsh-subscription-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  min-width: 0;
+}
+.dsh-subscription-tools label { min-width: 0; overflow-wrap: anywhere; }
+
+${formScope} button.dsh-subscription-quiet {
+  border-color: transparent;
+  color: var(--dsw-alias-label-secondary, var(--dsw-alias-label-primary));
+}
+${formScope} :is(footer, .dsh-subscription-dialog-actions) button {
+  min-height: 34px;
+  padding: 0 14px;
+  border-radius: var(--dsw-radius-md, 8px);
+  font-size: 13px;
+  line-height: 1.5;
+}
+${formScope} button.dsh-subscription-primary {
+  border-color: transparent;
+  background: var(--dsw-alias-button-primary-fill, var(--dsw-alias-label-primary));
+  color: var(--dsw-alias-label-primary-foreground, var(--dsw-alias-bg-layer-1));
+  font-weight: 500;
+}
+${formScope} button.dsh-subscription-primary:hover:not(:disabled) {
+  background: var(--dsw-alias-button-primary-hover, var(--dsw-alias-label-secondary));
+}
+${formScope} button:focus-visible,
+${formScope} input[type="checkbox"]:focus-visible,
+${formScope} summary:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 2px;
+}
+${formScope} summary {
+  border-radius: var(--dsw-radius-sm, 6px);
+}
+${formScope} summary:hover {
+  color: var(--dsw-alias-label-secondary, var(--dsw-alias-label-primary));
+}
+.dsh-subscription-account-group {
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+  margin-top: 4px;
+  padding-top: 6px;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+${formScope} button.dsh-subscription-account-summary {
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 8px;
+  border: 0.5px solid transparent;
+  border-radius: var(--dsw-radius-md, 8px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  text-align: left;
+  white-space: normal;
+}
+${formScope} button.dsh-subscription-account-summary[aria-expanded="true"] {
+  background: var(--dsw-alias-bg-layer-1);
+  border-color: var(--dsw-alias-border-l2);
+}
+.dsh-subscription-account-summary-main {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  flex: 1 1 160px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dsh-subscription-account-summary-name {
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--dsw-alias-label-primary);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.dsh-subscription-account-summary-chevron {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: auto;
+  flex-shrink: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-tertiary);
+}
+.dsh-subscription-account-summary[aria-expanded="true"] .dsh-subscription-account-summary-chevron svg {
+  transform: rotate(180deg);
+}
+.dsh-subscription-account-details {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+  padding-left: 8px;
+  border-left: 1.5px solid var(--dsw-alias-border-l2);
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.dsh-subscription-account-details > .dsh-subscription-account-row:first-child {
+  border-top: 0 !important;
+  margin-top: 0 !important;
+  padding-top: 4px !important;
+}
+.dsh-subscription-account-header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  min-width: 0;
+}
+.dsh-subscription-account-identity {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  flex: 1 1 160px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dsh-subscription-account-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+.dsh-codex-badges {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+.dsh-codex-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 500;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.dsh-codex-badge-default {
+  border-color: var(--dsw-alias-state-warn-label, #d97706);
+  color: var(--dsw-alias-state-warn-label, #b45309);
+  background: color-mix(in srgb, var(--dsw-alias-state-warn-label, #d97706) 10%, transparent);
+}
+.dsh-codex-badge-workspace {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+}
+.dsh-codex-badge-diag-error {
+  border-color: var(--dsw-alias-state-error-primary, #b42318);
+  color: var(--dsw-alias-state-error-primary, #b42318);
+  background: color-mix(in srgb, var(--dsw-alias-state-error-primary, #b42318) 8%, transparent);
+}
+.dsh-codex-badge-diag-warn {
+  border-color: var(--dsw-alias-state-warn-label, #d97706);
+  color: var(--dsw-alias-state-warn-label, #b45309);
+  background: color-mix(in srgb, var(--dsw-alias-state-warn-label, #d97706) 10%, transparent);
+}
+.dsh-codex-badge-diag-info {
+  border-color: var(--dsw-alias-state-business-primary, var(--dsw-alias-brand-primary, #2563eb));
+  color: var(--dsw-alias-state-business-primary, var(--dsw-alias-brand-primary, #2563eb));
+  background: color-mix(in srgb, var(--dsw-alias-state-business-primary, #2563eb) 8%, transparent);
+}
+.dsh-codex-workspace-guide {
+  margin-top: 2px;
+  padding-top: 6px;
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-secondary);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dsh-codex-workspace-guide > summary.dsh-codex-workspace-guide-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  cursor: pointer;
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--dsw-alias-label-tertiary);
+}
+.dsh-codex-workspace-guide-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 6px;
+  padding-left: 8px;
+  border-left: 1.5px solid var(--dsw-alias-border-l2);
+  color: var(--dsw-alias-label-secondary);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dsh-google-oauth-details {
+  margin-top: 2px;
+  padding-top: 6px;
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+  min-width: 0;
+}
+.dsh-google-oauth-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  cursor: pointer;
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--dsw-alias-label-tertiary);
+}
+.dsh-google-oauth-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+  padding-left: 8px;
+  border-left: 1.5px solid var(--dsw-alias-border-l2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dsh-codex-diagnostics {
+  margin-top: 2px;
+  padding-top: 6px;
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+  min-width: 0;
+}
+.dsh-codex-diagnostics > summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  cursor: pointer;
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--dsw-alias-label-tertiary);
+}
+.dsh-codex-diag-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+  padding-left: 8px;
+  border-left: 1.5px solid var(--dsw-alias-border-l2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dsh-codex-diag-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  min-width: 0;
+}
+.dsh-codex-diag-detail {
+  margin: 0;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--dsw-alias-bg-layer-2);
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--dsw-alias-label-secondary);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.dsh-codex-manager-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: var(--dsw-radius-md, 10px);
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-layer-1);
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.dsh-codex-account-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-width: 0;
+  max-width: 100%;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-secondary);
+}
+.dsh-codex-meta-item {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.dsh-codex-badge-muted {
+  color: var(--dsw-alias-label-tertiary);
+  background: var(--dsw-alias-bg-layer-1);
+}
+.dsh-codex-account-diags {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+.dsh-codex-account-diag {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 6px 8px;
+  border-radius: var(--dsw-radius-md, 8px);
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-layer-1);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-secondary);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.dsh-codex-account-diag > span {
+  flex: 1 1 160px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dsh-codex-account-diag-warn {
+  border-color: var(--dsw-alias-state-warn-label, #d97706);
+  background: color-mix(in srgb, var(--dsw-alias-state-warn-label, #d97706) 8%, transparent);
+}
+.dsh-codex-account-diag-error {
+  border-color: var(--dsw-alias-state-error-primary, #b42318);
+  background: color-mix(in srgb, var(--dsw-alias-state-error-primary, #b42318) 8%, transparent);
+  color: var(--dsw-alias-state-error-primary, #b42318);
+}
+.dsh-codex-error-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+.dsh-codex-error-row > span {
+  flex: 1 1 160px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dsh-codex-workspaces {
+  margin-top: 2px;
+  padding-top: 6px;
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+}
+.dsh-codex-workspaces-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  cursor: pointer;
+  min-width: 0;
+}
+.dsh-codex-workspaces-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+  padding-left: 8px;
+  border-left: 1.5px solid var(--dsw-alias-border-l2);
+  min-width: 0;
+}
+.dsh-codex-workspaces-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  min-width: 0;
+}
+.dsh-codex-workspaces-title {
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--dsw-alias-label-tertiary);
+}
+.dsh-codex-workspace-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.dsh-codex-workspace-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 4px 0;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-primary);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.dsh-codex-workspace-item:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.dsh-codex-workspace-title {
+  flex: 1 1 120px;
+  min-width: 0;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.dsh-subscriptions-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  min-width: 0;
+}
+.dsh-subscriptions-toolbar-summary {
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--dsw-alias-label-tertiary);
+}
+.dsh-subscriptions-toolbar-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.dsh-subscriptions-display-toggle[aria-expanded="true"] {
+  background: var(--dsw-alias-interactive-bg-active, var(--dsw-alias-bg-layer-2));
+  border-color: var(--dsw-alias-state-business-primary, var(--dsw-alias-label-primary));
+}
+.dsh-subscriptions-display-panel {
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-xl, 16px);
+  background: var(--dsw-alias-card-fill, var(--dsw-alias-bg-layer-1));
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.dsh-subscriptions-display-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  min-width: 0;
+}
+.dsh-subscriptions-display-header-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.dsh-subscriptions-display-list {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.dsh-subscriptions-display-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  padding: 7px 0;
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+  min-width: 0;
+}
+.dsh-subscriptions-display-identity {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  flex: 1 1 150px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dsh-subscriptions-display-name {
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--dsw-alias-label-primary);
+  overflow-wrap: anywhere;
+}
+.dsh-subscriptions-display-controls {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+.dsh-subscriptions-empty-banner {
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-xl, 16px);
+  background: var(--dsw-alias-card-fill, var(--dsw-alias-bg-layer-1));
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.dsh-subscriptions-empty-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dsh-subscriptions-empty-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.dsh-subscriptions-more-providers {
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-xl, 16px);
+  background: var(--dsw-alias-card-fill, var(--dsw-alias-bg-layer-1));
+  padding: 10px 14px;
+  min-width: 0;
+}
+.dsh-subscriptions-more-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  cursor: pointer;
+  min-width: 0;
+}
+.dsh-subscriptions-more-title {
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--dsw-alias-label-primary);
+  white-space: nowrap;
+}
+.dsh-subscriptions-more-preview {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-tertiary);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dsh-subscriptions-more-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+  min-width: 0;
+}
+.dsh-subscriptions-more-list {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.dsh-subscriptions-more-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  padding: 7px 0;
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+  min-width: 0;
+}
+.dsh-subscriptions-more-identity {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  flex: 1 1 150px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dsh-subscriptions-more-name {
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--dsw-alias-label-primary);
+  overflow-wrap: anywhere;
+}
+.dsh-subscriptions-more-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+.dsh-subscriptions-more-footer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+}
+${formScope} .dsh-subscription-account-actions button,
+${formScope} .dsh-codex-workspace-guide button,
+${formScope} .dsh-subscription-add-account button,
+${formScope} .dsh-subscriptions-more-actions button,
+${formScope} .dsh-subscriptions-display-controls button {
+  gap: 5px;
+  white-space: normal;
+  text-align: center;
+}
+@media (max-width: 520px) {
+  .dsh-subscription-provider-actions {
+    margin-left: 0;
+    width: 100%;
+  }
+  .dsh-subscription-account-details {
+    padding-left: 6px;
+  }
+  .dsh-subscription-account-actions {
+    margin-left: 0;
+    width: 100%;
+    justify-content: flex-end;
+  }
+  .dsh-subscriptions-more-actions,
+  .dsh-subscriptions-display-controls {
+    margin-left: 0;
+    width: 100%;
+    justify-content: flex-end;
+  }
+  .dsh-codex-diag-row {
+    align-items: flex-start;
+  }
+}
+`;
+
+// vendor/subscriptions/lib/client/SubscriptionTabs.js
+var import_jsx_runtime5 = require("react/jsx-runtime");
+var import_react3 = require("react");
+
+// vendor/subscriptions/lib/client/quota-display.js
+var import_jsx_runtime6 = require("react/jsx-runtime");
+var import_react4 = require("react");
+
+// vendor/subscriptions/lib/client/ProviderAccountManager.js
+var { border: border2, stack, actions: actions2 } = dialogLayout;
+function useManagerDialog() {
+  const dialog = (0, import_react5.useRef)(null);
+  const alive = (0, import_react5.useRef)(true);
+  (0, import_react5.useEffect)(() => {
+    alive.current = true;
+    const element = dialog.current;
+    const previous = document.activeElement;
+    element.showModal();
+    return () => {
+      alive.current = false;
+      element.close();
+      if (previous instanceof HTMLElement && previous.isConnected)
+        previous.focus();
+    };
+  }, []);
+  return { dialog, alive };
+}
+
+// vendor/subscriptions/lib/client/provider-visibility.js
+var import_jsx_runtime8 = require("react/jsx-runtime");
+var import_react6 = require("react");
+var styles = {
+  row: {
+    display: "flex",
+    flexDirection: "column",
+    gap: 4,
+    marginTop: 2,
+    paddingTop: 6,
+    borderTop: "0.5px solid var(--dsw-alias-border-l2)"
+  },
+  bar: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    flexWrap: "wrap",
+    gap: "4px 10px",
+    minWidth: 0
+  },
+  label: { fontSize: 12, lineHeight: "18px", fontWeight: 500, color: "var(--dsw-alias-label-secondary)", minWidth: 0, overflowWrap: "anywhere" },
+  switch: {
+    flexShrink: 0,
+    border: "0.5px solid var(--dsw-alias-border-l2)",
+    borderRadius: 999,
+    padding: "2px 10px",
+    minHeight: 24,
+    font: "inherit",
+    fontSize: 12,
+    lineHeight: "18px",
+    cursor: "pointer",
+    background: "transparent",
+    color: "var(--dsw-alias-label-primary)"
+  },
+  switchOn: { border: "0.5px solid var(--dsw-alias-border-selected, var(--dsw-alias-state-business-primary))" },
+  error: {
+    margin: 0,
+    fontSize: 12,
+    lineHeight: "18px",
+    color: "var(--dsw-alias-state-error-primary)"
+  }
+};
+
+// ui/Agy.jsx
+function useAgy({ rpc, sessionId, model, pill }) {
+  const [data, setData] = import_react7.default.useState();
+  const [busy, setBusy] = import_react7.default.useState(false);
+  const current = import_react7.default.useRef();
+  const [saveFailed, setSaveFailed] = import_react7.default.useState(false);
+  async function load(action, hidden) {
+    const saving = action === "set-visibility";
+    setSaveFailed(false);
+    const controller = new AbortController();
+    current.current?.abort();
+    current.current = controller;
+    const { signal } = controller;
+    setBusy(true);
+    try {
+      const args = sessionId ? { action, sessionId, model } : { action };
+      if (saving) args.hidden = hidden;
+      const result = await rpc.call("/model-deck", "agy", args, signal);
+      if ((saving || action === "refresh") && (!result?.ok || !Array.isArray(result.value?.models))) throw new Error();
+      if (!signal.aborted) setData(result?.ok ? result.value : null);
+    } catch {
+      if (!signal.aborted) {
+        if (saving || action === "refresh") setSaveFailed(action);
+        else setData(null);
+      }
+    } finally {
+      if (!signal.aborted) setBusy(false);
+    }
+  }
+  import_react7.default.useEffect(() => {
+    load("status");
+    const timer = pill && setInterval(() => {
+      if (!document.hidden) load("status");
+    }, 4e3);
+    return () => {
+      clearInterval(timer);
+      current.current?.abort();
+    };
+  }, [rpc, sessionId, model, pill]);
+  return { data, busy, load, saveFailed };
+}
+function useAgyPage(rpc, t) {
+  const { data, busy, load, saveFailed } = useAgy({ rpc });
+  const en2 = t("language") === "en";
+  const rows = (typeof data?.quota === "string" ? data.quota : "").split("\n").flatMap((line) => {
+    const match = /^(.+) 剩余 (\d+(?:\.\d+)?)%(?: · 重置 (.+))?$/.exec(line.trim());
+    if (!match || +match[2] > 100) return [];
+    const [, name, remaining, reset] = match;
+    const date = reset && !isNaN(Date.parse(reset)) ? new Date(reset).toLocaleString(en2 ? "en" : "zh") : reset;
+    return [{ name, remaining: Number(remaining), date }];
+  });
+  const status = !data ? data === null ? t("agyFailed") : "…" : [
+    data.available ? t("agyAvailable") : t("agyGuide"),
+    data.reason,
+    data.login && (en2 && data.login === "已登录" ? "Signed in" : data.login),
+    !rows.length && `${t("agyQuota")}: ${t("agyUnknown")}`
+  ].filter(Boolean).join(" · ");
+  const email = typeof data?.email === "string" ? data.email.trim() : "";
+  const connected = !!email || data?.login === "已登录" || rows.length > 0;
+  const models = data?.models ?? [];
+  const ids = models.map((m) => m.id);
+  const visible = models.filter((m) => !m.hidden).map((m) => m.id);
+  const on = visible.length > 0;
+  const key = "model-deck.agy.visible:" + email;
+  const save = (hidden) => load("set-visibility", hidden);
+  function toggle() {
+    if (on) {
+      try {
+        localStorage.setItem(key, JSON.stringify(visible));
+      } catch {
+        if (visible.length !== ids.length) return setStorageError(true);
+      }
+      setStorageError(false);
+      return save(ids);
+    }
+    let previous;
+    try {
+      previous = JSON.parse(localStorage.getItem(key));
+    } catch {
+    }
+    if (Array.isArray(previous) && previous.length) {
+      if (!ids.some((id) => previous.includes(id))) return setStorageError(true);
+      setStorageError(false);
+      return save(ids.filter((id) => !previous.includes(id)));
+    }
+    setStorageError(false);
+    return save([]);
+  }
+  const [storageError, setStorageError] = import_react7.default.useState(false);
+  const visibility = (t2) => /* @__PURE__ */ import_react7.default.createElement("div", { className: "dsh-subscription-provider-visibility", style: styles.row }, /* @__PURE__ */ import_react7.default.createElement("div", { style: styles.bar }, /* @__PURE__ */ import_react7.default.createElement("span", { style: styles.label }, t2("modelSelectorVisibility")), /* @__PURE__ */ import_react7.default.createElement("button", { type: "button", "data-agy-refresh": "", style: styles.switch, disabled: busy, onClick: () => load("refresh") }, t2("catalogUpdate")), /* @__PURE__ */ import_react7.default.createElement(
+    "button",
+    {
+      type: "button",
+      "data-agy-toggle": "",
+      role: "switch",
+      "aria-checked": on,
+      "aria-label": t2("modelSelectorVisibility"),
+      style: { ...styles.switch, ...on && styles.switchOn },
+      disabled: busy || !ids.length,
+      onClick: toggle
+    },
+    t2(on ? "modelSelectorVisibilityOn" : "modelSelectorVisibilityOff")
+  )), storageError && /* @__PURE__ */ import_react7.default.createElement("span", { role: "alert" }, en2 ? "Select models in Manage." : "请在管理中选择模型。"), saveFailed && /* @__PURE__ */ import_react7.default.createElement("span", { role: "alert" }, t2(saveFailed === "refresh" ? "catalogError" : "modelSelectorVisibilityToggleFailed")));
+  const editor = (onClose, t2) => /* @__PURE__ */ import_react7.default.createElement(AgyModels, { ...{ models, en: en2, busy, saveFailed, save, onClose, t: t2 } });
+  return { editor, visibility, en: en2, email, connected, status, rows, busy, version: data?.version };
+}
+function AgyModels({ models, en: en2, busy, saveFailed, save, onClose, t }) {
+  const { dialog } = useManagerDialog();
+  const title = import_react7.default.useId();
+  const [query, setQuery] = import_react7.default.useState("");
+  const hidden = models.filter((m) => m.hidden).map((m) => m.id);
+  const matches2 = models.filter((m) => `${m.label} ${m.id}`.toLowerCase().includes(query.trim().toLowerCase()));
+  const search = en2 ? "Search models" : "搜索模型";
+  return /* @__PURE__ */ import_react7.default.createElement(
+    "dialog",
+    {
+      ref: dialog,
+      className: "dsh-subscription-manager",
+      "aria-labelledby": title,
+      onClose,
+      style: { width: 900, maxWidth: "calc(100vw - 32px)", maxHeight: "calc(100dvh - 32px)", overflow: "auto" }
+    },
+    /* @__PURE__ */ import_react7.default.createElement("div", { "data-agy-models": "", style: { ...dialogLayout.stack, padding: 20 } }, /* @__PURE__ */ import_react7.default.createElement("header", { style: { ...dialogLayout.actions, justifyContent: "space-between" } }, /* @__PURE__ */ import_react7.default.createElement("h2", { id: title, style: { margin: 0 } }, t("accountsTitle", { provider: "Antigravity CLI" })), /* @__PURE__ */ import_react7.default.createElement("button", { type: "button", autoFocus: true, onClick: onClose }, t("imageClose"))), /* @__PURE__ */ import_react7.default.createElement("strong", null, en2 ? "Models" : "模型列表", " · ", models.length - hidden.length, "/", models.length), saveFailed === "set-visibility" && /* @__PURE__ */ import_react7.default.createElement("div", { role: "alert" }, en2 ? "Could not save visibility. Retry or refresh." : "模型显隐保存失败，请重试或刷新。"), !models.length ? /* @__PURE__ */ import_react7.default.createElement("small", null, en2 ? "No models available" : "暂无可用模型") : /* @__PURE__ */ import_react7.default.createElement(import_react7.default.Fragment, null, /* @__PURE__ */ import_react7.default.createElement("div", { style: { display: "flex", gap: 6, flexWrap: "wrap" } }, /* @__PURE__ */ import_react7.default.createElement("input", { "data-agy-search": "", type: "search", "aria-label": search, placeholder: search, value: query, onChange: (e) => setQuery(e.target.value) }), /* @__PURE__ */ import_react7.default.createElement("button", { type: "button", disabled: busy || !hidden.length, onClick: () => save([]) }, en2 ? "Show all" : "恢复全部"), /* @__PURE__ */ import_react7.default.createElement("button", { type: "button", disabled: busy || hidden.length === models.length, onClick: () => save(models.map((m) => m.id)) }, en2 ? "Hide all" : "全部隐藏")), !matches2.length && /* @__PURE__ */ import_react7.default.createElement("small", null, en2 ? "No matching models" : "没有匹配的模型"), matches2.map(({ id, label, hidden: off, efforts }) => /* @__PURE__ */ import_react7.default.createElement("label", { key: id, style: { display: "flex", gap: 8, alignItems: "center" } }, /* @__PURE__ */ import_react7.default.createElement(
+      "input",
+      {
+        type: "checkbox",
+        role: "switch",
+        checked: !off,
+        disabled: busy,
+        "aria-label": label,
+        onChange: () => save(off ? hidden.filter((key) => key !== id) : [...hidden, id])
+      }
+    ), /* @__PURE__ */ import_react7.default.createElement("span", { className: "dsh-subscription-model-name" }, label, /* @__PURE__ */ import_react7.default.createElement("span", { className: "dsh-subscription-model-id" }, "ID: ", id), !!efforts?.length && /* @__PURE__ */ import_react7.default.createElement("small", null, en2 ? "Reasoning: " : "推理档位：", efforts.join(" · ")))))))
+  );
+}
+function Agy({ rpc, t, sessionId, model, pill, locked }) {
+  const { data, busy, load } = useAgy({ rpc, sessionId, model, pill });
+  const last = data?.last;
+  const outcome = data?.running ? "running" : last?.outcome;
+  const receipt = outcome && [t("agy_" + outcome), last?.model, last?.errorReason].filter(Boolean).join(" · ");
+  if (pill) return receipt ? /* @__PURE__ */ import_react7.default.createElement("span", { className: "mdk-chat-status-text", "data-model-deck-native-status": "agy", title: String(last?.at ?? "") }, "agy · ", receipt) : null;
+  const unknown = t("agyUnknown");
+  return /* @__PURE__ */ import_react7.default.createElement("section", { "data-agy": "", style: { display: "flex", flexWrap: "wrap", gap: 8, padding: 10, alignItems: "center", overflowWrap: "anywhere", fontSize: "13px" } }, /* @__PURE__ */ import_react7.default.createElement("strong", null, "Antigravity CLI ", data?.version, " ", model), /* @__PURE__ */ import_react7.default.createElement("span", { role: "status" }, !data ? data === null ? t("agyFailed") : "…" : [
+    data.available ? t("agyAvailable") : t("agyGuide"),
+    data.reason,
+    t("agyLogin") + ": " + (data.login === "已登录" && t("language") === "en" ? "Signed in" : data.login || unknown),
+    !data.quota && t("agyQuota") + ": " + unknown,
+    data.models?.length ? t("agyModels") + ": " + data.models.length : null,
+    sessionId && t(data.bound ? "agyBound" : "agyNew"),
+    sessionId && receipt
+  ].filter(Boolean).join(" · ")), data?.quota && /* @__PURE__ */ import_react7.default.createElement("div", { style: { width: "100%", display: "grid", gap: 5, gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,225px),1fr))" } }, data.quota.split("\n").map((line, index) => {
+    const match = /^(.+) 剩余 (\d+(?:\.\d+)?)%(?: · 重置 (.+))?$/.exec(line);
+    if (!match || +match[2] > 100) return /* @__PURE__ */ import_react7.default.createElement("span", { key: index }, line);
+    const [, name, percent2, reset] = match;
+    const en2 = t("language") === "en";
+    return /* @__PURE__ */ import_react7.default.createElement("div", { key: index }, name, " · ", en2 ? "Remaining" : "剩余", " ", percent2, "%", /* @__PURE__ */ import_react7.default.createElement("progress", { "aria-label": name, style: { width: "100%", display: "block", height: 6 }, max: 100, value: percent2 }), reset && /* @__PURE__ */ import_react7.default.createElement("small", null, en2 ? "Resets" : "重置", " ", isNaN(Date.parse(reset)) ? reset : new Date(reset).toLocaleString(en2 ? "en" : "zh")));
+  })), sessionId && /* @__PURE__ */ import_react7.default.createElement("div", null, t("agyBoundary")), /* @__PURE__ */ import_react7.default.createElement("button", { type: "button", "data-model-deck-source-action": "refresh", disabled: busy, onClick: () => load("refresh") }, t("agyRefresh")), sessionId && /* @__PURE__ */ import_react7.default.createElement(
+    "button",
+    {
+      type: "button",
+      "data-model-deck-source-action": "reset",
+      disabled: locked || busy || !model || !data?.bound || data.running,
+      onClick: () => {
+        if (window.confirm(t("agyConfirm"))) load("reset");
+      }
+    },
+    t("agyReset")
+  ));
+}
+
+// ui/main.jsx
+var import_react12 = __toESM(require("react"), 1);
 
 // ui/Deck.jsx
-var import_react = __toESM(require("react"), 1);
+var import_react8 = __toESM(require("react"), 1);
 var custom = { id: "custom", name: "", baseUrl: "", models: [] };
 function groupName(group, t) {
   if (/^(cn|china|domestic)$/i.test(group)) return t("domestic");
@@ -8940,7 +10734,7 @@ function Icon({ name }) {
     stack: "M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5",
     refresh: "M20 10a8 8 0 1 0-1 7M20 4v6h-6"
   };
-  return /* @__PURE__ */ import_react.default.createElement(
+  return /* @__PURE__ */ import_react8.default.createElement(
     "svg",
     {
       width: "16",
@@ -8953,14 +10747,14 @@ function Icon({ name }) {
       strokeLinecap: "round",
       strokeLinejoin: "round"
     },
-    /* @__PURE__ */ import_react.default.createElement("path", { d: paths[name] })
+    /* @__PURE__ */ import_react8.default.createElement("path", { d: paths[name] })
   );
 }
 function Button({ children, ...props }) {
-  return /* @__PURE__ */ import_react.default.createElement("button", { type: "button", ...props }, children);
+  return /* @__PURE__ */ import_react8.default.createElement("button", { type: "button", ...props }, children);
 }
 function Search({ value, setValue, label }) {
-  return /* @__PURE__ */ import_react.default.createElement("label", { className: "finder line" }, /* @__PURE__ */ import_react.default.createElement(Icon, { name: "search" }), /* @__PURE__ */ import_react.default.createElement(
+  return /* @__PURE__ */ import_react8.default.createElement("label", { className: "finder line" }, /* @__PURE__ */ import_react8.default.createElement(Icon, { name: "search" }), /* @__PURE__ */ import_react8.default.createElement(
     "input",
     {
       type: "search",
@@ -8972,7 +10766,7 @@ function Search({ value, setValue, label }) {
   ));
 }
 function Catalog({ t, presets: presets2, choose, cancel }) {
-  const [query, setQuery] = import_react.default.useState("");
+  const [query, setQuery] = import_react8.default.useState("");
   const found = presets2.filter((p) => p.id !== custom.id && matches(
     query,
     p.name,
@@ -8982,14 +10776,14 @@ function Catalog({ t, presets: presets2, choose, cancel }) {
     p.baseUrl,
     ...p.models
   ));
-  return /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment, null, /* @__PURE__ */ import_react.default.createElement("div", { className: "line wrap" }, /* @__PURE__ */ import_react.default.createElement(Button, { className: "plain", onClick: cancel }, /* @__PURE__ */ import_react.default.createElement(Icon, { name: "back" }), t("back")), /* @__PURE__ */ import_react.default.createElement("strong", { className: "grow title" }, t("addProvider")), /* @__PURE__ */ import_react.default.createElement(Button, { onClick: () => choose(custom) }, /* @__PURE__ */ import_react.default.createElement(Icon, { name: "plus" }), t("custom"))), /* @__PURE__ */ import_react.default.createElement(Search, { value: query, setValue: setQuery, label: t("search") }), /* @__PURE__ */ import_react.default.createElement("div", { className: "note" }, t("presets")), !found.length && /* @__PURE__ */ import_react.default.createElement("div", { className: "empty" }, t("noPreset")), groups(found, (p) => p.group, t).map(([group, entries]) => /* @__PURE__ */ import_react.default.createElement("div", { key: group }, /* @__PURE__ */ import_react.default.createElement("div", { className: "caption" }, group, " · ", entries.length), /* @__PURE__ */ import_react.default.createElement("div", { className: "directory" }, entries.map((p) => /* @__PURE__ */ import_react.default.createElement(Button, { className: "plain option", key: p.id, onClick: () => choose(p) }, /* @__PURE__ */ import_react.default.createElement("span", { className: "grow" }, /* @__PURE__ */ import_react.default.createElement("strong", null, p.name), /* @__PURE__ */ import_react.default.createElement("span", { className: "note clip" }, (query.trim() && p.models.some((id) => matches(query, id)) ? p.models.filter((id) => matches(query, id)) : p.models).slice(0, 2).join(" · ") || p.baseUrl)), /* @__PURE__ */ import_react.default.createElement(Icon, { name: "next" })))))));
+  return /* @__PURE__ */ import_react8.default.createElement(import_react8.default.Fragment, null, /* @__PURE__ */ import_react8.default.createElement("div", { className: "line wrap" }, /* @__PURE__ */ import_react8.default.createElement(Button, { className: "plain", onClick: cancel }, /* @__PURE__ */ import_react8.default.createElement(Icon, { name: "back" }), t("back")), /* @__PURE__ */ import_react8.default.createElement("strong", { className: "grow title" }, t("addProvider")), /* @__PURE__ */ import_react8.default.createElement(Button, { onClick: () => choose(custom) }, /* @__PURE__ */ import_react8.default.createElement(Icon, { name: "plus" }), t("custom"))), /* @__PURE__ */ import_react8.default.createElement(Search, { value: query, setValue: setQuery, label: t("search") }), /* @__PURE__ */ import_react8.default.createElement("div", { className: "note" }, t("presets")), !found.length && /* @__PURE__ */ import_react8.default.createElement("div", { className: "empty" }, t("noPreset")), groups(found, (p) => p.group, t).map(([group, entries]) => /* @__PURE__ */ import_react8.default.createElement("div", { key: group }, /* @__PURE__ */ import_react8.default.createElement("div", { className: "caption" }, group, " · ", entries.length), /* @__PURE__ */ import_react8.default.createElement("div", { className: "directory" }, entries.map((p) => /* @__PURE__ */ import_react8.default.createElement(Button, { className: "plain option", key: p.id, onClick: () => choose(p) }, /* @__PURE__ */ import_react8.default.createElement("span", { className: "grow" }, /* @__PURE__ */ import_react8.default.createElement("strong", null, p.name), /* @__PURE__ */ import_react8.default.createElement("span", { className: "note clip" }, (query.trim() && p.models.some((id) => matches(query, id)) ? p.models.filter((id) => matches(query, id)) : p.models).slice(0, 2).join(" · ") || p.baseUrl)), /* @__PURE__ */ import_react8.default.createElement(Icon, { name: "next" })))))));
 }
 function Editor({ t, initial, preset, cancel, save, remove, error, busy }) {
-  const [draft, setDraft] = import_react.default.useState(initial);
-  const [input, setInput] = import_react.default.useState("");
-  const [confirm, setConfirm] = import_react.default.useState(false);
-  const [issue, setIssue] = import_react.default.useState("");
-  const secret = import_react.default.useRef(null);
+  const [draft, setDraft] = import_react8.default.useState(initial);
+  const [input, setInput] = import_react8.default.useState("");
+  const [confirm, setConfirm] = import_react8.default.useState(false);
+  const [issue, setIssue] = import_react8.default.useState("");
+  const secret = import_react8.default.useRef(null);
   const editing = initial.id != null;
   const changed = editing && draft.baseUrl.trim() !== initial.baseUrl;
   const { models } = draft;
@@ -9013,7 +10807,7 @@ function Editor({ t, initial, preset, cancel, save, remove, error, busy }) {
     if (problem) return setIssue(problem);
     save({ ...draft, models: next }, key);
   }
-  return /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment, null, /* @__PURE__ */ import_react.default.createElement("div", { className: "line wrap" }, /* @__PURE__ */ import_react.default.createElement(Button, { className: "plain", onClick: cancel }, /* @__PURE__ */ import_react.default.createElement(Icon, { name: "back" }), t("back")), /* @__PURE__ */ import_react.default.createElement("strong", { className: "title grow" }, editing ? t("editProvider") : t("addProvider")), /* @__PURE__ */ import_react.default.createElement("span", { className: "note" }, preset.id === custom.id ? t("custom") : preset.name, initial.hidden && t("hiddenTag"))), /* @__PURE__ */ import_react.default.createElement("label", null, t("base"), /* @__PURE__ */ import_react.default.createElement(
+  return /* @__PURE__ */ import_react8.default.createElement(import_react8.default.Fragment, null, /* @__PURE__ */ import_react8.default.createElement("div", { className: "line wrap" }, /* @__PURE__ */ import_react8.default.createElement(Button, { className: "plain", onClick: cancel }, /* @__PURE__ */ import_react8.default.createElement(Icon, { name: "back" }), t("back")), /* @__PURE__ */ import_react8.default.createElement("strong", { className: "title grow" }, editing ? t("editProvider") : t("addProvider")), /* @__PURE__ */ import_react8.default.createElement("span", { className: "note" }, preset.id === custom.id ? t("custom") : preset.name, initial.hidden && t("hiddenTag"))), /* @__PURE__ */ import_react8.default.createElement("label", null, t("base"), /* @__PURE__ */ import_react8.default.createElement(
     "input",
     {
       className: "mono",
@@ -9026,7 +10820,7 @@ function Editor({ t, initial, preset, cancel, save, remove, error, busy }) {
         patch({ baseUrl: e.target.value });
       }
     }
-  ), /* @__PURE__ */ import_react.default.createElement("span", { className: "note" }, t("baseHint")), changed && /* @__PURE__ */ import_react.default.createElement("span", { className: "danger" }, t("changed"))), /* @__PURE__ */ import_react.default.createElement("div", { className: "fields" }, /* @__PURE__ */ import_react.default.createElement("label", null, t("provider"), /* @__PURE__ */ import_react.default.createElement("input", { value: draft.name, placeholder: t("name"), onChange: (e) => patch({ name: e.target.value }) })), /* @__PURE__ */ import_react.default.createElement("label", null, t("key"), /* @__PURE__ */ import_react.default.createElement(
+  ), /* @__PURE__ */ import_react8.default.createElement("span", { className: "note" }, t("baseHint")), changed && /* @__PURE__ */ import_react8.default.createElement("span", { className: "danger" }, t("changed"))), /* @__PURE__ */ import_react8.default.createElement("div", { className: "fields" }, /* @__PURE__ */ import_react8.default.createElement("label", null, t("provider"), /* @__PURE__ */ import_react8.default.createElement("input", { value: draft.name, placeholder: t("name"), onChange: (e) => patch({ name: e.target.value }) })), /* @__PURE__ */ import_react8.default.createElement("label", null, t("key"), /* @__PURE__ */ import_react8.default.createElement(
     "input",
     {
       type: "password",
@@ -9036,9 +10830,9 @@ function Editor({ t, initial, preset, cancel, save, remove, error, busy }) {
       onChange: () => setIssue(""),
       placeholder: changed ? t("keyHint") : initial.hasKey ? t("keep") : t("keyHint")
     }
-  ))), initial.hasKey && !changed && !urlProblem(draft.baseUrl.trim(), false, t) && /* @__PURE__ */ import_react.default.createElement("label", null, /* @__PURE__ */ import_react.default.createElement("input", { type: "checkbox", checked: !!draft.clearKey, onChange: (e) => patch({ clearKey: e.target.checked }) }), t("clear")), /* @__PURE__ */ import_react.default.createElement("div", { className: "line rule wrap" }, /* @__PURE__ */ import_react.default.createElement("strong", null, t("models"), models.length), /* @__PURE__ */ import_react.default.createElement("span", { className: "note" }, t("hideHint"))), examples.length > 0 && /* @__PURE__ */ import_react.default.createElement("div", { className: "line wrap samples" }, /* @__PURE__ */ import_react.default.createElement("span", { className: "note" }, t("examples")), examples.map((id) => /* @__PURE__ */ import_react.default.createElement(Button, { key: id, "aria-pressed": selected.has(id), onClick: () => patch({
+  ))), initial.hasKey && !changed && !urlProblem(draft.baseUrl.trim(), false, t) && /* @__PURE__ */ import_react8.default.createElement("label", null, /* @__PURE__ */ import_react8.default.createElement("input", { type: "checkbox", checked: !!draft.clearKey, onChange: (e) => patch({ clearKey: e.target.checked }) }), t("clear")), /* @__PURE__ */ import_react8.default.createElement("div", { className: "line rule wrap" }, /* @__PURE__ */ import_react8.default.createElement("strong", null, t("models"), models.length), /* @__PURE__ */ import_react8.default.createElement("span", { className: "note" }, t("hideHint"))), examples.length > 0 && /* @__PURE__ */ import_react8.default.createElement("div", { className: "line wrap samples" }, /* @__PURE__ */ import_react8.default.createElement("span", { className: "note" }, t("examples")), examples.map((id) => /* @__PURE__ */ import_react8.default.createElement(Button, { key: id, "aria-pressed": selected.has(id), onClick: () => patch({
     models: selected.has(id) ? models.filter((m) => m.id !== id) : appendModel(models, id)
-  }) }, /* @__PURE__ */ import_react.default.createElement(Icon, { name: selected.has(id) ? "tick" : "plus" }), /* @__PURE__ */ import_react.default.createElement("span", null, id)))), /* @__PURE__ */ import_react.default.createElement("div", { className: "line" }, /* @__PURE__ */ import_react.default.createElement(
+  }) }, /* @__PURE__ */ import_react8.default.createElement(Icon, { name: selected.has(id) ? "tick" : "plus" }), /* @__PURE__ */ import_react8.default.createElement("span", null, id)))), /* @__PURE__ */ import_react8.default.createElement("div", { className: "line" }, /* @__PURE__ */ import_react8.default.createElement(
     "input",
     {
       className: "mono grow",
@@ -9054,7 +10848,7 @@ function Editor({ t, initial, preset, cancel, save, remove, error, busy }) {
         }
       }
     }
-  ), /* @__PURE__ */ import_react.default.createElement(Button, { disabled: !pending || duplicate, onClick: add }, duplicate ? t("added") : t("addModel"))), models.length > 0 ? /* @__PURE__ */ import_react.default.createElement("div", null, models.map((m) => /* @__PURE__ */ import_react.default.createElement("div", { className: "line row", key: m.id }, /* @__PURE__ */ import_react.default.createElement("span", { className: "grow mono" + (m.hidden ? " muted" : "") }, m.id, m.hidden && t("hiddenTag")), /* @__PURE__ */ import_react.default.createElement("label", { className: "note" }, t("tokens"), " ", /* @__PURE__ */ import_react.default.createElement(
+  ), /* @__PURE__ */ import_react8.default.createElement(Button, { disabled: !pending || duplicate, onClick: add }, duplicate ? t("added") : t("addModel"))), models.length > 0 ? /* @__PURE__ */ import_react8.default.createElement("div", null, models.map((m) => /* @__PURE__ */ import_react8.default.createElement("div", { className: "line row", key: m.id }, /* @__PURE__ */ import_react8.default.createElement("span", { className: "grow mono" + (m.hidden ? " muted" : "") }, m.id, m.hidden && t("hiddenTag")), /* @__PURE__ */ import_react8.default.createElement("label", { className: "note" }, t("tokens"), " ", /* @__PURE__ */ import_react8.default.createElement(
     "input",
     {
       type: "number",
@@ -9069,7 +10863,7 @@ function Editor({ t, initial, preset, cancel, save, remove, error, busy }) {
         patch({ models: models.map((row) => row.id === m.id ? { ...row, contextWindow } : row) });
       }
     }
-  )), /* @__PURE__ */ import_react.default.createElement(Button, { className: "plain", onClick: () => patch({ models: toggleModel(models, m.id) }) }, m.hidden ? t("restore") : t("hide")), /* @__PURE__ */ import_react.default.createElement(
+  )), /* @__PURE__ */ import_react8.default.createElement(Button, { className: "plain", onClick: () => patch({ models: toggleModel(models, m.id) }) }, m.hidden ? t("restore") : t("hide")), /* @__PURE__ */ import_react8.default.createElement(
     Button,
     {
       className: "plain danger",
@@ -9077,17 +10871,17 @@ function Editor({ t, initial, preset, cancel, save, remove, error, busy }) {
       onClick: () => patch({ models: models.filter((item) => item.id !== m.id) })
     },
     t("delete")
-  )))) : /* @__PURE__ */ import_react.default.createElement("div", { className: "note" }, editing ? t("keepOne") : t("choose")), (issue || error) && /* @__PURE__ */ import_react.default.createElement("div", { role: "alert", className: "danger" }, issue || error), confirm ? /* @__PURE__ */ import_react.default.createElement("div", { className: "line rule wrap", role: "alert" }, /* @__PURE__ */ import_react.default.createElement("span", { className: "grow" }, t("warning", { name: initial.name })), /* @__PURE__ */ import_react.default.createElement(Button, { onClick: () => setConfirm(false) }, t("cancel")), /* @__PURE__ */ import_react.default.createElement(Button, { className: "danger", onClick: () => remove(initial.id) }, t("confirm"))) : /* @__PURE__ */ import_react.default.createElement("div", { className: "line rule wrap" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "grow" }, editing && /* @__PURE__ */ import_react.default.createElement(Button, { className: "plain danger", onClick: () => {
+  )))) : /* @__PURE__ */ import_react8.default.createElement("div", { className: "note" }, editing ? t("keepOne") : t("choose")), (issue || error) && /* @__PURE__ */ import_react8.default.createElement("div", { role: "alert", className: "danger" }, issue || error), confirm ? /* @__PURE__ */ import_react8.default.createElement("div", { className: "line rule wrap", role: "alert" }, /* @__PURE__ */ import_react8.default.createElement("span", { className: "grow" }, t("warning", { name: initial.name })), /* @__PURE__ */ import_react8.default.createElement(Button, { onClick: () => setConfirm(false) }, t("cancel")), /* @__PURE__ */ import_react8.default.createElement(Button, { className: "danger", onClick: () => remove(initial.id) }, t("confirm"))) : /* @__PURE__ */ import_react8.default.createElement("div", { className: "line rule wrap" }, /* @__PURE__ */ import_react8.default.createElement("div", { className: "grow" }, editing && /* @__PURE__ */ import_react8.default.createElement(Button, { className: "plain danger", onClick: () => {
     setIssue("");
     setConfirm(true);
-  } }, t("remove"))), /* @__PURE__ */ import_react.default.createElement(Button, { onClick: cancel }, t("cancel")), /* @__PURE__ */ import_react.default.createElement(Button, { className: "primary", onClick: submit, disabled: !models.length && !pending }, busy ? t("saving") : t("save"))));
+  } }, t("remove"))), /* @__PURE__ */ import_react8.default.createElement(Button, { onClick: cancel }, t("cancel")), /* @__PURE__ */ import_react8.default.createElement(Button, { className: "primary", onClick: submit, disabled: !models.length && !pending }, busy ? t("saving") : t("save"))));
 }
 function Library({ data, busy, error, refresh, ...props }) {
   const { t } = props;
-  return /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment, null, /* @__PURE__ */ import_react.default.createElement("fieldset", { disabled: busy, "aria-busy": busy }, error && /* @__PURE__ */ import_react.default.createElement("div", { className: "line wrap", role: "alert" }, /* @__PURE__ */ import_react.default.createElement("span", { className: "danger grow" }, error), /* @__PURE__ */ import_react.default.createElement(Button, { onClick: refresh }, t("reload"))), data ? /* @__PURE__ */ import_react.default.createElement(Providers, { ...props, providers: data.providers, refresh }) : busy && /* @__PURE__ */ import_react.default.createElement("div", { className: "note", role: "status" }, t("loading"))));
+  return /* @__PURE__ */ import_react8.default.createElement(import_react8.default.Fragment, null, /* @__PURE__ */ import_react8.default.createElement("fieldset", { disabled: busy, "aria-busy": busy }, error && /* @__PURE__ */ import_react8.default.createElement("div", { className: "line wrap", role: "alert" }, /* @__PURE__ */ import_react8.default.createElement("span", { className: "danger grow" }, error), /* @__PURE__ */ import_react8.default.createElement(Button, { onClick: refresh }, t("reload"))), data ? /* @__PURE__ */ import_react8.default.createElement(Providers, { ...props, providers: data.providers, refresh }) : busy && /* @__PURE__ */ import_react8.default.createElement("div", { className: "note", role: "status" }, t("loading"))));
 }
 function Providers({ t, providers, presets: presets2, add, edit, update, refresh, hidden, switchView, status }) {
-  const [query, setQuery] = import_react.default.useState("");
+  const [query, setQuery] = import_react8.default.useState("");
   const catalog = new Map(presets2.map((p) => [p.id, p]));
   const mine = providers.filter((p) => !p.hidden);
   const archived = providers.filter((p) => p.hidden || p.models.some((m) => m.hidden));
@@ -9103,21 +10897,21 @@ function Providers({ t, providers, presets: presets2, add, edit, update, refresh
       ...p.models.filter((m) => !hidden || p.hidden || m.hidden).map((m) => m.id)
     );
   });
-  return /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment, null, /* @__PURE__ */ import_react.default.createElement("div", { className: "line wrap" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "line tabs", role: "group", "aria-label": t("showProviders") }, /* @__PURE__ */ import_react.default.createElement(Button, { className: "plain", "aria-pressed": !hidden, onClick: () => switchView(false) }, t("providers"), " ", mine.length), /* @__PURE__ */ import_react.default.createElement(Button, { className: "plain", "aria-pressed": hidden, onClick: () => switchView(true) }, t("hidden"), " ", archived.length)), /* @__PURE__ */ import_react.default.createElement(Button, { className: "primary", onClick: add }, /* @__PURE__ */ import_react.default.createElement(Icon, { name: "plus" }), t("addProvider"))), /* @__PURE__ */ import_react.default.createElement("div", { className: "line" }, /* @__PURE__ */ import_react.default.createElement(Search, { value: query, setValue: setQuery, label: t("find") }), /* @__PURE__ */ import_react.default.createElement(Button, { className: "plain", "aria-label": t("refresh"), title: t("refresh"), onClick: refresh }, /* @__PURE__ */ import_react.default.createElement(Icon, { name: "refresh" }))), status && /* @__PURE__ */ import_react.default.createElement("div", { className: "note", role: "status" }, status), !found.length ? /* @__PURE__ */ import_react.default.createElement("div", { className: "empty" }, /* @__PURE__ */ import_react.default.createElement(Icon, { name: "stack" }), query.trim() ? t("noneFound") : hidden ? t("noneHidden") : t("noneVisible")) : /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment, null, /* @__PURE__ */ import_react.default.createElement("div", { className: "note" }, hidden ? t("restoreHint") : t("hiddenHint")), groups(found, (p) => catalog.get(p.preset)?.group, t).map(([group, items]) => /* @__PURE__ */ import_react.default.createElement("div", { key: group }, /* @__PURE__ */ import_react.default.createElement("div", { className: "caption" }, group, " · ", items.length), items.map((p) => {
+  return /* @__PURE__ */ import_react8.default.createElement(import_react8.default.Fragment, null, /* @__PURE__ */ import_react8.default.createElement("div", { className: "line wrap" }, /* @__PURE__ */ import_react8.default.createElement("div", { className: "line tabs", role: "group", "aria-label": t("showProviders") }, /* @__PURE__ */ import_react8.default.createElement(Button, { className: "plain", "aria-pressed": !hidden, onClick: () => switchView(false) }, t("providers"), " ", mine.length), /* @__PURE__ */ import_react8.default.createElement(Button, { className: "plain", "aria-pressed": hidden, onClick: () => switchView(true) }, t("hidden"), " ", archived.length)), /* @__PURE__ */ import_react8.default.createElement(Button, { className: "primary", onClick: add }, /* @__PURE__ */ import_react8.default.createElement(Icon, { name: "plus" }), t("addProvider"))), /* @__PURE__ */ import_react8.default.createElement("div", { className: "line" }, /* @__PURE__ */ import_react8.default.createElement(Search, { value: query, setValue: setQuery, label: t("find") }), /* @__PURE__ */ import_react8.default.createElement(Button, { className: "plain", "aria-label": t("refresh"), title: t("refresh"), onClick: refresh }, /* @__PURE__ */ import_react8.default.createElement(Icon, { name: "refresh" }))), status && /* @__PURE__ */ import_react8.default.createElement("div", { className: "note", role: "status" }, status), !found.length ? /* @__PURE__ */ import_react8.default.createElement("div", { className: "empty" }, /* @__PURE__ */ import_react8.default.createElement(Icon, { name: "stack" }), query.trim() ? t("noneFound") : hidden ? t("noneHidden") : t("noneVisible")) : /* @__PURE__ */ import_react8.default.createElement(import_react8.default.Fragment, null, /* @__PURE__ */ import_react8.default.createElement("div", { className: "note" }, hidden ? t("restoreHint") : t("hiddenHint")), groups(found, (p) => catalog.get(p.preset)?.group, t).map(([group, items]) => /* @__PURE__ */ import_react8.default.createElement("div", { key: group }, /* @__PURE__ */ import_react8.default.createElement("div", { className: "caption" }, group, " · ", items.length), items.map((p) => {
     const concealed = p.models.filter((m) => m.hidden);
     const visible = p.models.filter((m) => !m.hidden);
     const partial = hidden && !p.hidden;
-    return /* @__PURE__ */ import_react.default.createElement("div", { className: "entry", key: p.id }, /* @__PURE__ */ import_react.default.createElement("div", { className: "line wrap" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "grow summary" }, /* @__PURE__ */ import_react.default.createElement("strong", null, p.name), /* @__PURE__ */ import_react.default.createElement("span", { className: "note" }, p.hidden ? t("providerHidden") : `${visible.length}/${p.models.length} ${t("visible")}`), /* @__PURE__ */ import_react.default.createElement("div", { className: "clip note" }, p.baseUrl)), /* @__PURE__ */ import_react.default.createElement("div", { className: "line" }, /* @__PURE__ */ import_react.default.createElement(Button, { onClick: () => edit(p) }, t("edit")), !partial && /* @__PURE__ */ import_react.default.createElement(Button, { className: "plain", onClick: () => update(
+    return /* @__PURE__ */ import_react8.default.createElement("div", { className: "entry", key: p.id }, /* @__PURE__ */ import_react8.default.createElement("div", { className: "line wrap" }, /* @__PURE__ */ import_react8.default.createElement("div", { className: "grow summary" }, /* @__PURE__ */ import_react8.default.createElement("strong", null, p.name), /* @__PURE__ */ import_react8.default.createElement("span", { className: "note" }, p.hidden ? t("providerHidden") : `${visible.length}/${p.models.length} ${t("visible")}`), /* @__PURE__ */ import_react8.default.createElement("div", { className: "clip note" }, p.baseUrl)), /* @__PURE__ */ import_react8.default.createElement("div", { className: "line" }, /* @__PURE__ */ import_react8.default.createElement(Button, { onClick: () => edit(p) }, t("edit")), !partial && /* @__PURE__ */ import_react8.default.createElement(Button, { className: "plain", onClick: () => update(
       { ...p, hidden: !p.hidden },
       p.hidden ? t("restored") : t("undo")
-    ) }, p.hidden ? t("restore") : t("hide")))), partial ? concealed.map((m) => /* @__PURE__ */ import_react.default.createElement("div", { className: "line", key: m.id }, /* @__PURE__ */ import_react.default.createElement("span", { className: "mono muted grow" }, m.id), /* @__PURE__ */ import_react.default.createElement(Button, { className: "plain", onClick: () => update({ ...p, models: toggleModel(p.models, m.id) }, t("modelRestored")) }, t("restoreModel")))) : /* @__PURE__ */ import_react.default.createElement("div", { className: "line wrap samples" }, p.models.map((m) => /* @__PURE__ */ import_react.default.createElement("span", { className: m.hidden ? "muted" : "", key: m.id }, m.id, m.hidden && t("hiddenTag")))));
+    ) }, p.hidden ? t("restore") : t("hide")))), partial ? concealed.map((m) => /* @__PURE__ */ import_react8.default.createElement("div", { className: "line", key: m.id }, /* @__PURE__ */ import_react8.default.createElement("span", { className: "mono muted grow" }, m.id), /* @__PURE__ */ import_react8.default.createElement(Button, { className: "plain", onClick: () => update({ ...p, models: toggleModel(p.models, m.id) }, t("modelRestored")) }, t("restoreModel")))) : /* @__PURE__ */ import_react8.default.createElement("div", { className: "line wrap samples" }, p.models.map((m) => /* @__PURE__ */ import_react8.default.createElement("span", { className: m.hidden ? "muted" : "", key: m.id }, m.id, m.hidden && t("hiddenTag")))));
   })))));
 }
 function Deck(props) {
-  const controls = import_react.default.useId();
-  const [expanded, setExpanded] = import_react.default.useState(false);
-  const [mounted, setMounted] = import_react.default.useState(false);
-  return /* @__PURE__ */ import_react.default.createElement("section", { className: "mdk" }, /* @__PURE__ */ import_react.default.createElement("style", null, styles), /* @__PURE__ */ import_react.default.createElement(
+  const controls = import_react8.default.useId();
+  const [expanded, setExpanded] = import_react8.default.useState(false);
+  const [mounted, setMounted] = import_react8.default.useState(false);
+  return /* @__PURE__ */ import_react8.default.createElement("section", { className: "mdk" }, /* @__PURE__ */ import_react8.default.createElement("style", null, styles2), /* @__PURE__ */ import_react8.default.createElement(
     Button,
     {
       className: "disclosure",
@@ -9128,19 +10922,19 @@ function Deck(props) {
         setExpanded((value) => !value);
       }
     },
-    /* @__PURE__ */ import_react.default.createElement(Icon, { name: "next" }),
+    /* @__PURE__ */ import_react8.default.createElement(Icon, { name: "next" }),
     props.t("api")
-  ), /* @__PURE__ */ import_react.default.createElement("div", { id: controls, hidden: !expanded }, mounted && /* @__PURE__ */ import_react.default.createElement(ApiManager, { ...props })));
+  ), /* @__PURE__ */ import_react8.default.createElement("div", { id: controls, hidden: !expanded }, mounted && /* @__PURE__ */ import_react8.default.createElement(ApiManager, { ...props })));
 }
 function ApiManager({ t, request, presets: presets2 = [] }) {
-  const [data, setData] = import_react.default.useState(null);
-  const [hidden, setHidden] = import_react.default.useState(false);
-  const [adding, setAdding] = import_react.default.useState(false);
-  const [initial, setInitial] = import_react.default.useState(null);
-  const [busy, setBusy] = import_react.default.useState(true);
-  const [error, setError] = import_react.default.useState("");
-  const [status, setStatus] = import_react.default.useState("");
-  const active = import_react.default.useRef(false);
+  const [data, setData] = import_react8.default.useState(null);
+  const [hidden, setHidden] = import_react8.default.useState(false);
+  const [adding, setAdding] = import_react8.default.useState(false);
+  const [initial, setInitial] = import_react8.default.useState(null);
+  const [busy, setBusy] = import_react8.default.useState(true);
+  const [error, setError] = import_react8.default.useState("");
+  const [status, setStatus] = import_react8.default.useState("");
+  const active = import_react8.default.useRef(false);
   function resetMessages() {
     setError("");
     setStatus("");
@@ -9168,10 +10962,10 @@ function ApiManager({ t, request, presets: presets2 = [] }) {
     }
   }
   const refresh = () => run({ action: "list" });
-  import_react.default.useEffect(() => {
+  import_react8.default.useEffect(() => {
     refresh();
   }, []);
-  return /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment, null, initial || adding ? /* @__PURE__ */ import_react.default.createElement("fieldset", { disabled: busy, "aria-busy": busy }, initial && error.includes("配置已更新") && /* @__PURE__ */ import_react.default.createElement(Button, { onClick: refresh }, t("discard")), initial ? /* @__PURE__ */ import_react.default.createElement(
+  return /* @__PURE__ */ import_react8.default.createElement(import_react8.default.Fragment, null, initial || adding ? /* @__PURE__ */ import_react8.default.createElement("fieldset", { disabled: busy, "aria-busy": busy }, initial && error.includes("配置已更新") && /* @__PURE__ */ import_react8.default.createElement(Button, { onClick: refresh }, t("discard")), initial ? /* @__PURE__ */ import_react8.default.createElement(
     Editor,
     {
       t,
@@ -9186,7 +10980,7 @@ function ApiManager({ t, request, presets: presets2 = [] }) {
       save: (draft, key) => run(savePayload(data.revision, draft, key), t("saved")),
       remove: (id) => run({ action: "delete", id, revision: data.revision }, t("deleted"))
     }
-  ) : /* @__PURE__ */ import_react.default.createElement(
+  ) : /* @__PURE__ */ import_react8.default.createElement(
     Catalog,
     {
       t,
@@ -9194,7 +10988,7 @@ function ApiManager({ t, request, presets: presets2 = [] }) {
       cancel: () => setAdding(false),
       choose: (preset) => setInitial(newProvider(preset, data.providers))
     }
-  )) : /* @__PURE__ */ import_react.default.createElement(
+  )) : /* @__PURE__ */ import_react8.default.createElement(
     Library,
     {
       t,
@@ -9221,7 +11015,7 @@ function ApiManager({ t, request, presets: presets2 = [] }) {
     }
   ));
 }
-var styles = `
+var styles2 = `
 .mdk {
   --ink: var(--dsw-alias-label-primary, CanvasText);
   --muted: var(--dsw-alias-label-secondary, GrayText);
@@ -9288,6 +11082,24 @@ var panelLocale = {
     apiError: "无法访问 Model Deck，请刷新页面或检查权限。",
     mountError: "订阅未加载。请检查连接和订阅插件冲突。",
     quotaError: "额度暂不可用",
+    agy_ok: "上次成功",
+    agy_running: "运行中",
+    agy_aborted: "已中止",
+    agy_error: "运行失败",
+    agyUnknown: "未知",
+    agyFailed: "请求失败，请刷新",
+    agyAvailable: "可用",
+    agyGuide: "不可用，请检查 agy 安装并在终端登录后刷新",
+    agyLogin: "登录",
+    agyQuota: "额度",
+    agyModels: "模型数",
+    agyBound: "已绑定线程",
+    agyNew: "未绑定线程",
+    agyBoundary: "本机默认登录 · 原生续聊。计划模式并非只读，CLI 可能使用自带工具，不调用 DSH 工具，不导入 DSH 历史。",
+    agyRefresh: "刷新",
+    agyReset: "重置线程",
+    agyConfirm: "断开当前模型的线程？下次对话将开启新线程。",
+    agySource: "agy · 本机默认登录 · 原生",
     sourceRowLabel: "本会话来源",
     sourceTitle: "本会话来源",
     sourceValueAuto: "自动账号池",
@@ -9340,6 +11152,24 @@ var panelLocale = {
     apiError: "Cannot reach Model Deck. Refresh or check permissions.",
     mountError: "Subscriptions unavailable. Check the connection and conflicting plugins.",
     quotaError: "Quota unavailable",
+    agy_ok: "Last turn succeeded",
+    agy_running: "Running",
+    agy_aborted: "Aborted",
+    agy_error: "Turn failed",
+    agyUnknown: "Unknown",
+    agyFailed: "Request failed. Refresh to retry.",
+    agyAvailable: "Available",
+    agyGuide: "Unavailable. Check agy installation, sign in from the terminal and refresh.",
+    agyLogin: "Login",
+    agyQuota: "Quota",
+    agyModels: "Models",
+    agyBound: "Thread linked",
+    agyNew: "No linked thread",
+    agyBoundary: "Native thread with the default local login. Plan mode is not read-only. The CLI may use its own tools, not DSH tools. DSH history is not imported.",
+    agyRefresh: "Refresh",
+    agyReset: "Reset thread",
+    agyConfirm: "Unlink this model’s thread? The next turn starts a new one.",
+    agySource: "agy · Default local login · Native",
     sourceRowLabel: "Session source",
     sourceTitle: "Session source",
     sourceValueAuto: "Account pool (auto)",
@@ -9976,7 +11806,7 @@ function createModelDeckBridge(request) {
 }
 
 // ui/ChatStatus.jsx
-var import_react3 = __toESM(require("react"), 1);
+var import_react10 = __toESM(require("react"), 1);
 
 // ui/native-session.js
 var RECEIPT_KINDS = /* @__PURE__ */ new Set(["native", "dsh"]);
@@ -10214,12 +12044,12 @@ function describeChatStatus({ snapshot, model, t }) {
 }
 
 // ui/use-model.js
-var import_react2 = __toESM(require("react"), 1);
+var import_react9 = __toESM(require("react"), 1);
 function useRawCurrentModel(models, sessionId) {
-  const modelsRef = import_react2.default.useRef(models);
+  const modelsRef = import_react9.default.useRef(models);
   modelsRef.current = models;
-  const [model, setModel] = import_react2.default.useState(null);
-  import_react2.default.useEffect(() => {
+  const [model, setModel] = import_react9.default.useState(null);
+  import_react9.default.useEffect(() => {
     let alive = true;
     let directory;
     try {
@@ -10265,17 +12095,19 @@ function useRawCurrentModel(models, sessionId) {
 
 // ui/ChatStatus.jsx
 function ChatStatus({ sessionId, rpc, models, t }) {
-  const [snapshot, setSnapshot] = import_react3.default.useState(void 0);
-  import_react3.default.useEffect(() => {
+  const model = useRawCurrentModel(models, sessionId);
+  const agy = model?.provider === "deck-agy" && !!sessionId;
+  const [snapshot, setSnapshot] = import_react10.default.useState(void 0);
+  import_react10.default.useEffect(() => {
     setSnapshot(void 0);
-    if (!sessionId || typeof rpc?.call !== "function") return;
+    if (agy || !sessionId || typeof rpc?.call !== "function") return;
     const watcher = createChatStatusWatcher({ sessionId, rpc, onChange: setSnapshot });
     return watcher.dispose;
-  }, [rpc, sessionId]);
-  const model = useRawCurrentModel(models, sessionId);
+  }, [rpc, sessionId, agy]);
+  if (agy) return /* @__PURE__ */ import_react10.default.createElement(import_react10.default.Fragment, null, /* @__PURE__ */ import_react10.default.createElement("style", null, styles3), /* @__PURE__ */ import_react10.default.createElement(Agy, { pill: true, key: JSON.stringify([sessionId, model.model]), ...{ sessionId, rpc, t }, model: model.model }));
   const view = describeChatStatus({ snapshot, model, t });
   if (!view) return null;
-  return /* @__PURE__ */ import_react3.default.createElement(
+  return /* @__PURE__ */ import_react10.default.createElement(
     "span",
     {
       className: "mdk-chat-status",
@@ -10283,11 +12115,11 @@ function ChatStatus({ sessionId, rpc, models, t }) {
       "data-tone": view.tone,
       title: view.title
     },
-    /* @__PURE__ */ import_react3.default.createElement("style", null, styles2),
-    /* @__PURE__ */ import_react3.default.createElement("span", { className: "mdk-chat-status-text", "data-tone": view.tone }, view.text)
+    /* @__PURE__ */ import_react10.default.createElement("style", null, styles3),
+    /* @__PURE__ */ import_react10.default.createElement("span", { className: "mdk-chat-status-text", "data-tone": view.tone }, view.text)
   );
 }
-var styles2 = `
+var styles3 = `
 .mdk-chat-status { display:inline-flex; min-width:0; max-width:100%; font-size:calc(var(--dsh-content-font-size-secondary,13px) - 1px); line-height:calc(20px + var(--dsh-content-font-delta-secondary,0px)) }
 .mdk-chat-status-text { box-sizing:border-box; max-width:100%; padding:1px 8px; border-radius:999px; background:transparent; color:var(--dsw-alias-label-tertiary); line-height:inherit; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; cursor:default }
 .mdk-chat-status-text[data-tone=ok] { color:var(--dsw-alias-label-secondary) }
@@ -10298,7 +12130,7 @@ var styles2 = `
 `;
 
 // ui/SessionSource.jsx
-var import_react4 = __toESM(require("react"), 1);
+var import_react11 = __toESM(require("react"), 1);
 
 // ui/session-source.js
 function routeProviderOf(provider) {
@@ -10311,8 +12143,8 @@ function findSessionRule(data, sessionId, provider) {
 }
 function quotaHint(account) {
   const list = Array.isArray(account?.windows) ? account.windows : [];
-  const window = list.find((item) => item && typeof item.label === "string" && percent(item.remaining));
-  return window ? `${window.label} ${percent(window.remaining)}` : null;
+  const window2 = list.find((item) => item && typeof item.label === "string" && percent(item.remaining));
+  return window2 ? `${window2.label} ${percent(window2.remaining)}` : null;
 }
 function sessionSourceState({ data, sessionId, model, native } = {}) {
   const provider = typeof model?.provider === "string" && model.provider ? model.provider : null;
@@ -10384,15 +12216,15 @@ var PANE_KEY = "model-deck-session-source";
 function SessionSourceRow({ sessionId, rpc, models, t, locked, openPane }) {
   const model = useRawCurrentModel(models, sessionId);
   const provider = model?.provider;
-  const [loaded, setLoaded] = import_react4.default.useState(null);
-  const [failed, setFailed] = import_react4.default.useState(false);
-  const [retryKey, setRetryKey] = import_react4.default.useState(0);
-  import_react4.default.useEffect(() => {
+  const [loaded, setLoaded] = import_react11.default.useState(null);
+  const [failed, setFailed] = import_react11.default.useState(false);
+  const [retryKey, setRetryKey] = import_react11.default.useState(0);
+  import_react11.default.useEffect(() => {
     let alive = true;
     const controller = new AbortController();
     setLoaded(null);
     setFailed(false);
-    if (!sessionId || typeof rpc?.call !== "function" || !provider) {
+    if (!sessionId || typeof rpc?.call !== "function" || !provider || provider === "deck-agy") {
       return () => {
         alive = false;
         controller.abort();
@@ -10408,9 +12240,10 @@ function SessionSourceRow({ sessionId, rpc, models, t, locked, openPane }) {
       controller.abort();
     };
   }, [rpc, sessionId, provider, retryKey]);
-  if (!loaded) {
+  const agy = provider === "deck-agy" && sessionId;
+  if (!loaded && !agy) {
     if (!failed || !provider || !sessionId) return null;
-    return /* @__PURE__ */ import_react4.default.createElement(
+    return /* @__PURE__ */ import_react11.default.createElement(
       "button",
       {
         type: "button",
@@ -10421,14 +12254,14 @@ function SessionSourceRow({ sessionId, rpc, models, t, locked, openPane }) {
         title: t("sourceRowLoadError"),
         onClick: () => setRetryKey((key) => key + 1)
       },
-      /* @__PURE__ */ import_react4.default.createElement("span", { className: "mdk-source-summary-label" }, t("sourceRowLabel")),
-      /* @__PURE__ */ import_react4.default.createElement("span", { className: "mdk-source-summary-value" }, t("sourceRowRetry"))
+      /* @__PURE__ */ import_react11.default.createElement("span", { className: "mdk-source-summary-label" }, t("sourceRowLabel")),
+      /* @__PURE__ */ import_react11.default.createElement("span", { className: "mdk-source-summary-value" }, t("sourceRowRetry"))
     );
   }
-  const state = sessionSourceState({ data: loaded.data, sessionId, model, native: loaded.native });
+  const state = agy ? { visible: true } : sessionSourceState({ data: loaded.data, sessionId, model, native: loaded.native });
   if (!state.visible) return null;
-  const value = sessionSourceValue(state, t);
-  return /* @__PURE__ */ import_react4.default.createElement(import_react4.default.Fragment, null, /* @__PURE__ */ import_react4.default.createElement("style", null, sourceStyles), /* @__PURE__ */ import_react4.default.createElement(
+  const value = agy ? t("agySource") : sessionSourceValue(state, t);
+  return /* @__PURE__ */ import_react11.default.createElement(import_react11.default.Fragment, null, /* @__PURE__ */ import_react11.default.createElement("style", null, sourceStyles), /* @__PURE__ */ import_react11.default.createElement(
     "button",
     {
       type: "button",
@@ -10439,9 +12272,9 @@ function SessionSourceRow({ sessionId, rpc, models, t, locked, openPane }) {
       title: t("sourceTitle"),
       onClick: () => openPane?.({ key: PANE_KEY, title: t("sourceTitle") })
     },
-    /* @__PURE__ */ import_react4.default.createElement("span", { className: "mdk-source-summary-label" }, t("sourceRowLabel")),
-    /* @__PURE__ */ import_react4.default.createElement("span", { className: "mdk-source-summary-value" }, value),
-    /* @__PURE__ */ import_react4.default.createElement("span", { className: "mdk-source-chevron", "aria-hidden": "true" }, /* @__PURE__ */ import_react4.default.createElement(
+    /* @__PURE__ */ import_react11.default.createElement("span", { className: "mdk-source-summary-label" }, t("sourceRowLabel")),
+    /* @__PURE__ */ import_react11.default.createElement("span", { className: "mdk-source-summary-value" }, value),
+    /* @__PURE__ */ import_react11.default.createElement("span", { className: "mdk-source-chevron", "aria-hidden": "true" }, /* @__PURE__ */ import_react11.default.createElement(
       "svg",
       {
         width: "12",
@@ -10453,7 +12286,7 @@ function SessionSourceRow({ sessionId, rpc, models, t, locked, openPane }) {
         strokeLinecap: "round",
         strokeLinejoin: "round"
       },
-      /* @__PURE__ */ import_react4.default.createElement("path", { d: "M6 3.5 10.5 8 6 12.5" })
+      /* @__PURE__ */ import_react11.default.createElement("path", { d: "M6 3.5 10.5 8 6 12.5" })
     ))
   ));
 }
@@ -10471,24 +12304,24 @@ function focusableRows(root) {
 function SessionSourcePane({ sessionId, rpc, models, t, locked, dismiss, reportFailure }) {
   const model = useRawCurrentModel(models, sessionId);
   const provider = model?.provider;
-  const paneRef = import_react4.default.useRef(null);
-  const mounted = import_react4.default.useRef(true);
-  const pendingRef = import_react4.default.useRef(false);
-  const [loaded, setLoaded] = import_react4.default.useState(null);
-  const [status, setStatus] = import_react4.default.useState("loading");
-  const [pending, setPending] = import_react4.default.useState(false);
-  const [error, setError] = import_react4.default.useState(null);
-  const [reloadKey, setReloadKey] = import_react4.default.useState(0);
-  import_react4.default.useEffect(() => () => {
+  const paneRef = import_react11.default.useRef(null);
+  const mounted = import_react11.default.useRef(true);
+  const pendingRef = import_react11.default.useRef(false);
+  const [loaded, setLoaded] = import_react11.default.useState(null);
+  const [status, setStatus] = import_react11.default.useState("loading");
+  const [pending, setPending] = import_react11.default.useState(false);
+  const [error, setError] = import_react11.default.useState(null);
+  const [reloadKey, setReloadKey] = import_react11.default.useState(0);
+  import_react11.default.useEffect(() => () => {
     mounted.current = false;
   }, []);
-  import_react4.default.useEffect(() => {
+  import_react11.default.useEffect(() => {
     let alive = true;
     const controller = new AbortController();
     setLoaded(null);
     setStatus("loading");
     setError(null);
-    if (!sessionId || typeof rpc?.call !== "function" || !provider) {
+    if (!sessionId || typeof rpc?.call !== "function" || !provider || provider === "deck-agy") {
       return () => {
         alive = false;
         controller.abort();
@@ -10506,22 +12339,22 @@ function SessionSourcePane({ sessionId, rpc, models, t, locked, dismiss, reportF
       controller.abort();
     };
   }, [rpc, sessionId, provider, reloadKey]);
-  const state = import_react4.default.useMemo(() => {
+  const state = import_react11.default.useMemo(() => {
     if (!loaded || !model?.provider || !model?.model) return null;
     return sessionSourceState({ data: loaded.data, sessionId, model, native: loaded.native });
   }, [loaded, sessionId, model]);
-  const fail = import_react4.default.useCallback((message) => {
+  const fail = import_react11.default.useCallback((message) => {
     if (mounted.current) setError(message);
     try {
       reportFailure?.(message);
     } catch {
     }
   }, [reportFailure]);
-  const finish = import_react4.default.useCallback(() => {
+  const finish = import_react11.default.useCallback(() => {
     pendingRef.current = false;
     if (mounted.current) setPending(false);
   }, []);
-  const setNativeSnapshot = import_react4.default.useCallback((next) => {
+  const setNativeSnapshot = import_react11.default.useCallback((next) => {
     setLoaded((prev) => prev ? { ...prev, native: next } : prev);
   }, []);
   async function setNativeMode(enabled) {
@@ -10691,7 +12524,8 @@ function SessionSourcePane({ sessionId, rpc, models, t, locked, dismiss, reportF
   const modelLabel = modelLabelOf(model);
   const autoFocusKey = !ready ? null : state.selection === "native" ? "native" : state.selection === "locked" ? `account:${state.lockedAccountId}` : "auto";
   const busy = pending || locked === true;
-  return /* @__PURE__ */ import_react4.default.createElement("div", { ref: paneRef, className: "mdk-source-pane", tabIndex: -1, autoFocus: true, onKeyDown }, /* @__PURE__ */ import_react4.default.createElement("style", null, sourceStyles), /* @__PURE__ */ import_react4.default.createElement("div", { className: "mdk-source-head" }, /* @__PURE__ */ import_react4.default.createElement("div", { className: "mdk-source-title" }, modelLabel ? t("sourceCurrentModel", { model: modelLabel }) : t("sourceRowLabel")), /* @__PURE__ */ import_react4.default.createElement("div", { className: "mdk-source-note" }, t("sourceScopeNote"))), status === "loading" && /* @__PURE__ */ import_react4.default.createElement("div", { className: "mdk-source-status", role: "status" }, t("sourceLoading")), status === "error" && /* @__PURE__ */ import_react4.default.createElement("div", { className: "mdk-source-alert", role: "alert" }, /* @__PURE__ */ import_react4.default.createElement("span", null, t("sourceLoadError")), " ", /* @__PURE__ */ import_react4.default.createElement(
+  if (provider === "deck-agy" && sessionId) return /* @__PURE__ */ import_react11.default.createElement("div", { ref: paneRef, className: "mdk-source-pane", tabIndex: -1, onKeyDown }, /* @__PURE__ */ import_react11.default.createElement("style", null, sourceStyles), /* @__PURE__ */ import_react11.default.createElement(Agy, { key: JSON.stringify([sessionId, model.model]), ...{ sessionId, rpc, t, locked }, model: model.model }), /* @__PURE__ */ import_react11.default.createElement("button", { type: "button", "data-model-deck-source-back": "", onClick: () => dismiss?.() }, t("sourceBack")));
+  return /* @__PURE__ */ import_react11.default.createElement("div", { ref: paneRef, className: "mdk-source-pane", tabIndex: -1, autoFocus: true, onKeyDown }, /* @__PURE__ */ import_react11.default.createElement("style", null, sourceStyles), /* @__PURE__ */ import_react11.default.createElement("div", { className: "mdk-source-head" }, /* @__PURE__ */ import_react11.default.createElement("div", { className: "mdk-source-title" }, modelLabel ? t("sourceCurrentModel", { model: modelLabel }) : t("sourceRowLabel")), /* @__PURE__ */ import_react11.default.createElement("div", { className: "mdk-source-note" }, t("sourceScopeNote"))), status === "loading" && /* @__PURE__ */ import_react11.default.createElement("div", { className: "mdk-source-status", role: "status" }, t("sourceLoading")), status === "error" && /* @__PURE__ */ import_react11.default.createElement("div", { className: "mdk-source-alert", role: "alert" }, /* @__PURE__ */ import_react11.default.createElement("span", null, t("sourceLoadError")), " ", /* @__PURE__ */ import_react11.default.createElement(
     "button",
     {
       type: "button",
@@ -10701,7 +12535,7 @@ function SessionSourcePane({ sessionId, rpc, models, t, locked, dismiss, reportF
       onClick: () => setReloadKey((key) => key + 1)
     },
     t("retry")
-  )), status === "ready" && !state && /* @__PURE__ */ import_react4.default.createElement("div", { className: "mdk-source-status", role: "status" }, t("sourceNoModel")), ready && /* @__PURE__ */ import_react4.default.createElement(import_react4.default.Fragment, null, state.lockedStale && /* @__PURE__ */ import_react4.default.createElement("p", { className: "mdk-source-warning", role: "status" }, t("sourceStale")), error && /* @__PURE__ */ import_react4.default.createElement("p", { className: "mdk-source-alert", role: "alert" }, error), /* @__PURE__ */ import_react4.default.createElement(
+  )), status === "ready" && !state && /* @__PURE__ */ import_react11.default.createElement("div", { className: "mdk-source-status", role: "status" }, t("sourceNoModel")), ready && /* @__PURE__ */ import_react11.default.createElement(import_react11.default.Fragment, null, state.lockedStale && /* @__PURE__ */ import_react11.default.createElement("p", { className: "mdk-source-warning", role: "status" }, t("sourceStale")), error && /* @__PURE__ */ import_react11.default.createElement("p", { className: "mdk-source-alert", role: "alert" }, error), /* @__PURE__ */ import_react11.default.createElement(
     "button",
     {
       type: "button",
@@ -10715,12 +12549,12 @@ function SessionSourcePane({ sessionId, rpc, models, t, locked, dismiss, reportF
         void commit("");
       }
     },
-    /* @__PURE__ */ import_react4.default.createElement("span", { className: "mdk-source-check", "aria-hidden": "true" }, state.selection === "auto" ? "✓" : ""),
-    /* @__PURE__ */ import_react4.default.createElement("span", { className: "mdk-source-option-copy" }, /* @__PURE__ */ import_react4.default.createElement("span", { className: "mdk-source-option-label" }, t("sourceAuto")), /* @__PURE__ */ import_react4.default.createElement("span", { className: "mdk-source-option-hint" }, t("sourceAutoHint")))
+    /* @__PURE__ */ import_react11.default.createElement("span", { className: "mdk-source-check", "aria-hidden": "true" }, state.selection === "auto" ? "✓" : ""),
+    /* @__PURE__ */ import_react11.default.createElement("span", { className: "mdk-source-option-copy" }, /* @__PURE__ */ import_react11.default.createElement("span", { className: "mdk-source-option-label" }, t("sourceAuto")), /* @__PURE__ */ import_react11.default.createElement("span", { className: "mdk-source-option-hint" }, t("sourceAutoHint")))
   ), state.accounts.map((account) => {
     const checked = state.selection === "locked" && state.lockedAccountId === account.id;
     const hint = quotaHint(account);
-    return /* @__PURE__ */ import_react4.default.createElement(
+    return /* @__PURE__ */ import_react11.default.createElement(
       "button",
       {
         type: "button",
@@ -10735,10 +12569,10 @@ function SessionSourcePane({ sessionId, rpc, models, t, locked, dismiss, reportF
           void commit(account.id);
         }
       },
-      /* @__PURE__ */ import_react4.default.createElement("span", { className: "mdk-source-check", "aria-hidden": "true" }, checked ? "✓" : ""),
-      /* @__PURE__ */ import_react4.default.createElement("span", { className: "mdk-source-option-copy" }, /* @__PURE__ */ import_react4.default.createElement("span", { className: "mdk-source-option-label" }, account.label || t("sourceAccountGone")), hint && /* @__PURE__ */ import_react4.default.createElement("span", { className: "mdk-source-option-hint" }, hint))
+      /* @__PURE__ */ import_react11.default.createElement("span", { className: "mdk-source-check", "aria-hidden": "true" }, checked ? "✓" : ""),
+      /* @__PURE__ */ import_react11.default.createElement("span", { className: "mdk-source-option-copy" }, /* @__PURE__ */ import_react11.default.createElement("span", { className: "mdk-source-option-label" }, account.label || t("sourceAccountGone")), hint && /* @__PURE__ */ import_react11.default.createElement("span", { className: "mdk-source-option-hint" }, hint))
     );
-  }), state.nativeAvailable && /* @__PURE__ */ import_react4.default.createElement(
+  }), state.nativeAvailable && /* @__PURE__ */ import_react11.default.createElement(
     "button",
     {
       type: "button",
@@ -10752,9 +12586,9 @@ function SessionSourcePane({ sessionId, rpc, models, t, locked, dismiss, reportF
         void chooseNative();
       }
     },
-    /* @__PURE__ */ import_react4.default.createElement("span", { className: "mdk-source-check", "aria-hidden": "true" }, state.selection === "native" ? "✓" : ""),
-    /* @__PURE__ */ import_react4.default.createElement("span", { className: "mdk-source-option-copy" }, /* @__PURE__ */ import_react4.default.createElement("span", { className: "mdk-source-option-label" }, t("sourceNative")), /* @__PURE__ */ import_react4.default.createElement("span", { className: "mdk-source-option-hint" }, t("sourceNativeHint")))
-  )), /* @__PURE__ */ import_react4.default.createElement("hr", { className: "mdk-source-divider" }), /* @__PURE__ */ import_react4.default.createElement(
+    /* @__PURE__ */ import_react11.default.createElement("span", { className: "mdk-source-check", "aria-hidden": "true" }, state.selection === "native" ? "✓" : ""),
+    /* @__PURE__ */ import_react11.default.createElement("span", { className: "mdk-source-option-copy" }, /* @__PURE__ */ import_react11.default.createElement("span", { className: "mdk-source-option-label" }, t("sourceNative")), /* @__PURE__ */ import_react11.default.createElement("span", { className: "mdk-source-option-hint" }, t("sourceNativeHint")))
+  )), /* @__PURE__ */ import_react11.default.createElement("hr", { className: "mdk-source-divider" }), /* @__PURE__ */ import_react11.default.createElement(
     "button",
     {
       type: "button",
@@ -11018,7 +12852,7 @@ var presets = [
 
 // ui/main.jsx
 var DEGRADED_STYLE = { fontSize: "12px", opacity: 0.72, padding: "1px 8px", whiteSpace: "nowrap" };
-var BadgeErrorBoundary = class extends import_react5.default.Component {
+var BadgeErrorBoundary = class extends import_react12.default.Component {
   constructor(props) {
     super(props);
     this.state = { failed: false };
@@ -11028,7 +12862,7 @@ var BadgeErrorBoundary = class extends import_react5.default.Component {
   }
   render() {
     if (this.state.failed) {
-      return /* @__PURE__ */ import_react5.default.createElement(
+      return /* @__PURE__ */ import_react12.default.createElement(
         "span",
         {
           className: "mdk-quota-degraded",
@@ -11044,9 +12878,9 @@ var BadgeErrorBoundary = class extends import_react5.default.Component {
 };
 function wrapBadge(Component, badgeState, t) {
   return function GuardedSubscriptionUsageBadge(props) {
-    const [status, setStatus] = import_react5.default.useState(() => badgeState.get());
-    import_react5.default.useEffect(() => badgeState.subscribe(setStatus), []);
-    return /* @__PURE__ */ import_react5.default.createElement(BadgeErrorBoundary, { t }, /* @__PURE__ */ import_react5.default.createElement(Component, { ...props }), status.degraded && status.showFallback && /* @__PURE__ */ import_react5.default.createElement(
+    const [status, setStatus] = import_react12.default.useState(() => badgeState.get());
+    import_react12.default.useEffect(() => badgeState.subscribe(setStatus), []);
+    return /* @__PURE__ */ import_react12.default.createElement(BadgeErrorBoundary, { t }, /* @__PURE__ */ import_react12.default.createElement(Component, { ...props }), status.degraded && status.showFallback && /* @__PURE__ */ import_react12.default.createElement(
       "span",
       {
         className: "mdk-quota-degraded",
@@ -11087,7 +12921,8 @@ var main_default = {
       wrapBadge: (Component, state) => wrapBadge(Component, state, t),
       modelDeck,
       wrapPage: (Accounts) => function Subscriptions(props) {
-        return /* @__PURE__ */ import_react5.default.createElement(Accounts, { ...props, accountExtras: /* @__PURE__ */ import_react5.default.createElement(Deck, { t: apiText, request, presets }) });
+        const agy = useAgyPage(ctx.get("connection")?.rpc, t);
+        return /* @__PURE__ */ import_react12.default.createElement(Accounts, { ...props, agy, accountExtras: /* @__PURE__ */ import_react12.default.createElement(Deck, { t: apiText, request, presets }) });
       }
     });
     let disposed = false;

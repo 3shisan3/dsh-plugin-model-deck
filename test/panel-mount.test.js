@@ -18,6 +18,7 @@ test('Subscriptions mounts only usage dashboard and account management; model me
   const { document } = window
   // jsdom 29 lacks close(); the account dialogs close on initial mount.
   window.HTMLDialogElement.prototype.close ??= function () { this.open = false }
+  window.HTMLDialogElement.prototype.showModal ??= function () { this.open = true }
   const previous = new Map()
   function provide(key, value) {
     previous.set(key, Object.getOwnPropertyDescriptor(globalThis, key))
@@ -47,6 +48,7 @@ test('Subscriptions mounts only usage dashboard and account management; model me
     }
   })
   provide('window', window)
+  provide('requestAnimationFrame', fn => queueMicrotask(() => fn(performance.now())))
   provide('document', document)
   provide('IS_REACT_ACT_ENVIRONMENT', true)
   for (const key of ['localStorage', 'HTMLElement', 'Element', 'Node']) provide(key, window[key])
@@ -61,6 +63,7 @@ test('Subscriptions mounts only usage dashboard and account management; model me
   const subscriptions = await import('../vendor/subscriptions/lib/client/index.js')
   provide('loadSubscriptions', () => subscriptions)
   const { default: plugin } = await import('../ui/main.jsx')
+  let models = [], failSave = true, failRefresh = false
   const slots = new Map(), dictionaries = new Map(), calls = [], logins = [], listeners = new Set()
   let language = 'zh'
   const current = { current: { provider: 'codex', model: 'one' } }
@@ -68,6 +71,8 @@ test('Subscriptions mounts only usage dashboard and account management; model me
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn) },
     getSnapshot: () => current,
   } }
+  let email = 'fixture@example.invalid'
+  let quota = 'Gemini weekly 剩余 42%\nFlash daily 剩余 88%'
   const rpc = { async call(channel, method, payload) {
     if (method === 'model-deck/routing') {
       return { ok: true, value: { accounts: [], rules: [], pools: [] } }
@@ -80,6 +85,14 @@ test('Subscriptions mounts only usage dashboard and account management; model me
     }
     if (method.startsWith('subscriptions-auth.')) return { ok: false }
     calls.push({ channel, method, ...payload })
+    if (method === 'agy') {
+      if (payload.action === 'refresh' && failRefresh) return { ok: false }
+      if (payload.action === 'set-visibility') {
+        if (failSave) return { ok: false }
+        models = models.map(m => ({ ...m, hidden: payload.hidden.includes(m.id) }))
+      }
+      return { ok: true, value: { available: true, login: '已登录', email, quota, models } }
+    }
     return { ok: true, value: { enabled: false, bound: false, running: false } }
   } }
   const services = { connection: { rpc }, modelDirectories: { directoryFor: () => directory } }
@@ -138,7 +151,8 @@ test('Subscriptions mounts only usage dashboard and account management; model me
   assert.equal(usage.querySelectorAll('[role=switch]').length, 0)
   assert.ok(management.contains(button('自定义 API')), 'custom API stays folded under Account management')
   assert.equal(management.querySelector('.mdk-routing'), null)
-  assert.equal(calls.length, 0, 'no native/routing calls from Subscriptions')
+  assert.deepEqual(calls, [{ channel: '/model-deck', method: 'agy', action: 'status' }],
+    'only cached CLI quota is read without a session from Subscriptions')
 
   await click(button('账号管理'))
   assert.equal(usage.hidden, true)
@@ -159,6 +173,25 @@ test('Subscriptions mounts only usage dashboard and account management; model me
   window.open = url => opened.push(url)
   await click(button('登录', codex))
   assert.deepEqual(opened, ['https://auth.invalid'])
+  const rows = () => [...node.querySelectorAll('[data-provider-id]')]
+  const order = () => rows().map(row => row.dataset.providerId)
+  const initial = order()
+  assert.ok(initial.includes('deck-agy') && initial.includes('codex'))
+  const target = rows()[0]
+  rows().forEach((row, i) => {
+    row.getBoundingClientRect = () => new window.DOMRect(0, i * 100, 300, 100)
+  })
+  document.elementFromPoint = () => target
+  const handle = rows().at(-1).querySelector('[data-provider-handle]')
+  const pointer = (type, clientY) => React.act(async () => {
+    handle.dispatchEvent(new window.PointerEvent(type, { bubbles: true, pointerId: 1, clientY, clientX: 10, isPrimary: true }))
+  })
+  await pointer('pointerdown', initial.length * 100 - 50)
+  await pointer('pointermove', 10)
+  await pointer('pointerup', 10)
+  const moved = [initial.at(-1), ...initial.slice(0, -1)]
+  assert.deepEqual(order(), moved)
+  assert.deepEqual(JSON.parse(localStorage.getItem('model-deck.provider-order')), moved)
   await click(button('用量看板'))
   assert.equal(usage.hidden, false)
   await click(button('账号管理'))
@@ -168,10 +201,106 @@ test('Subscriptions mounts only usage dashboard and account management; model me
   assert.ok(!editor.hidden && button('保存', editor))
   assert.equal(actions.filter(action => action === 'list').length, 1)
   await click(button('用量看板'))
-  assert.equal(calls.length, 0, 'only read-only status polling may touch RPC, never routing writes from Subscriptions')
+  for (const call of calls) assert.deepEqual(call, { channel: '/model-deck', method: 'agy', action: 'status' },
+    'tab changes should not write routes or re-run CLI discovery')
+
+  assert.equal(calls.length, 1, 'tab changes reuse the cached snapshot')
+  const card = () => management.querySelector('[data-agy-card]')
+  await click(button('账号管理'))
+  const toggle = () => node.querySelector('[data-account-toggle=deck-agy]')
+  assert.equal(toggle().getAttribute('aria-expanded'), 'false')
+  await click(toggle())
+  assert.equal(toggle().getAttribute('aria-expanded'), 'true')
+  assert.doesNotMatch(card().textContent, /本机默认账号/)
+  assert.match(card().textContent, /已登录/)
+  assert.ok(card().textContent.includes(email))
+  await click(toggle())
+  assert.equal(toggle().getAttribute('aria-expanded'), 'false')
+  assert.ok(card().textContent.includes(email))
+  await click(toggle())
+  assert.ok(card().matches('.dsh-subscription-settings-card.dsh-subscription-provider-card'))
+  assert.equal(usage.querySelector('[data-agy-card]'), null)
+  assert.equal(management.querySelector('[data-agy-summary]'), null)
+  const manage = () => card().querySelector('button[data-agy-manage]')
+  assert.equal(manage().textContent.trim(), '管理')
+  assert.ok(manage().querySelector('svg'))
+  const dialog = () => document.querySelector('dialog[open]:has([data-agy-models])')
+  const refresh = () => click(card().querySelector('button[data-agy-refresh]'))
+  async function closeManager() {
+    await click(button('关闭', dialog()))
+    assert.ok(!dialog())
+    assert.ok(!card().querySelector('[data-agy-models], [data-agy-search]'))
+  }
+  function snapshot(percent) {
+    assert.match(card().textContent, /Gemini weekly/)
+    assert.match(card().textContent, /Flash daily/)
+
+    assert.deepEqual(card().textContent.match(/\d+%/g), [`${100 - parseInt(percent, 10)}%`, '12%'])
+    assert.equal(usage.querySelector('[data-agy-summary]'), null)
+    assert.doesNotMatch(usage.textContent, /Gemini weekly|Flash daily/)
+  }
+  snapshot('42%')
+  assert.ok(!dialog())
+  assert.match(card().textContent, /在模型选择器中显示/)
+  assert.match(card().textContent, /刷新模型/)
+  quota = 'Gemini weekly 剩余 17%\nFlash daily 剩余 88%'
+  await refresh()
+  snapshot('17%')
+  await click(button('用量看板'))
+  assert.deepEqual(calls, ['status', 'refresh'].map(action => ({ channel: '/model-deck', method: 'agy', action })))
+  await click(button('账号管理'))
+  email = undefined
+  for (quota of ['未知', '']) {
+    await refresh()
+    assert.match(card().textContent, /本机默认账号/)
+    assert.doesNotMatch(card().textContent, /@/)
+    assert.match(card().textContent, /未知/)
+    assert.doesNotMatch(card().textContent, /%|NaN|undefined/)
+    assert.equal(card().querySelector('progress, [role=progressbar]'), null)
+  }
+  await click(manage())
+  assert.match(dialog().textContent, /暂无可用模型/)
+  await closeManager()
+  models = [{ id:'a', label:'Alpha', efforts:['low','high'] }, { id:'b', label:'Beta', hidden:true }]
+  await refresh()
+  assert.match(card().textContent, /显示中/)
+  await click(manage())
+  const list = dialog()
+  assert.match(list.textContent, /low · high/)
+  const search = value => React.act(async () => {
+    const input = list.querySelector('[data-agy-search]')
+    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(input, value)
+    input.dispatchEvent(new window.Event('input', { bubbles: true }))
+  })
+  await search('beta')
+  assert.match(list.textContent, /Beta/)
+  assert.doesNotMatch(list.textContent, /Alpha/)
+  await search('')
+  assert.match(list.textContent, /Alpha/)
+  const first = () => list.querySelector('[role=switch]')
+  await click(first())
+  assert.deepEqual(calls.at(-1).hidden, ['b','a'])
+  assert.equal(first().checked, true)
+  assert.match(list.textContent, /保存失败/)
+  failSave = false
+  await click(first())
+  assert.equal(first().checked, false)
+  await click([...list.querySelectorAll('button')].find(b => b.textContent === '恢复全部'))
+  assert.deepEqual(calls.at(-1).hidden, [])
+  assert.equal(first().checked, true)
+  await closeManager()
+  assert.doesNotMatch(card().textContent, /Alpha|Beta/)
+  failRefresh = true
+  await refresh()
+  assert.ok(card().querySelector('[role=alert]'))
+
+  await React.act(async () => root.render(null))
+  await render()
+  await click(button('账号管理'))
+  assert.deepEqual(order(), moved)
 
   language = 'en'
   await render()
   assert.equal(slots.get('sidebar.panellist:subscriptions').spec.label(), 'Subscriptions')
-  assert.ok(management.contains(button('Custom API')))
+  assert.ok(node.contains(button('Custom API')))
 })

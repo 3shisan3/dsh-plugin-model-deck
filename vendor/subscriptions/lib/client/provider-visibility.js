@@ -152,6 +152,7 @@ function getStore(bridge) {
     return store;
 }
 
+export { styles as visibilityStyles };
 const styles = {
     row: {
         display: 'flex', flexDirection: 'column', gap: 4, marginTop: 2,
@@ -167,7 +168,7 @@ const styles = {
         padding: '2px 10px', minHeight: 24, font: 'inherit', fontSize: 12, lineHeight: '18px', cursor: 'pointer',
         background: 'transparent', color: 'var(--dsw-alias-label-primary)',
     },
-    switchOn: { borderColor: 'var(--dsw-alias-border-selected, var(--dsw-alias-state-business-primary))' },
+    switchOn: { border: '0.5px solid var(--dsw-alias-border-selected, var(--dsw-alias-state-business-primary))' },
     error: {
         margin: 0, fontSize: 12, lineHeight: '18px', color: 'var(--dsw-alias-state-error-primary)',
     },

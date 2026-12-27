@@ -26,7 +26,7 @@ function decode(row) {
   return { ...row, enabled: row.enabled === true }
 }
 
-export function registerNative(ctx, isLoop, spawn = launch) {
+export function registerNative(ctx, isLoop, spawn = launch, mount) {
   ctx.inject(['connection', 'sessions', 'workingDirectory'], scope => {
     if (!scope.connection?.rpc?.handle || !scope.sessions || !scope.workingDirectory) return
     const jobs = new Map()
@@ -129,7 +129,8 @@ export function registerNative(ctx, isLoop, spawn = launch) {
       jobs.get(session.id)?.stop(true)
       receipts.clear(session.id)
     }, { global: true })
-    scope.connection.rpc.handle('/model-deck', handle)
+    if (mount) mount(scope, handle)
+    else scope.connection.rpc.handle('/model-deck', handle)
     scope.effect(() => async () => {
       closed = true
       for (const job of jobs.values()) job.stop(true)

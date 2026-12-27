@@ -20,8 +20,26 @@ function diagBadgeClass(tone) {
     return 'dsh-codex-badge';
 }
 /** Native top-layer dialog provides keyboard containment, Escape and focus restoration. */
-export function ProviderAccountManager({ provider, name, accountsVersion, statusAccounts, onAddWorkspace, onRefreshStatus, rpc, t, onClose }) {
+export function useManagerDialog() {
     const dialog = useRef(null);
+    const alive = useRef(true);
+    useEffect(() => {
+        alive.current = true;
+        const element = dialog.current;
+        const previous = document.activeElement;
+        element.showModal();
+        return () => {
+            alive.current = false;
+            element.close();
+            if (previous instanceof HTMLElement && previous.isConnected)
+                previous.focus();
+        };
+    }, []);
+    return { dialog, alive };
+}
+
+export function ProviderAccountManager({ provider, name, accountsVersion, statusAccounts, onAddWorkspace, onRefreshStatus, rpc, t, onClose }) {
+    const { dialog, alive } = useManagerDialog();
     const title = useId();
     const description = useId();
     const cacheTtlId = useId();
@@ -61,7 +79,7 @@ export function ProviderAccountManager({ provider, name, accountsVersion, status
     const [defaultErrors, setDefaultErrors] = useState({});
     const [addWorkspaceBusy, setAddWorkspaceBusy] = useState(false);
     const [addWorkspaceError, setAddWorkspaceError] = useState('');
-    const alive = useRef(true);
+
     useEffect(() => {
         setDefaultOverride(undefined);
     }, [statusAccounts, catalog]);
@@ -178,18 +196,7 @@ export function ProviderAccountManager({ provider, name, accountsVersion, status
                 setDiagLoading(prev => ({ ...prev, [accountKey]: false }));
         }
     }
-    useEffect(() => {
-        alive.current = true;
-        const element = dialog.current;
-        const previous = document.activeElement;
-        element.showModal();
-        return () => {
-            alive.current = false;
-            element.close();
-            if (previous instanceof HTMLElement && previous.isConnected)
-                previous.focus();
-        };
-    }, []);
+
     function applyCatalog(data) {
         // Keep all drafts when another client connects or disconnects an account.
         if (!initialized.current) {

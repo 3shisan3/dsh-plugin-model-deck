@@ -1,8 +1,8 @@
-// Model Deck 0.4.4 client build.
+// Model Deck 0.5.4 client build.
 import { createRequire } from 'node:module'
 import { writeFile } from 'node:fs/promises'
 const { build } = createRequire(import.meta.url)(process.env.ESBUILD_PATH || 'esbuild')
-const result = await build({ entryPoints: ['ui/main.jsx'], bundle: true, write: false, format: 'cjs', platform: 'browser', external: ['react'], charset: 'utf8', target: 'es2022' })
+const result = await build({ entryPoints: ['ui/main.jsx'], bundle: true, write: false, format: 'cjs', platform: 'browser', alias: { '@deepseek-ai/dsh-client-ui-primitives': './ui/primitives.jsx' }, external: ['react', 'react-dom', 'react/jsx-runtime'], charset: 'utf8', target: 'es2022' })
 
 // Build the patched subscription UI or fail before overwriting client.js.
 const VENDOR_EXTERNALS = ['react', 'react-dom', 'react/jsx-runtime']

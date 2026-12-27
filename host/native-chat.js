@@ -5,7 +5,7 @@ export const mainSession = session => session && (!session.header?.origin || ses
 
 // Web SessionController marks browser submissions with rpcId and adds principal
 // only for non-owners. Never infer the current input by scanning request history.
-function ownerInput(message) {
+export function ownerInput(message) {
   const source = message?.source
   return message?.role === 'user' && source?.kind === 'user' && source.principal === undefined &&
     typeof source.rpcId === 'string' && source.rpcId.length > 0
