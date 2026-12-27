@@ -88,7 +88,7 @@ test('agy thread and usage card', {
   const calls = []
   const rpc = { async call(path, name, args) {
     calls.push([path, name, args])
-    return { ok:true, value:{ available:true, bound:true, quota:'Gemini weekly 剩余 69.7% · 重置 2026-12-26T22:20:09Z' } }
+    return { ok:true, value:{ available:true, login:args.action === 'refresh' ? '未登录' : '已登录', bound:true, models:[], quota:'Gemini weekly 剩余 69.7% · 重置 2026-12-26T22:20:09Z' } }
   } }
   const root = createRoot(document.body)
   cleanup.push(() => React.act(async () => root.unmount()))
@@ -100,11 +100,14 @@ test('agy thread and usage card', {
   window.confirm = () => false
   reset.click()
   assert.equal(calls.length, 1)
+  assert.deepEqual(calls[0], ['/model-deck', 'agy', { action: 'status', sessionId: 's', model: 'm' }])
   window.confirm = () => true
   await React.act(async () => reset.click())
   assert.deepEqual(calls.at(-1), ['/model-deck','agy',{action:'reset',sessionId:'s',model:'m'}])
   await React.act(async () => root.render(React.createElement(Agy, props)))
+  assert.match(document.body.textContent, /已登录/)
   assert.equal(document.querySelector('progress').value,69.7)
   await React.act(async () => document.querySelector('button').click())
   assert.deepEqual(calls.at(-1), ['/model-deck','agy',{action:'refresh'}])
+  assert.match(document.body.textContent, /未登录/)
 })

@@ -38,13 +38,15 @@ Supported providers: Codex, Claude, Grok, GitHub Copilot, and Google AI Ultra.
 2. Turn on **Show in model selector**, then choose the model in chat.
 3. Check your quota on the usage dashboard or beside the chat input. Use the gear in the upper right to change preferences.
 
-## 0.5.0 · Local Antigravity CLI (`deck-agy`)
+## 0.5.4 · Local Antigravity CLI (`deck-agy`)
+
+**Check quota:** Open **Subscriptions → Account management → Antigravity CLI** for remaining quota and reset times by model group. Providers are stacked vertically. Drag the handles to reorder them in this browser. Expand the Antigravity account row for details; missing values are unknown.
 
 1. Sign in to `agy` on the DSH host before starting DSH. This independent channel uses the CLI’s default login, not the subscription pool or Google AI Ultra.
-2. Choose a `deck-agy` model in the main chat model picker. Status uses cached discovery results. Refresh to discover models again after changing the CLI or login.
+2. In Account management, click **Manage** at the top right of the Antigravity CLI card to search and choose which models to show. Each model appears once in the main chat picker; use the reasoning effort menu to select a supported level. Status uses cached discovery results. Refresh to discover models again after changing the CLI or login.
 3. Continue with the same DSH session and model. To start fresh, stop the current request and reset that pair’s binding. Reset does not erase CLI or provider history.
 
-**Before sending:** A listed model proves neither paid access nor availability. The CLI may send your input to an external service and consume quota or incur charges. Token and cost savings are not guaranteed. Send only authorized content. Only direct plain text from the main chat is supported. Existing chats and DSH tools are not passed through. CLI plan mode is not a read-only sandbox and may use built-in tools. Refresh the Usage dashboard to check remaining quota and reset times reported by the CLI. Missing values are unknown.
+**Before sending:** A listed model proves neither paid access nor availability. The CLI may send your input to an external service and consume quota or incur charges. Token and cost savings are not guaranteed. Send only authorized content. Only direct plain text from the main chat is supported. Existing chats and DSH tools are not passed through. CLI plan mode is not a read-only sandbox and may use built-in tools.
 
 ## 0.4.4 Changes & Migration
 

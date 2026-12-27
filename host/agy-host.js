@@ -3,6 +3,8 @@ import { mainSession, ownerInput, promptText } from './native-chat.js'
 import { NativeError, requireSafe } from './native-rpc.js'
 import { apiFallback } from './capacity.js'
 
+import { groupModels, exactModel } from './agy-models.js'
+
 const provider = 'deck-agy'
 const key = 'model-deck/agy'
 const valid = s => typeof s === 'string' && !!s.trim() && s.length <= 256
@@ -25,20 +27,22 @@ export function registerAgy(ctx, llm, cli, native) {
   const jobs = new Map(), receipts = new Map(), resetting = new Set()
   const claims = new WeakMap(), attempts = new WeakMap()
   let catalog = { available: false, models: [] }, scan
-  const listed = id => catalog.available && catalog.models.find(m => m.id === id)
+  const visibility = 'model-deck/agy-visibility'
+  let hidden = new Set(), routes = new Map()
+  const listed = id => catalog.available ? routes.get(id) : undefined
   class Agy extends llm.LlmAdapter {
     providerInfo() { return { id: provider, name: 'Antigravity CLI' } }
     async listModels() {
       if (!catalog.models.length) await scan
-      return catalog.available ? catalog.models.map(({ id, label }) => ({
-        provider, id, name: label, inputModalities: ['text'], contextWindow: apiFallback,
+      return catalog.available ? catalog.models.filter(m => !hidden.has(m.id)).map(({ id, label }) => ({
+        provider, id, name: label, reasoning: listed(id).reasoning, inputModalities: ['text'], contextWindow: apiFallback,
       })) : []
     }
     async resolveModel(route, id) {
       await scan
       const row = listed(id)
       if (!row || route !== provider) throw new llm.LlmError('Antigravity 模型不可用，请刷新。', 'MODEL_NOT_FOUND')
-      return { provider, id, name: row.label, inputModalities: ['text'], context: { contextWindow: apiFallback } }
+      return { provider, id, name: row.label, reasoning: row.reasoning, inputModalities: ['text'], context: { contextWindow: apiFallback } }
     }
     async *stream() { yield failure(denied) }
   }
@@ -47,9 +51,12 @@ export function registerAgy(ctx, llm, cli, native) {
     return scan ??= Promise.resolve().then(async () => {
       try {
         const result = await (await load()).discoverAgy({ signal: life.signal })
-        const models = result.models.filter(m => valid(m?.id) && valid(m.label)).map(({ id, label }) => ({ id, label }))
+        const rows = result.models.filter(m => valid(m?.id) && valid(m.label)).map(({ id, label }) => ({ id, label }))
+        const grouped = groupModels(rows)
+        const { models } = grouped
+        routes = grouped.routes
         catalog = { available: result.available === true && models.length > 0, models }
-        for (const field of ['version', 'quota', 'login', 'reason']) {
+        for (const field of ['version', 'quota', 'login', 'email', 'reason']) {
           if (typeof result[field] === 'string') catalog[field] = result[field]
         }
       } catch { catalog = { available: false, models: [], reason: 'Antigravity CLI 发现失败。' } }
@@ -62,12 +69,26 @@ export function registerAgy(ctx, llm, cli, native) {
     try {
       const { action, sessionId, model } = payload ?? {}
       requireSafe(peer?.principal?.kind === 'owner' && method === 'agy', '需要宿主所有者权限。')
-      requireSafe(['status', 'refresh', 'reset'].includes(action) &&
+      requireSafe(['status', 'refresh', 'reset', 'set-visibility'].includes(action) &&
         (sessionId === undefined || valid(sessionId)) && (model === undefined || valid(model)) &&
-        Object.keys(payload).every(k => ['action', 'sessionId', 'model'].includes(k)), '无效请求。')
+        Object.keys(payload).every(k => (action === 'set-visibility' && k === 'hidden') || ['action', 'sessionId', 'model'].includes(k)), '无效请求。')
       signal?.throwIfAborted()
       await (action === 'refresh' ? refresh() : scan)
       life.signal.throwIfAborted()
+      if (action === 'set-visibility') {
+        const ids = payload.hidden
+        const known = new Set(catalog.models.map(m => m.id))
+        requireSafe(Array.isArray(ids) && ids.length <= known.size && new Set(ids).size === ids.length &&
+          ids.every(id => known.has(id)), '无效隐藏列表。')
+        const next = [...ids]
+        await ctx.credentials.modifyRecord(visibility, async () => {
+          signal?.throwIfAborted()
+          life.signal.throwIfAborted()
+          return { kind: 'grant', payload: { hidden: next } }
+        })
+        hidden = new Set(next)
+        ctx.emit('llm/models-updated', provider)
+      }
       const id = sessionId && model && slot(sessionId, model)
       if (action === 'reset') {
         requireSafe(id && mainSession(ctx.sessions.get(sessionId)), '请指定主会话和模型。')
@@ -85,7 +106,8 @@ export function registerAgy(ctx, llm, cli, native) {
       }
       const bound = !!id && !!decode(await ctx.credentials.readRecord(key))[id]
       const last = receipts.get(id)
-      return { ok: true, value: { ...catalog, bound, running: jobs.has(id), ...(last && { last }) } }
+      const models = catalog.models.map(m => ({ ...m, hidden: hidden.has(m.id) }))
+      return { ok: true, value: { ...catalog, models, bound, running: jobs.has(id), ...(last && { last }) } }
     } catch (e) {
       const message = e instanceof NativeError ? e.message : 'Antigravity 状态操作失败。'
       return { ok: false, error: { code: 'model-deck/agy', message, details: {} } }
@@ -98,7 +120,16 @@ export function registerAgy(ctx, llm, cli, native) {
     return
   }
   // Never launch a locally installed CLI in an offline node:test host fixture.
-  if (cli || !process.env.NODE_TEST_CONTEXT) refresh()
+  if (cli || !process.env.NODE_TEST_CONTEXT) {
+    scan = Promise.resolve().then(async () => {
+      try {
+        const saved = (await ctx.credentials.readRecord(visibility))?.payload?.hidden
+        if (Array.isArray(saved)) hidden = new Set(saved.filter(valid))
+      } catch { /* Visibility preferences must not disable discovery. */ }
+      scan = undefined
+      return refresh()
+    })
+  }
 
   ctx.on('agent/pre-step', async ({ signal, modelSelection, messages, step, agent, turn }, next) => {
     const decision = await next()
@@ -124,8 +155,9 @@ export function registerAgy(ctx, llm, cli, native) {
     return new Agy().stream()
   }, { global: true })
 
-  async function* dispatch({ model, sessionId, signal }, claim) {
-    if (!claim || claim.model !== model || !listed(model) || !valid(sessionId) || claim.session.id !== sessionId ||
+  async function* dispatch({ model, sessionId, signal, reasoningEffort }, claim) {
+    const target = exactModel(listed(model), reasoningEffort)
+    if (!claim || claim.model !== model || !target || !valid(sessionId) || claim.session.id !== sessionId ||
         ctx.sessions.get(sessionId) !== claim.session) return yield failure(denied)
     const { session, input, turn } = claim
     const id = slot(sessionId, model), prior = attempts.get(session)
@@ -146,8 +178,8 @@ export function registerAgy(ctx, llm, cli, native) {
       const conversationId = decode(await ctx.credentials.readRecord(key))[id]
       const api = await load()
       combined.throwIfAborted()
-      requireSafe(ctx.sessions.get(sessionId) === session && listed(model), denied)
-      const result = await api.runAgyTurn({ model, prompt, conversationId, signal: combined, onDelta })
+      requireSafe(ctx.sessions.get(sessionId) === session && exactModel(listed(model), reasoningEffort) === target, denied)
+      const result = await api.runAgyTurn({ model: target, prompt, conversationId, signal: combined, onDelta })
       combined.throwIfAborted()
       requireSafe(valid(result.conversationId) && typeof result.text === 'string' && result.text.trim(), 'CLI 返回无效。')
       if (!text && !pending) onDelta(result.text)

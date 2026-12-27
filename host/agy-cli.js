@@ -100,7 +100,9 @@ export async function discoverAgy({ signal } = {}) {
     if (!models.length) throw failure('no_models')
     const usage = await invoke(['usage', '--json'], signal).then(raw => usageSummary(JSON.parse(raw))).catch(() => ({}))
     if (signal?.aborted) throw failure('aborted')
-    return { available: true, version, models, ...usage }
+    const status = await invoke(['login', '--status'], signal).catch(() => '')
+    const email = /^Signed in as ([\w.+%-]+@[\w.-]+\.[a-z]{2,})(?: \([^@\r\n]*\))?\.?$/i.exec(status)?.[1]
+    return { available: true, version, models, ...usage, ...(email && { email }) }
   } catch (error) {
     return { available: false, models: [], reason: error.code }
   }

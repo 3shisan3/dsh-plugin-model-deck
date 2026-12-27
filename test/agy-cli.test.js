@@ -52,10 +52,11 @@ test('stdin, resume, assistant-only deltas and cleanup', async t => {
 
 test('discovery excludes account details', async t => {
   const buckets = [{ window: 'weekly', remaining_fraction: 0.75 }]
-  fake(t, ([cmd]) => ({ '--version': '1.6.4', models: 'test-model\tTest', usage: JSON.stringify({
+  fake(t, ([cmd]) => ({ login: 'Signed in as demo@example.test (Test Mode).', '--version': '1.6.4', models: 'test-model\tTest', usage: JSON.stringify({
     status: 'SUCCESS', command: { data: { description: prompt, groups: [{ name: 'Gemini Models', buckets }] } },
   }) })[cmd])
   const d = await discoverAgy()
+  assert.equal(d.email, 'demo@example.test')
   assert.equal(d.models[0].id, model)
   assert.equal(d.quota, 'Gemini weekly 剩余 75%')
   assert.ok(!JSON.stringify(d).includes(prompt))

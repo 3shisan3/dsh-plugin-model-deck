@@ -1,4 +1,4 @@
-import { Agy } from './Agy.jsx'
+import { useAgyPage } from './Agy.jsx'
 import React from 'react'
 import Deck from './Deck.jsx'
 import { panelLocale } from './panel-locale.js'
@@ -69,7 +69,8 @@ export default {
       wrapBadge: (Component, state) => wrapBadge(Component, state, t),
       modelDeck,
       wrapPage: Accounts => function Subscriptions(props) {
-        return <Accounts {...props} usageExtras={<Agy rpc={ctx.get('connection')?.rpc} t={t} />} accountExtras={<Deck t={apiText} request={request} presets={presets} />} />
+        const agy = useAgyPage(ctx.get('connection')?.rpc, t)
+        return <Accounts {...props} agy={agy} accountExtras={<Deck t={apiText} request={request} presets={presets} />} />
       },
     })
     // The model menu owns the session source picker and the composer dock keeps

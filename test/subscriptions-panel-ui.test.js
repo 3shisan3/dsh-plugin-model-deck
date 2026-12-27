@@ -685,7 +685,8 @@ test('main Subscriptions page renders five provider cards with visibility switch
   assert.equal(tabPanelOf(rendered.getTree(), 'usage').props.hidden, true)
 
   const switches = findAll(tabPanelOf(rendered.getTree(), 'accounts'), n => n.props.role === 'switch')
-  assert.equal(switches.length, 5, 'one visibility switch per provider card in Account management')
+  assert.equal(switches.length, 6, 'five subscription switches and the local Antigravity switch')
+  assert.equal(switches.filter(n => n.props['data-agy-toggle'] !== undefined).length, 1)
   const byProvider = provider => {
     const card = findAll(tabPanelOf(rendered.getTree(), 'accounts'), n => n.props['data-subscription-provider'] === provider)[0]
     assert.ok(card, 'provider card ' + provider)

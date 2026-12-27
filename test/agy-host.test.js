@@ -2,17 +2,17 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { registerAgy } from '../host/agy-host.js'
 
-async function fixture(store = {}) {
+async function fixture(store = {}, rows) {
   const events = {}, calls = [], sessions = new Map(['s', 't'].map(id => [id, { id }]))
-  let handle, scans = 0, turn = 0
+  let adapter, handle, scans = 0, turn = 0
   const ctx = {
-    sessions, credentials: { readRecord: () => store.value, modifyRecord: async (_, f) => { store.value = await f(store.value) } },
-    llm: { registerAdapter(ids) { assert.deepEqual(ids, ['deck-agy']) } },
+    sessions, credentials: { readRecord: k => store[k], modifyRecord: async (k, f) => { store[k] = await f(store[k]) } },
+    llm: { registerAdapter(ids, a) { adapter = a; assert.deepEqual(ids, ['deck-agy']) } },
     connection: { rpc: { handle(path, f) { assert.equal(path, '/model-deck'); handle = f } } },
     on(k, f) { events[k] = f }, effect() {}, emit() {},
   }
   registerAgy(ctx, { LlmAdapter: class {}, isAgentLoopRequest: r => r.loop }, {
-    discoverAgy() { scans++; return { available: true, models: ['a','b'].map(id => ({ id, label: id })) } },
+    discoverAgy() { scans++; return { available: true, email: 'demo@example.test', models: rows ?? ['a','b'].map(id => ({ id, label: id })) } },
     async runAgyTurn(options) {
       calls.push(options)
       const { prompt, signal, onDelta, conversationId } = options
@@ -30,12 +30,13 @@ async function fixture(store = {}) {
       () => ({ kind: 'enter', messages }))
     return events['llm/stream']({ signal, ...modelSelection, sessionId, loop: true, messages: ['PRIVATE'], tools: ['PRIVATE'], ...options }, () => 'pass')
   }
-  return { send, calls, rpc, handle, scans: () => scans }
+  return { adapter, send, calls, rpc, handle, scans: () => scans }
 }
 
 test('cached discovery, explicit refresh, owner RPC, Codex pass-through', async () => {
   const f = await fixture()
-  await f.rpc(); assert.equal(f.scans(), 1)
+  assert.equal((await f.rpc()).value.email, 'demo@example.test')
+  assert.equal(f.scans(), 1)
   await f.rpc('refresh'); assert.equal(f.scans(), 2)
   assert.equal((await f.handle('agy', { action: 'status' })).ok, false)
   assert.equal((await f.rpc('reset', '')).ok, false)
@@ -69,4 +70,23 @@ test('live stream, busy reset rejection and abort', async () => {
   c.abort()
   assert.equal((await Array.fromAsync(stream)).at(-1).reason.kind, 'aborted')
   assert.equal((await f.rpc()).value.last.outcome, 'aborted')
+})
+
+test('native efforts, exact hidden routes and visibility persistence', async () => {
+  const rows = [['m-high','M (High)'], ['m-low','M (Low)'], ['m-medium','M (High)'],
+    ['neon','Orchestrator Neon'], ['carbon','Orchestrator Carbon']].map(([id,label]) => ({ id,label }))
+  const store = {}, f = await fixture(store, rows)
+  const save = (hidden, kind = 'owner') => f.handle('agy', { action: 'set-visibility', hidden }, null, { principal: { kind } })
+  assert.equal((await save(['m'], 'guest')).ok, false)
+  assert.equal((await save(['m-low'])).ok, false)
+  assert.equal((await save(['m'])).value.models[0].hidden, true)
+  assert.deepEqual((await f.adapter.listModels()).map(m => m.id), ['m-medium','neon','carbon'])
+  const route = await f.adapter.resolveModel('deck-agy', 'm')
+  assert.deepEqual(route.reasoning.efforts.map(e => e.id), ['low','high'])
+  for (const reasoningEffort of ['high','low','medium']) await Array.fromAsync(await f.send({ model: 'm', reasoningEffort }))
+  await Array.fromAsync(await f.send({ model: 'm-low' }))
+  assert.deepEqual(f.calls.map(c => c.model), ['m-high','m-low','m-low'])
+  assert.equal(f.calls[1].conversationId, 'thread-1')
+  assert.equal((await (await fixture(store, rows)).rpc('refresh')).value.models[0].hidden, true)
+  assert.equal((await save([])).value.models[0].hidden, false)
 })
