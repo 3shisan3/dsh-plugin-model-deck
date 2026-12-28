@@ -104,12 +104,48 @@ test('native: owner and provider required, old endpoints removed, no arbitrary i
   assert.equal(f.children.length, 0)
 })
 
+test('native: an unverified owner turn must not send history to the pool when enabled', async t => {
+  const f = fixture(t)
+  assert.deepEqual(await f.chat({ request: { loop: false } }), ['pool'])
+  await f.enable()
+  const chunks = await f.chat({ request: { loop: false }, next: () => assert.fail('pool reached') })
+  assert.equal(chunks.at(-1).reason.failure.code, 'MODEL_DECK_NATIVE')
+  assert.match(chunks.at(-1).reason.failure.message, /未切换/)
+  assert.equal(f.children.length, 0)
+})
+
+test('native: changed signal blocks history fallback only in native mode', async t => {
+  const f = fixture(t)
+  const request = { signal: new AbortController().signal }
+  assert.deepEqual(await f.chat({ request }), ['pool'])
+  await f.enable()
+  const result = await f.chat({ request, next: () => assert.fail('unexpected pool fallback') })
+  assert.equal(result.at(-1).reason.failure.code, 'MODEL_DECK_NATIVE')
+  assert.equal(f.children.length, 0)
+})
+
+test('native: two identical submissions with new IDs resume; delayed RPC replay is blocked', async t => {
+  const f = fixture(t)
+  await f.enable()
+  for (const rpcId of ['A','B']) {
+    const turn = f.chat({ text: 'same', source: { rpcId } })
+    await tick()
+    f.children.at(-1).complete()
+    assert.equal((await turn).at(-1).reason.kind, 'stop')
+  }
+  const replay = await f.chat({ source: { rpcId: 'A' }, next: () => assert.fail('unexpected pool fallback') })
+  assert.equal(replay.at(-1).reason.failure.code, 'MODEL_DECK_NATIVE')
+  assert.equal(f.calls.filter(c => c.method === 'thread/start').length, 1)
+  assert.equal(f.calls.filter(c => c.method === 'thread/resume').length, 1)
+  assert.equal(f.calls.filter(c => c.method === 'turn/start').length, 2)
+})
+
 test('native: exclude non-owner, retry, timer, subagent, tools, other providers and auxiliary requests', async t => {
   const f = fixture(t)
   await f.enable()
   for (const opts of [{ source: { principal: { kind: 'guest' } } }, { source: { rpcId: undefined } },
     { source: { kind: 'retry' } }, { source: { kind: 'schedule' } }, { step: 2 }, { sessionId: 'b' },
-    { request: { provider: 'deck-codex' } }, { request: { provider: 'grok' } }, { request: { loop: false } },
+    { request: { provider: 'deck-codex' } }, { request: { provider: 'grok' } },
     { request: { purpose: 'title' } }, { request: { purpose: 'compaction' } }]) {
     assert.deepEqual(await f.chat(opts), ['pool'])
   }

@@ -93,6 +93,18 @@ test('agy thread and usage card', {
   const root = createRoot(document.body)
   cleanup.push(() => React.act(async () => root.unmount()))
   const props = { rpc, t:key => panelLocale.zh[key] }
+  async function progress(pill, running, last) {
+    const mock = { async call() { return { ok:true, value:{ running, last } } } }
+    await React.act(async () => root.render(React.createElement(Agy, {
+      rpc:mock, sessionId:'s', pill, t:key => panelLocale[pill ? 'en' : 'zh'][key],
+    })))
+    return document.body.textContent
+  }
+  assert.match(await progress(false, true, { phase:'tool', toolCount:0 }), /正在调用工具 · 工具调用: 0/)
+  assert.match(await progress(true, true, { phase:'approval', toolCount:2 }), /Awaiting approval · Tool calls: 2/)
+  assert.equal(await progress(true, true, { phase:'unknown', toolCount:-1 }), 'agy · Running')
+  assert.equal(await progress(true, true), 'agy · Running')
+  assert.equal(await progress(true, false, { phase:'tool', outcome:'ok' }), 'agy · Last turn succeeded')
   setCurrent('s', { provider:'deck-agy', model:'m' })
   await React.act(async () => root.render(React.createElement(SessionSourcePane, { ...props, sessionId:'s', models:() => ({directoryFor}) })))
   assert.match(document.body.textContent, /不导入 DSH/)

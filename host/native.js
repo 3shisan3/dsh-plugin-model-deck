@@ -92,12 +92,16 @@ export function registerNative(ctx, isLoop, spawn = launch, mount) {
         ...(action === 'status' ? { last: receipts.get(sessionId) } : {}) }
     }
 
-    async function admit({ session, message, turn }, signal) {
+    async function admit({ session, message, turn, verified }, signal) {
       const { state, check, save, cwd, directory } = await access(session, signal)
-      const last = attempts.get(session)
-      requireSafe(!last || last.turn < turn && last.rpcId !== message.source.rpcId, '已处理此回合，请发送新消息。')
       if (!state.enabled) return
-      attempts.set(session, { turn, rpcId: message.source.rpcId })
+      requireSafe(verified, '无法验证原生主聊天请求，已停止发送，未切换到订阅账号池。')
+      const last = attempts.get(session)
+      const ids = last?.ids ?? new Set()
+      requireSafe((!last || last.turn < turn) && !ids.has(message.source.rpcId), '已处理此回合，请发送新消息。')
+      ids.add(message.source.rpcId)
+      if (ids.size > 64) ids.delete(ids.values().next().value)
+      attempts.set(session, { turn, ids })
       requireSafe(directory && state.directory === directory, moved)
       requireSafe(!jobs.has(session.id), '当前会话的原生回合仍在运行。')
       requireSafe(jobs.size < 4, '原生会话并发已达上限。')

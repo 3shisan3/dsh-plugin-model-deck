@@ -58,9 +58,9 @@ function useAgy({ rpc, sessionId, model, pill }) {
   }
   React.useEffect(() => {
     load('status')
-    const timer = pill && setInterval(() => {
+    const timer = (pill || sessionId) && setInterval(() => {
       if (!document.hidden && !current.current) load('status')
-    }, 4000)
+    }, 2000)
     return () => { clearInterval(timer); current.current?.abort() }
   }, [rpc, sessionId, model, pill])
   return { data, busy, load, saveFailed }
@@ -164,7 +164,11 @@ export function Agy({ rpc, t, sessionId, model, pill, locked }) {
   const { data, busy, load } = useAgy({ rpc, sessionId, model, pill })
   const last = data?.last
   const outcome = data?.running ? 'running' : last?.outcome
-  const receipt = outcome && [t('agy_' + outcome), last?.model, last?.errorReason].filter(Boolean).join(' · ')
+  const phase = data?.running && ["connecting","generating","tool","approval","blocked","delegating","responding"].includes(last?.phase) && last.phase
+  const count = last?.toolCount
+  const receipt = outcome && [t(phase ? 'agyPhase_' + phase : 'agy_' + outcome),
+    Number.isSafeInteger(count) && count >= 0 && `${t('agyToolCount')}: ${count}`,
+    last?.model, last?.errorReason].filter(Boolean).join(' · ')
   if (pill) return receipt ? <span className='mdk-chat-status-text' data-model-deck-native-status='agy' title={String(last?.at ?? '')}>agy · {receipt}{data?.stale && ` · ${warning(t)}`}</span> : null
   const unknown = t('agyUnknown')
   return <section data-agy='' style={{ display:'flex', flexWrap:'wrap', gap:8, padding:10, alignItems:'center', overflowWrap:'anywhere', fontSize:'13px' }}>

@@ -8,6 +8,7 @@ const source = readFileSync(new URL('../host/agy-host.js', import.meta.url), 'ut
 const branch = source.split('if (combined.aborted || error) {')[1].split('} else {')[0]
 function finish(code, aborted = false) {
   const state = { combined: { aborted }, error: { code, message: 'PRIVATE' }, NativeError: class {},
+    permissionHint: '工具权限未获批准',
     record(outcome, message) { state.receipt = { outcome, message } },
     failure(message, cancelled) { return { message, cancelled } } }
   runInNewContext(branch, state)
@@ -23,7 +24,7 @@ test('no_models', () => assert.deepEqual(finish('no_models'), { message: 'Antigr
 test('invalid_input', () => assert.deepEqual(finish('invalid_input'), { message: 'Antigravity 输入无效，请缩短内容并移除命令前缀。', cancelled: false }))
 test('io_error', () => assert.deepEqual(finish('io_error'), { message: 'Antigravity CLI 读写失败，请检查进程是否意外退出。', cancelled: false }))
 test('protocol_error', () => assert.deepEqual(finish('protocol_error'), { message: 'Antigravity 未能解析或验证 CLI 返回的响应。', cancelled: false }))
-test('tool_required', () => assert.deepEqual(finish('tool_required'), { message: 'Antigravity 当前聊天只支持文字回复，模型尝试调用工具。请补充说明需要回答的问题。', cancelled: false }))
+test('tool_required', () => assert.deepEqual(finish('tool_required'), { message: 'Antigravity 工具权限未获批准，模型未完成文字回答。未重发本轮消息。', cancelled: false }))
 test('generation_internal', () => assert.deepEqual(finish('generation_internal'), { message: 'Antigravity 生成时发生内部错误（Internal），请稍后重试。', cancelled: false }))
 test('generation_failed', () => assert.deepEqual(finish('generation_failed'), { message: 'Antigravity 生成失败，CLI 未返回成功结果。', cancelled: false }))
 test('output_limit', () => assert.deepEqual(finish('output_limit'), { message: 'Antigravity 输出超过限制，请分段请求。', cancelled: false }))
