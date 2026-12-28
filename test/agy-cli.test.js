@@ -27,53 +27,6 @@ function fake(t, reply, exitCode = 0) {
   })
 }
 
-const toolStep = { event: 'step_update', step_update: { conversation_id, step_type: 'tool', text_delta: prompt } }
-for (const [name, frames, code] of [
-  ['tool steps', [toolStep, toolStep], 'tool_required'],
-  ['confirmation', [{ event: 'tool_confirmation', conversation_id, message: prompt }], 'tool_required'],
-  ['foreign tool', [{ ...toolStep, step_update: { ...toolStep.step_update, conversation_id: '00000000-2222-3333-4444-555555555555' } }], 'protocol_error'],
-  ['empty success', [], 'protocol_error'],
-]) test(`fail closed: ${name}`, async t => {
-  const chunks = []
-  fake(t, () => [
-    { event: 'init', conversation_id, init: { model } },
-    ...frames,
-    { event: 'result', result: { conversation_id, status: 'SUCCESS', response: '' } },
-  ].map(x => JSON.stringify(x)).join('\n'))
-  await assert.rejects(runAgyTurn({ model, prompt, onDelta: x => chunks.push(x) }), err => {
-    assert.equal(err.code, code)
-    assert.equal(err.message, code)
-    assert.equal(err.conversationId, undefined)
-    return true
-  })
-  assert.deepEqual(chunks, [])
-  assert.equal(cp.spawn.mock.callCount(), 1)
-  if (frames.length) assert.ok(cp.spawn.mock.calls[0].result.stdin.destroyed)
-})
-
-test('stdin, resume, assistant-only deltas and cleanup', async t => {
-  let cwd
-  fake(t, (args, opts, input) => {
-    cwd = opts.cwd
-    assert.deepEqual(fs.readdirSync(cwd), [])
-    assert.equal(opts.shell, false)
-    assert.deepEqual(args.slice(-2), ['--conversation', conversation_id])
-    assert.ok(!args.includes(prompt) && args.includes('plan'))
-    assert.equal(JSON.parse(input).message.content, '只读聊天：直接用文本回答，不调用工具、不访问工作区、不执行命令。简短含糊的输入仅作对话，必要时请澄清。\n\n' + prompt)
-    return [
-      { event: 'init', conversation_id, init: { model } },
-      { event: 'step_update', step_update: { conversation_id, step_type: 'user_input', text_delta: prompt } },
-      { event: 'step_update', step_update: { conversation_id, step_type: 'agent_response', text_delta: '你' } },
-      { event: 'result', result: { conversation_id, status: 'SUCCESS', response: '你好' } },
-    ].map(x => JSON.stringify(x)).join('\n')
-  })
-  const chunks = []
-  const result = await runAgyTurn({ model, prompt, conversationId: conversation_id, onDelta: x => chunks.push(x) })
-  assert.deepEqual(result, { conversationId: conversation_id, text: '你好' })
-  assert.deepEqual(chunks, ['你', '好'])
-  assert.equal(fs.existsSync(cwd), false)
-})
-
 test('discovery excludes account details', async t => {
   const buckets = [{ window: 'weekly', remaining_fraction: 0.75 }]
   fake(t, ([cmd]) => ({ login: 'Signed in as demo@example.test (Test Mode).', '--version': '1.6.4', models: 'test-model\tTest', usage: JSON.stringify({
@@ -86,42 +39,184 @@ test('discovery excludes account details', async t => {
   assert.ok(!JSON.stringify(d).includes(prompt))
 })
 
-test('redacts malformed output', async t => {
-  fake(t, (_, __, input) => {
-    assert.equal(JSON.parse(input).message.content, '只读聊天：直接用文本回答，不调用工具、不访问工作区、不执行命令。简短含糊的输入仅作对话，必要时请澄清。\n\n' + prompt)
-    return prompt + '\n'
-  })
-  await assert.rejects(runAgyTurn({ model, prompt }), { code: 'protocol_error', message: 'protocol_error' })
-})
-
-for (const suffix of ['\n', '']) {
-  test(`redacted failures without retries, trailing newline: ${!!suffix}`, async t => {
-    const init = JSON.stringify({ event: 'init', conversation_id, init: { model } })
-    const failed = { conversation_id, status: 'FAILED', response: `Internal: ${prompt}` }
-    const cases = [
-      [{ event: 'result', result: failed }, 'generation_failed'],
-      [{ event: 'result', result: { ...failed, error: `Internal: ${prompt}` } }, 'generation_internal'],
-      [{ event: 'error', error: { code: 'INTERNAL', message: prompt } }, 'generation_internal'],
-      [{ event: 'error', error: `${prompt} Internal` }, 'generation_failed'],
-      [{ event: 'error', error: {} }, 'protocol_error'],
-      [{ event: 'other', error: 'Internal' }, 'protocol_error'],
-      [{ event: 'result', result: { ...failed, status: null } }, 'protocol_error'],
-      [{ event: 'result', result: { ...failed, conversation_id: 'wrong' } }, 'protocol_error'],
-      [{ event: 'error', error: { conversation_id: 'wrong', code: 13 } }, 'protocol_error'],
-    ]
-    let output
-    fake(t, () => output, 1)
-    for (const [frame, code] of cases) {
-      output = `${init}\n${JSON.stringify(frame)}${suffix}`
-      await assert.rejects(runAgyTurn({ model, prompt }), { code, message: code })
+function acp(t, scenario) {
+  const requests = [], replies = []
+  t.mock.method(fs, 'realpathSync', x => x)
+  t.mock.method(fs, 'lstatSync', () => ({ isFile: () => true }))
+  t.mock.method(cp, 'spawn', (file, args, opts) => {
+    assert.deepEqual(args, ['acp', '--stdio', '--sandbox', '--include-default-customizations=false'])
+    assert.equal(opts.shell, false)
+    const child = Object.assign(new EventEmitter(), { stdin: new PassThrough(), stdout: new PassThrough() })
+    child.kill = () => queueMicrotask(() => child.emit('close', 1))
+    child.stdin.on('end', () => queueMicrotask(() => child.emit('close', 0)))
+    const push = frame => {
+      const line = JSON.stringify({ jsonrpc: '2.0', ...frame }) + '\n'
+      child.stdout.write(line.slice(0, 5)); child.stdout.write(line.slice(5))
     }
-    assert.equal(cp.spawn.mock.callCount(), cases.length)
+    child.stdin.on('data', buf => setImmediate(() => {
+      const msg = JSON.parse(String(buf))
+      if (msg.method) requests.push(msg); else replies.push(msg)
+      const result = value => push({ id: msg.id, result: value })
+      if (msg.method === 'initialize') return result({ protocolVersion: 1, agentCapabilities: { sessionCapabilities: { resume: {} } } })
+      if (msg.method === 'session/new' || msg.method === 'session/resume') {
+        if (scenario.resumeError) return push({ id: msg.id, error: { code: -1 } })
+        return result({ sessionId: scenario.id || conversation_id, models: { availableModels: [{modelId: model}] },
+          modes: { availableModes: [{id: 'plan'}, {id:'default'}] } })
+      }
+      if (msg.method === 'session/set_mode' || msg.method === 'session/set_model') return result({})
+      const update = (sessionUpdate, text, sessionId = conversation_id) => push({ method: 'session/update',
+        params: { sessionId, update: { sessionUpdate, content: { type: 'text', text } } } })
+      const end = () => push({ id: 5, result: { stopReason: 'end_turn' } })
+      scenario({ msg, push, update, end, child })
+    }))
+    return child
   })
+  return {requests, replies}
 }
+const permission = options => ({ method: 'session/request_permission', id: 42, params: { sessionId: conversation_id, options } })
+const reject = { kind: 'reject_once', optionId: 'no' }
+const allow = { kind: 'allow_once', optionId: 'yes' }
+test('progress counts permission and updates once without exposing payloads', async t => {
+  const events = []
+  acp(t, ({ msg, push, update, end }) => {
+    const toolCall = { toolCallId: 'private', rawInput: { prompt } }
+    if (msg.method) {
+      const p = permission([allow, reject])
+      p.params.toolCall = toolCall
+      return push(p)
+    }
+    for (const status of ['in_progress', 'completed', 'completed']) {
+      push({ method: 'session/update', params: { sessionId: conversation_id,
+        update: { sessionUpdate: 'tool_call_update', ...toolCall, status } } })
+    }
+    update('agent_message_chunk', 'ok')
+    end()
+  })
+  await runAgyTurn({ model, prompt, cwd: process.cwd(), requestPermission: () => true,
+    onProgress: (...args) => events.push(args) })
+  assert.deepEqual(events, [['generating', 0], ['tool', 1], ['generating', 1]])
+})
+for (const decision of [true, false, 'duplicate', 'error']) test(`workspace: ${decision}`, async t => {
+  const cwd = process.cwd(), options = [allow, reject]
+  const rm = t.mock.method(fs.promises, 'rm', async () => {})
+  if (decision === 'duplicate') options.push(allow)
+  const {requests, replies} = acp(t, ({msg, push, update, end}) => {
+    if (!msg.method) return end()
+    push(permission(options))
+    update('agent_thought_chunk', 'private')
+    update('agent_message_chunk', 'ok')
+  })
+  const result = await runAgyTurn({ model, prompt, cwd, conversationId: decision === true ? conversation_id : undefined,
+    async requestPermission() {
+      if (decision === 'error') throw Error()
+      return decision !== false
+    } })
+  assert.equal(result.text, 'ok')
+  assert.equal(cp.spawn.mock.calls[0].arguments[2].cwd, cwd)
+  assert.equal(requests[1].params.cwd, cwd)
+  const [listing] = requests[1].params.mcpServers
+  assert.equal(listing.command, process.execPath)
+  assert.ok(listing.args[0].endsWith('agy-list.js'))
+  assert.equal(listing.args[1], cwd)
+  assert.equal(requests[2].params.modeId, 'default')
+  assert.equal(replies[0].result.outcome.optionId, decision === true ? 'yes' : 'no')
+  assert.equal(rm.mock.callCount(), 0)
+})
+for (const deny of [true,false]) test(`ACP: refuse and keep reading without replay, reject_once=${deny}`, async t => {
+  const {requests, replies} = acp(t, ({msg,push,update,end}) => {
+    if (msg.method === 'session/prompt') {
+      update('agent_thought_chunk', 'PRIVATE'); update('tool_call', 'PRIVATE')
+      push(permission([{kind:'allow_once',optionId:'yes'}, ...(deny ? [reject] : [])]))
+    } else { update('agent_message_chunk', '你'); update('agent_message_chunk', '好'); end() }
+  })
+  const deltas = [], ids = []
+  const r = await runAgyTurn({ model, prompt, conversationId: conversation_id, onInit: v => ids.push(v), onDelta: d => deltas.push(d) })
+  assert.deepEqual(r, {conversationId: conversation_id, text:'你好'})
+  assert.deepEqual(deltas, ['你','好']); assert.deepEqual(ids, [conversation_id])
+  assert.deepEqual(requests.map(q=>q.method), ['initialize','session/resume','session/set_mode','session/set_model','session/prompt'])
+  assert.equal(requests[1].params.sessionId, conversation_id)
+  assert.deepEqual(requests[1].params.mcpServers, [])
+  assert.equal(requests[2].params.modeId, 'plan'); assert.equal(requests[3].params.modelId, model)
+  assert.equal(requests[4].params.prompt.length, 1); assert.ok(requests[4].params.prompt[0].text.endsWith(prompt))
+  assert.deepEqual(replies.map(q=>q.result.outcome), [deny ? {outcome:'selected',optionId:'no'} : {outcome:'cancelled'}])
+  assert.equal(cp.spawn.mock.callCount(), 1); assert.equal(fs.existsSync(requests[1].params.cwd), false)
+})
+test('ACP: no terminal or filesystem access', async t => {
+  const {replies} = acp(t, ({msg,push,update,end}) => {
+    if (msg.method) return push({method:'fs/read_text_file',id:99,params:{sessionId:conversation_id}})
+    update('agent_message_chunk','OK');end()
+  })
+  await runAgyTurn({model,prompt}); assert.equal(replies[0].error.code,-32601)
+})
+for (const [name, code, action] of [
+  ['malformed', 'protocol_error', ({child}) => child.stdout.write('PRIVATE\n')],
+  ['permission denied, empty', 'tool_required', ({msg,push,end}) => msg.method ? push(permission([reject])) : end()],
+  ['wrong ID', 'protocol_error', ({update}) => update('agent_message_chunk','PRIVATE','other')],
+  ['empty', 'protocol_error', ({end}) => end()],
+  ['error', 'generation_failed', ({push}) => push({id:5,error:{code:-1,message:prompt}})],
+  ['internal', 'generation_internal', ({push}) => push({id:5,error:{code:13,message:prompt}})],
+  ['ID mismatch', 'protocol_error', ({push}) => push({id:4,result:{}})],
+  ['cross-thread permission', 'protocol_error', ({push}) => push({...permission([reject]),params:{sessionId:'other'}})],
+  ['cancelled', 'generation_failed', ({push}) => push({id:5,result:{stopReason:'cancelled'}})],
+]) test(`ACP: ${name}, no retry`, async t => {
+  const {requests} = acp(t, action)
+  await assert.rejects(runAgyTurn({model,prompt}), {code,message:code})
+  assert.equal(requests.filter(q=>q.method==='session/prompt').length,1)
+  assert.equal(cp.spawn.mock.callCount(),1)
+})
+for (const opt of [{resumeError:true},{id:'11111111-2222-3333-4444-666666666666'}]) test('ACP: no fallback when resume fails '+Object.keys(opt)[0], async t => {
+  const {requests} = acp(t,Object.assign(()=>assert.fail('prompt sent'),opt))
+  await assert.rejects(runAgyTurn({model,prompt,conversationId:conversation_id}),{code:opt.resumeError?'resume_failed':'protocol_error'})
+  assert.deepEqual(requests.map(r=>r.method),['initialize','session/resume'])
+})
+for (const mode of ['parallel', 'hard limit', 'abort', 'close']) test(`approval timer: ${mode}`, async t => {
+  let now = 0
+  const timers = new Map(), decisions = [], ac = new AbortController()
+  t.mock.method(performance, 'now', () => now)
+  t.mock.method(globalThis, 'setTimeout', (fn, ms) => {
+    const handle = { fn }
+    timers.set(handle, now + ms)
+    return handle
+  })
+  t.mock.method(globalThis, 'clearTimeout', handle => timers.delete(handle))
+  function advance(ms) {
+    now += ms
+    for (const [handle, due] of timers) if (due <= now) handle.fn()
+  }
+  const ready = Promise.withResolvers()
+  acp(t, ({ msg, push, child }) => {
+    if (!msg.method) return
+    advance(25000)
+    push(permission([allow, reject]))
+    if (mode === 'parallel') push({ ...permission([allow, reject]), id: 43 })
+    ready.resolve(child)
+  })
+  const turn = runAgyTurn({ model, prompt, cwd: process.cwd(), signal: ac.signal,
+    requestPermission: () => new Promise(resolve => decisions.push(resolve)) })
+  const child = await ready.promise
+  assert.deepEqual([...timers.values()], [720000])
+  if (mode === 'parallel') {
+    advance(140000)
+    decisions.shift()(true)
+    await Promise.resolve()
+    assert.equal(timers.size, 1)
+    advance(40000)
+    decisions.shift()(false)
+    await Promise.resolve()
+    assert.deepEqual([...timers.values()], [720000, now + 100000])
+    advance(100000)
+  } else if (mode === 'abort') ac.abort()
+  else if (mode === 'close') child.emit('close', 1)
+  else advance(695000)
+  await assert.rejects(turn, { code: mode === 'abort' ? 'aborted' : mode === 'close' ? 'cli_error' : 'timeout' })
+  decisions.forEach(resolve => resolve(true))
+  await Promise.resolve()
+  assert.equal(timers.size, 0)
+})
 
 test('abort closes child', async t => {
   const ac = new AbortController()
-  fake(t, () => ac.abort())
+  acp(t, () => ac.abort())
   await assert.rejects(runAgyTurn({ model, prompt, signal: ac.signal }), { code: 'aborted' })
 })
 

@@ -10547,9 +10547,9 @@ function useAgy({ rpc, sessionId, model, pill }) {
   }
   import_react7.default.useEffect(() => {
     load("status");
-    const timer = pill && setInterval(() => {
+    const timer = (pill || sessionId) && setInterval(() => {
       if (!document.hidden && !current.current) load("status");
-    }, 4e3);
+    }, 2e3);
     return () => {
       clearInterval(timer);
       current.current?.abort();
@@ -10656,7 +10656,14 @@ function Agy({ rpc, t, sessionId, model, pill, locked }) {
   const { data, busy, load } = useAgy({ rpc, sessionId, model, pill });
   const last = data?.last;
   const outcome = data?.running ? "running" : last?.outcome;
-  const receipt = outcome && [t("agy_" + outcome), last?.model, last?.errorReason].filter(Boolean).join(" · ");
+  const phase = data?.running && ["connecting", "generating", "tool", "approval", "blocked", "delegating", "responding"].includes(last?.phase) && last.phase;
+  const count = last?.toolCount;
+  const receipt = outcome && [
+    t(phase ? "agyPhase_" + phase : "agy_" + outcome),
+    Number.isSafeInteger(count) && count >= 0 && `${t("agyToolCount")}: ${count}`,
+    last?.model,
+    last?.errorReason
+  ].filter(Boolean).join(" · ");
   if (pill) return receipt ? /* @__PURE__ */ import_react7.default.createElement("span", { className: "mdk-chat-status-text", "data-model-deck-native-status": "agy", title: String(last?.at ?? "") }, "agy · ", receipt, data?.stale && ` · ${warning(t)}`) : null;
   const unknown = t("agyUnknown");
   return /* @__PURE__ */ import_react7.default.createElement("section", { "data-agy": "", style: { display: "flex", flexWrap: "wrap", gap: 8, padding: 10, alignItems: "center", overflowWrap: "anywhere", fontSize: "13px" } }, /* @__PURE__ */ import_react7.default.createElement("strong", null, "Antigravity CLI ", data?.version, " ", model), /* @__PURE__ */ import_react7.default.createElement("span", { role: "status" }, !data ? data === null ? t("agyFailed") : "…" : [
@@ -11124,7 +11131,15 @@ var panelLocale = {
     agyModels: "模型数",
     agyBound: "已绑定线程",
     agyNew: "未绑定线程",
-    agyBoundary: "本机默认登录 · 原生续聊。计划模式并非只读，CLI 可能使用自带工具，不调用 DSH 工具，不导入 DSH 历史。",
+    agyPhase_connecting: "连接中",
+    agyPhase_generating: "生成中",
+    agyPhase_tool: "正在调用工具",
+    agyPhase_approval: "等待确认",
+    agyPhase_blocked: "已阻止",
+    agyPhase_delegating: "正在委派",
+    agyPhase_responding: "正在回复",
+    agyToolCount: "工具调用",
+    agyBoundary: "使用本机默认账号续聊，不导入 DSH 历史。当前工作区的工具使用遵循会话策略。全权限下，“实测调用 Codex 和 CodeBuddy”仅发送固定 OK 探测，可能消耗额度。委派指定任务需单次确认。",
     agyRefresh: "刷新",
     agyReset: "重置线程",
     agyConfirm: "断开当前模型的线程？下次对话将开启新线程。",
@@ -11194,7 +11209,15 @@ var panelLocale = {
     agyModels: "Models",
     agyBound: "Thread linked",
     agyNew: "No linked thread",
-    agyBoundary: "Native thread with the default local login. Plan mode is not read-only. The CLI may use its own tools, not DSH tools. DSH history is not imported.",
+    agyPhase_connecting: "Connecting",
+    agyPhase_generating: "Generating",
+    agyPhase_tool: "Using a tool",
+    agyPhase_approval: "Awaiting approval",
+    agyPhase_blocked: "Blocked",
+    agyPhase_delegating: "Delegating",
+    agyPhase_responding: "Responding",
+    agyToolCount: "Tool calls",
+    agyBoundary: "Native thread with the default local login. DSH history is not imported. Workspace tools follow session policy. With full access, “Test Codex and CodeBuddy” sends only a fixed OK probe and may use quota. Delegating a specific task requires one-time approval.",
     agyRefresh: "Refresh",
     agyReset: "Reset thread",
     agyConfirm: "Unlink this model’s thread? The next turn starts a new one.",

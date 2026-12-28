@@ -38,7 +38,7 @@ Supported providers: Codex, Claude, Grok, GitHub Copilot, and Google AI Ultra.
 2. Turn on **Show in model selector**, then choose the model in chat.
 3. Check your quota on the usage dashboard or beside the chat input. Use the gear in the upper right to change preferences.
 
-## 0.5.5 · Local Antigravity CLI (`deck-agy`)
+## 0.6.0 · Local Antigravity CLI (`deck-agy`)
 
 Main chat treats short messages as text and stops on tool requests without granting approval. An incomplete refresh flags potentially stale data. Signing out or switching accounts clears the previous account’s quota.
 
@@ -48,7 +48,13 @@ Main chat treats short messages as text and stops on tool requests without grant
 2. In Account management, click **Manage** at the top right of the Antigravity CLI card to search and choose which models to show. Each model appears once in the main chat picker; use the reasoning effort menu to select a supported level. Status uses cached discovery results. Refresh to discover models again after changing the CLI or login.
 3. Continue with the same DSH session and model. To start fresh, stop the current request and reset that pair’s binding. Reset does not erase CLI or provider history.
 
-**Before sending:** A listed model proves neither paid access nor availability. The CLI may send your input to an external service and consume quota or incur charges. Token and cost savings are not guaranteed. Send only authorized content. Only direct plain text from the main chat is supported. Existing chats and DSH tools are not passed through. CLI plan mode is not a read-only sandbox and may use built-in tools.
+**Before sending:** A listed model proves neither paid access nor availability. The CLI may send your input to an external service and consume quota or incur charges. Token and cost savings are not guaranteed. Send only authorized content. Only direct plain text from the main chat is supported. DSH history is not imported. Workspace tool requests follow session policy. Check the chat status bar for progress and tool counts.
+
+**Explicit delegation with full file access:** `Test Codex and CodeBuddy` sends a fixed OK check to each provider in separate temporary directories, without chat history. CodeBuddy defaults to the international provider. `调用 Codex：task` requires interactive one-time approval and the child can access the workspace. Both may consume external quota. Results go to DSH, not the agy thread. No automatic retries.
+
+`测试调用子智能体协作看看` runs a fixed OK probe using the configured DSH child model, with no chat history. It requires full access and a non-agy child model, and may use quota. `再尝试看看` retries on the next turn. `让子智能体：task` requires one-time confirmation.
+
+Delegations use a DSH tool step. In the same session, model and directory, the immediate next turn within 15 minutes supports `try again`, `retry failed` or `retry Codex`. A custom task needs fresh confirmation each time. Other follow-ups carry only the previous channel names and status codes, not task or reply text. Resetting the thread or reloading clears this state. Use `Check delegation status` for local capability diagnostics without invoking an external model.
 
 ## 0.4.4 Changes & Migration
 

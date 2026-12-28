@@ -1,21 +1,12 @@
+import { createAgyProtocol } from './agy-acp.js'
 import childProcess from 'node:child_process'
 import fs from 'node:fs'
-import { join } from 'node:path'
+import { join, isAbsolute } from 'node:path'
 import { homedir, tmpdir } from 'node:os'
 
 const modelId = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 const failure = code => Object.assign(new Error(code), { code })
-
-function generationFailure(data, expectedId) {
-  const error = data.error
-  if (error?.conversation_id !== undefined && error.conversation_id !== expectedId) throw failure('protocol_error')
-  const codes = [data.status, data.code, data.error_code, error?.code, error?.status]
-  const messages = [error, error?.message, data.error_message, data.message]
-  const internal = codes.some(x => x === 13 || x === '13' || (typeof x === 'string' && /^internal$/i.test(x))) ||
-    messages.some(x => typeof x === 'string' && /^(?:rpc error: code = )?internal(?:$|:| error\b| desc = )/i.test(x.trim()))
-  return internal ? 'generation_internal' : 'generation_failed'
-}
 
 // Never resolve PATH, project wrappers or a user-supplied command.
 function executable() {
@@ -26,43 +17,70 @@ function executable() {
   return file
 }
 
-async function invoke(args, signal, input = '', consume) {
+async function invoke(args, signal, turn) {
   if (signal?.aborted) throw failure('aborted')
-  let cwd, reason = 'unavailable'
+  let temporary, reason = 'unavailable'
   try {
     const file = executable()
-    cwd = fs.mkdtempSync(join(tmpdir(), 'deck-agy-'))
+    const cwd = turn?.cwd ?? (temporary = fs.mkdtempSync(join(tmpdir(), 'deck-agy-')))
     const env = {}
     for (const key of ['HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'SystemRoot', 'TEMP', 'TMP', 'LANG']) {
       if (process.env[key]) env[key] = process.env[key]
     }
     return await new Promise((resolve, reject) => {
       const child = childProcess.spawn(file, args, { cwd, shell: false, windowsHide: true, env, stdio: ['pipe', 'pipe', 'ignore'] })
-      let buffer = '', size = 0, stopped = false
+      let buffer = '', size = 0, stopped = false, result, consume
       function stop(code) {
         if (stopped) return
         stopped = true
+        clearTimers()
         reason = code
         child.kill('SIGKILL')
         child.stdout.destroy()
         child.stdin.destroy()
       }
       const abort = () => stop('aborted')
-      const timer = setTimeout(() => stop('timeout'), consume ? 125000 : 12000)
+      const timeout = () => stop('timeout')
+      let remaining = turn ? 125000 : 12000
+      let timer = setTimeout(timeout, remaining), hardTimer
+      function clearTimers() {
+        clearTimeout(timer)
+        clearTimeout(hardTimer)
+      }
+      if (turn?.cwd && turn.requestPermission) {
+        hardTimer = setTimeout(timeout, 12 * 60_000)
+        let started = performance.now(), pending = 0
+        const ask = turn.requestPermission
+        turn.requestPermission = async request => {
+          // Overlapping approvals share one pause.
+          if (pending++ === 0) {
+            clearTimeout(timer)
+            remaining -= performance.now() - started
+            if (remaining <= 0) return timeout()
+          }
+          try { return await ask(request) } finally {
+            if (--pending === 0 && !stopped) {
+              started = performance.now()
+              timer = setTimeout(timeout, Math.ceil(remaining))
+            }
+          }
+        }
+      }
       signal?.addEventListener('abort', abort, { once: true })
       child.on('error', () => stop('unavailable'))
       child.stdin.on('error', () => stop('io_error'))
       child.stdout.on('error', () => stop('io_error'))
       child.stdout.setEncoding('utf8').on('data', chunk => {
-        if (stopped) return
+        if (stopped || result) return
         size += Buffer.byteLength(chunk)
         if (size > 8 * 1024 * 1024) return stop('output_limit')
         buffer += chunk
-        if (!consume) return
+        if (!turn) return
         const lines = buffer.split('\n')
         buffer = lines.pop()
         try {
           for (const line of lines) {
+            if (stopped || result) break
             if (!line.trim()) continue
             const issue = consume(JSON.parse(line))
             if (issue) return stop(issue)
@@ -70,19 +88,26 @@ async function invoke(args, signal, input = '', consume) {
         } catch { stop('protocol_error') }
       })
       child.once('close', code => {
-        clearTimeout(timer)
+        clearTimers()
         signal?.removeEventListener('abort', abort)
         if (stopped) return reject()
-        try {
-          const issue = consume && buffer.trim() && consume(JSON.parse(buffer))
-          if (issue || code !== 0) { reason = issue || 'cli_error'; return reject() }
-          resolve(buffer.trim())
-        } catch { reason = 'protocol_error'; reject() }
+        stopped = true
+        if (code !== 0) { reason = 'cli_error'; return reject() }
+        if (turn && !result) { reason = 'protocol_error'; return reject() }
+        resolve(turn ? result : buffer.trim())
       })
-      child.stdin.end(input)
+      if (!turn) return child.stdin.end()
+      const send = frame => {
+        if (stopped || result || !child.stdin.writable) return
+        try { child.stdin.write(JSON.stringify(frame) + '\n') } catch { stop('io_error') }
+      }
+      consume = createAgyProtocol(turn, cwd, send, value => {
+        result = value
+        child.stdin.end()
+      })
     })
   } catch { throw failure(reason) } finally {
-    if (cwd) await fs.promises.rm(cwd, { recursive: true, force: true, maxRetries: 3 }).catch(() => {})
+    if (temporary) await fs.promises.rm(temporary, { recursive: true, force: true, maxRetries: 3 }).catch(() => {})
   }
 }
 
@@ -130,53 +155,15 @@ export async function discoverAgy({ signal } = {}) {
   }
 }
 
-export async function runAgyTurn({ model, prompt, conversationId, signal, onDelta }) {
+export async function runAgyTurn({ model, prompt, conversationId, signal, onDelta, onProgress, onInit, cwd, requestPermission }) {
+  if (cwd !== undefined && (typeof cwd !== 'string' || !isAbsolute(cwd) || cwd.includes('\0'))) throw failure('invalid_input')
   if (typeof model !== 'string' || !modelId.test(model) ||
       (conversationId !== undefined && (typeof conversationId !== 'string' || !uuid.test(conversationId))) ||
       typeof prompt !== 'string' || !prompt.trim() || Buffer.byteLength(prompt) > 1048576 ||
       /\x00|(?:^|\s)[/@$!]/u.test(prompt)) throw failure('invalid_input')
-  // 1.6.4 disables plan when slash expansion is disabled. Plan is not a sandbox.
-  const args = ['--mode', 'plan', '--model', model, '--input-format', 'stream-json',
-    '--output-format', 'stream-json', '--print-timeout', '120s']
-  if (conversationId) args.push('--conversation', conversationId)
-  const content = '只读聊天：直接用文本回答，不调用工具、不访问工作区、不执行命令。简短含糊的输入仅作对话，必要时请澄清。\n\n' + prompt
-  const input = JSON.stringify({ event: 'user', message: { content } }) + '\n'
-  let id, text = '', done = false
-  function emit(delta) {
-    if (typeof delta !== 'string') throw failure('protocol_error')
-    text += delta
-    if (delta) onDelta?.(delta)
-  }
-  await invoke(args, signal, input, frame => {
-    const { event, conversation_id, init, step_update: step, result, error } = frame
-    const expectedId = id ?? conversationId
-    if (conversation_id !== undefined && (typeof conversation_id !== 'string' || !uuid.test(conversation_id) ||
-        (expectedId && conversation_id !== expectedId))) throw failure('protocol_error')
-    if (done) throw failure('protocol_error')
-    if (event === 'init' && !id && uuid.test(conversation_id) && init?.model === model &&
-        (!conversationId || conversationId === conversation_id)) {
-      id = conversation_id
-    } else if (event === 'step_update' && id && step.conversation_id === id) {
-      if (step.step_type === 'tool') return 'tool_required'
-      if (step.step_type === 'agent_response') emit(step.text_delta ?? '')
-    } else if (event === 'tool_confirmation') {
-      return 'tool_required'
-    } else if (event === 'error') {
-      const fields = [error, error?.message, frame.message, frame.error_message]
-      const codes = [error?.code, error?.status, frame.code, frame.error_code]
-      if (![...fields, ...codes].some(x => typeof x === 'string' && x.trim()) && !codes.some(Number.isInteger)) {
-        throw failure('protocol_error')
-      }
-      return generationFailure(frame, expectedId ?? conversation_id)
-    } else if (event === 'result' && id && result.conversation_id === id &&
-               typeof result.status === 'string' && /^[A-Z][A-Z0-9_]*$/.test(result.status)) {
-      if (result.status !== 'SUCCESS') return generationFailure(result, id)
-      if (typeof result.response !== 'string' || !result.response.startsWith(text)) throw failure('protocol_error')
-      emit(result.response.slice(text.length))
-      done = true
-    } else throw failure('protocol_error')
-  })
-  if (signal?.aborted) throw failure('aborted')
-  if (!done || !text.trim()) throw failure('protocol_error')
-  return { conversationId: id, text }
+  const content = cwd
+    ? '在本轮完成工作并返回结果。不要把仅启动的后台任务当作完成，也不要承诺稍后自动回复；无法等待时说明限制。按需使用工具，只有需要查找目录或文件名时才用 list_project。直接提交工具请求，由宿主按当前会话权限决定是否需要确认，不要重复口头询问。被拒绝后不得重试或绕过，请尝试用已有信息回答或说明限制。\n\n' + prompt
+    : '只读文字对话。不要调用工具、执行命令或读取工作区。若权限被拒绝，请用现有信息继续回答或说明缺少什么。\n\n' + prompt
+  return invoke(['acp', '--stdio', '--sandbox', '--include-default-customizations=false'], signal,
+    { model, prompt: content, conversationId, onDelta, onProgress, onInit, cwd, requestPermission })
 }

@@ -67,6 +67,8 @@ function safeDshReason(reason) {
 // One signal per turn. Replace the claim even on empty tool continuations.
 export function interceptChat(scope, isLoop, admit, receipts = createReceipts()) {
   const claims = new WeakMap()
+  // A second key can only block fallback, never authorize a native turn.
+  const ownerTurns = new WeakMap()
   const isMainSessionId = sessionId => {
     if (typeof sessionId !== 'string' || !sessionId) return false
     try {
@@ -78,13 +80,17 @@ export function interceptChat(scope, isLoop, admit, receipts = createReceipts())
   }
   scope.on('agent/pre-step', async ({ agent, messages, modelSelection, signal, turn, step }, next) => {
     const decision = await next()
-    if (!signal) return decision
+    ownerTurns.delete(agent.session)
     claims.delete(signal)
     if (decision.kind !== 'enter' || step !== 1 || modelSelection?.provider !== 'codex' ||
         !mainSession(agent.session)) return decision
     const message = messages.findLast(m => m.source?.kind === 'user' || m.source?.kind === 'retry')
-    if (ownerInput(message) && decision.messages.some(m => ownerInput(m) && m.id === message.id)) {
-      claims.set(signal, { session: agent.session, turn, message })
+    if (ownerInput(message)) {
+      ownerTurns.set(agent.session, turn)
+      if (signal && decision.messages.some(m => ownerInput(m) && m.id === message.id &&
+          m.source.rpcId === message.source.rpcId)) {
+        claims.set(signal, { session: agent.session, turn, message })
+      }
     }
     return decision
   }, { global: true })
@@ -92,9 +98,12 @@ export function interceptChat(scope, isLoop, admit, receipts = createReceipts())
   scope.on('llm/stream', (request, next) => {
     const { signal, sessionId, provider, purpose } = request
     const claim = claims.get(signal)
-    if (provider === 'codex' && purpose === undefined && claim && claim.session.id === sessionId &&
-        isLoop(request)) {
-      return dispatch(claim, signal, next, request, receipts)
+    if (provider === 'codex' && purpose === undefined && isMainSessionId(sessionId)) {
+      const session = scope.sessions.get(sessionId)
+      if (claim || ownerTurns.has(session)) {
+        const verified = claim?.session === session && ownerTurns.get(session) === claim.turn && isLoop(request) === true
+        return dispatch({ ...claim, session, verified }, signal, next, request, receipts)
+      }
     }
     if (purpose === undefined && isLoop(request) && isMainSessionId(sessionId)) {
       return observeDsh(request, next, receipts)
