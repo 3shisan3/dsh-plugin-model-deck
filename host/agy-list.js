@@ -9,6 +9,14 @@ try {
   root = fs.realpathSync.native(base)
 } catch { process.exit(2) }
 
+const targets = process.argv.slice(3)
+const allowed = ['codex', 'builtin', 'codebuddy_intl', 'codebuddy']
+const enabled = targets.length > 0 && new Set(targets).size === targets.length && targets.every(id => allowed.includes(id))
+const discovery = {
+  name: 'list_delegation_targets', description: 'List selectable DSH target IDs only. Not tested; does not delegate.',
+  annotations: { readOnlyHint: true, openWorldHint: false },
+  inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+}
 const tool = {
   name: 'list_project', description: 'List immediate project file and folder names. Omit path for root. Folders end in /.',
   annotations: { readOnlyHint: true, openWorldHint: false },
@@ -56,8 +64,17 @@ function respond({ method, params }) {
       capabilities: { tools: {} }, serverInfo: { name: 'project-list', version: '1.0.0' },
     } }
     case 'ping': return { result: {} }
-    case 'tools/list': return { result: { tools: [tool] } }
+    case 'tools/list': return { result: { tools: enabled ? [tool, discovery] : [tool] } }
     case 'tools/call':
+      if (enabled && params?.name === discovery.name) {
+        const { arguments: args = {} } = params
+        if (Object.keys(params).some(k => k !== 'name' && k !== 'arguments') ||
+            !args || Object.getPrototypeOf(args) !== Object.prototype || Object.keys(args).length) {
+          return { error: { code: -32602, message: 'No arguments allowed' } }
+        }
+        const text = JSON.stringify({ targets, tested: false })
+        return { result: { content: [{ type: 'text', text }] } }
+      }
       if (params?.name !== tool.name) return { error: { code: -32602, message: 'Unknown tool' } }
       try { return { result: { content: [{ type: 'text', text: list(params.arguments) }] } } }
       catch { return { result: { isError: true, content: [{ type: 'text', text: 'Directory unavailable' }] } } }

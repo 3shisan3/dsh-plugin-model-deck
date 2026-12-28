@@ -24,7 +24,8 @@ export function installBridge(ctx) {
     async execute(args, exec) {
       const ticket = tickets.get(exec.agent)
       if (!ticket || ticket.signal.aborted || ticket.id !== exec.rootCallId ||
-          !args || Array.isArray(args) || Object.keys(args).length) {
+          Date.now() >= ticket.expires || ticket.session !== exec.agent.session ||
+          !args || typeof args !== 'object' || Array.isArray(args) || Object.keys(args).length) {
         throw new Error('Model Deck: no matching pending request')
       }
       tickets.delete(exec.agent)
@@ -40,7 +41,7 @@ export function installBridge(ctx) {
       const native = has(name)
       if (!native && !has('run_code')) return
       const id = 'deck-' + randomUUID()
-      tickets.set(agent, { id, signal, run })
+      tickets.set(agent, { id, signal, run, session: agent.session, expires: Date.now() + 180_000 })
       const args = native ? {} : { code: 'inspect(await tools.model_deck_delegate({}))', description }
       return { type: 'tool-call', id, name: native ? name : 'run_code', arguments: JSON.stringify(args) }
     },

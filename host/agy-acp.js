@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url'
 
 // One ACP process per turn. Never retry session/prompt or replace a missing session.
-export function createAgyProtocol({ model, prompt, conversationId, onInit, onDelta, onProgress, cwd: workspace, requestPermission }, cwd, send, finish) {
+export function createAgyProtocol({ model, prompt, conversationId, onInit, onDelta, onProgress, cwd: workspace, requestPermission, targets = [] }, cwd, send, finish) {
   const modeId = workspace ? 'default' : 'plan'
   const seen = new Set()
   let sequence = 0, phase, sessionId, text = '', denied = false, requests = 0
@@ -76,9 +76,13 @@ export function createAgyProtocol({ model, prompt, conversationId, onInit, onDel
     if (!frame || frame.jsonrpc !== '2.0' || phase === 'done') return 'protocol_error'
     if (typeof frame.method === 'string') return incoming(frame)
     if (frame.id !== sequence) return 'protocol_error'
-    if (frame.error) {
+    if ('error' in frame) {
+      if ('result' in frame || !Number.isInteger(frame.error?.code)) return 'protocol_error'
+      if (phase === 'initialize') return 'initialize_failed'
+      if (phase === 'session/new') return 'session_new_failed'
       if (phase === 'session/resume') return 'resume_failed'
-      if (phase !== 'session/prompt') return 'unsupported'
+      if (phase === 'session/set_mode') return 'mode_failed'
+      if (phase === 'session/set_model') return 'model_failed'
       if (denied && !text.trim()) return 'tool_required'
       const { code, message } = frame.error
       return code === 13 || code === -32603 || /^internal(?:$|:| error)/i.test(String(message))
@@ -88,9 +92,10 @@ export function createAgyProtocol({ model, prompt, conversationId, onInit, onDel
     if (!r || typeof r !== 'object' || Array.isArray(r)) return 'protocol_error'
     switch (phase) {
       case 'initialize': {
-        if (r.protocolVersion !== 1) return 'unsupported'
+        if (!Number.isInteger(r.protocolVersion)) return 'protocol_error'
+        if (r.protocolVersion !== 1) return 'protocol_version'
         const mcpServers = workspace ? [{ name: 'deck_project', command: process.execPath,
-          args: [fileURLToPath(new URL('./agy-list.js', import.meta.url)), cwd], env: [] }] : []
+          args: [fileURLToPath(new URL('./agy-list.js', import.meta.url)), cwd, ...targets], env: [] }] : []
         const options = { cwd, mcpServers }
         if (!conversationId) return call('session/new', options)
         if (!r.agentCapabilities?.sessionCapabilities?.resume) return 'resume_failed'
@@ -101,8 +106,8 @@ export function createAgyProtocol({ model, prompt, conversationId, onInit, onDel
         sessionId = r.sessionId
         if (typeof sessionId !== 'string' || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(sessionId) ||
             (conversationId && sessionId !== conversationId)) return 'protocol_error'
-        if (!r.models?.availableModels?.some(m => m.modelId === model) ||
-            !r.modes?.availableModes?.some(m => m.id === modeId)) return 'unsupported'
+        if (!r.models?.availableModels?.some(m => m.modelId === model)) return 'model_failed'
+        if (!r.modes?.availableModes?.some(m => m.id === modeId)) return 'mode_failed'
         return call('session/set_mode', { sessionId, modeId })
       case 'session/set_mode':
         return call('session/set_model', { sessionId, modelId: model })
@@ -119,6 +124,6 @@ export function createAgyProtocol({ model, prompt, conversationId, onInit, onDel
       default: return 'protocol_error'
     }
   }
-  call('initialize', { protocolVersion: 1, clientCapabilities: {}, clientInfo: { name: 'model-deck', version: '0.6.0' } })
+  call('initialize', { protocolVersion: 1, clientCapabilities: {}, clientInfo: { name: 'model-deck', version: '0.6.1' } })
   return consume
 }

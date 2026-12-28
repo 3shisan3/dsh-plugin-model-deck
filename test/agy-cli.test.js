@@ -57,6 +57,8 @@ function acp(t, scenario) {
       const msg = JSON.parse(String(buf))
       if (msg.method) requests.push(msg); else replies.push(msg)
       const result = value => push({ id: msg.id, result: value })
+      if (scenario.fail && msg.method === scenario.fail) return push({ id: msg.id, error: { code: -1, message: prompt } })
+      if (scenario.version && msg.method === 'initialize') return result({ protocolVersion: scenario.version })
       if (msg.method === 'initialize') return result({ protocolVersion: 1, agentCapabilities: { sessionCapabilities: { resume: {} } } })
       if (msg.method === 'session/new' || msg.method === 'session/resume') {
         if (scenario.resumeError) return push({ id: msg.id, error: { code: -1 } })
@@ -214,6 +216,30 @@ for (const mode of ['parallel', 'hard limit', 'abort', 'close']) test(`approval 
   assert.equal(timers.size, 0)
 })
 
+for (const [fail, code] of [['initialize','initialize_failed'], ['session/new','session_new_failed'],
+  ['session/set_mode','mode_failed'], ['session/set_model','model_failed'], [null,'protocol_version']]) {
+  test(`ACP: ${code}`, async t => {
+    const { requests } = acp(t, { fail, version: fail ? undefined : 2 })
+    await assert.rejects(runAgyTurn({ model, prompt }), { code, message: code })
+    assert.equal(requests.at(-1).method, fail || 'initialize')
+    assert.equal(cp.spawn.mock.callCount(), 1)
+  })
+}
+test('probe suggestion only for available exact IDs', async t => {
+  const { requests } = acp(t, ({ update, end }) => { update('agent_message_chunk', 'ok'); end() })
+  for (const delegationTargets of [['codex','PRIVATE','codex'], ['PRIVATE'], 'codex', ['builtin']]) {
+    await runAgyTurn({ model, prompt, delegationTargets, history: 'PRIVATE' })
+    const text = requests.at(-1).params.prompt[0].text
+    assert.equal(requests.at(-5).params.clientInfo.version, '0.6.1')
+    assert.doesNotMatch(text, /PRIVATE/)
+    assert.match(text, /不得捏造任何 DSH 回执/)
+    if (!Array.isArray(delegationTargets) || delegationTargets[0] === 'PRIVATE') assert.doesNotMatch(text, /dsh-probe/)
+    else {
+      assert.ok(text.includes(`<dsh-probe>{"target":"${delegationTargets[0]}"}</dsh-probe>`))
+      assert.match(text, /再次点名确认/)
+    }
+  }
+})
 test('abort closes child', async t => {
   const ac = new AbortController()
   acp(t, () => ac.abort())
