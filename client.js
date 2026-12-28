@@ -10490,8 +10490,30 @@ var styles = {
 };
 
 // ui/Agy.jsx
+function snapshot(old, next) {
+  if (!next) return old ? { ...old, stale: true } : null;
+  if (next.signedOut || next.login === "未登录" || next.reason === "未登录") {
+    return { ...next, login: "未登录", email: "", quota: "", models: [] };
+  }
+  if (!old || !next.stale || next.identityChanged || next.email && next.email !== old.email) return next;
+  return {
+    ...next,
+    email: next.email || old.email,
+    login: next.login || old.login,
+    quota: next.quota || old.quota,
+    models: next.models?.length ? next.models : old.models
+  };
+}
+function warning(t) {
+  return t("language") === "en" ? "Refresh incomplete; values may be outdated" : "刷新未完成，部分数据可能为旧值";
+}
 function useAgy({ rpc, sessionId, model, pill }) {
-  const [data, setData] = import_react7.default.useState();
+  const scope = import_react7.default.useMemo(() => ({}), [sessionId, model]);
+  const [state, setState] = import_react7.default.useState({});
+  const data = state.scope === scope ? state.data : void 0;
+  function update(next) {
+    setState((prev) => ({ scope, data: snapshot(prev.scope === scope ? prev.data : void 0, next) }));
+  }
   const [busy, setBusy] = import_react7.default.useState(false);
   const current = import_react7.default.useRef();
   const [saveFailed, setSaveFailed] = import_react7.default.useState(false);
@@ -10507,21 +10529,26 @@ function useAgy({ rpc, sessionId, model, pill }) {
       const args = sessionId ? { action, sessionId, model } : { action };
       if (saving) args.hidden = hidden;
       const result = await rpc.call("/model-deck", "agy", args, signal);
-      if ((saving || action === "refresh") && (!result?.ok || !Array.isArray(result.value?.models))) throw new Error();
-      if (!signal.aborted) setData(result?.ok ? result.value : null);
+      const value = result?.value;
+      if (!result?.ok || !value || typeof value !== "object") throw new Error();
+      if ((saving || action === "refresh") && !Array.isArray(value.models) && !value.stale && !value.signedOut && !value.identityChanged && !value.email && value.login !== "未登录" && value.reason !== "未登录") throw new Error();
+      if (!signal.aborted) update(value);
     } catch {
       if (!signal.aborted) {
         if (saving || action === "refresh") setSaveFailed(action);
-        else setData(null);
+        if (!saving) update(null);
       }
     } finally {
-      if (!signal.aborted) setBusy(false);
+      if (!signal.aborted) {
+        current.current = void 0;
+        setBusy(false);
+      }
     }
   }
   import_react7.default.useEffect(() => {
     load("status");
     const timer = pill && setInterval(() => {
-      if (!document.hidden) load("status");
+      if (!document.hidden && !current.current) load("status");
     }, 4e3);
     return () => {
       clearInterval(timer);
@@ -10541,6 +10568,7 @@ function useAgyPage(rpc, t) {
     return [{ name, remaining: Number(remaining), date }];
   });
   const status = !data ? data === null ? t("agyFailed") : "…" : [
+    data.stale && warning(t),
     data.available ? t("agyAvailable") : t("agyGuide"),
     data.reason,
     data.login && (en2 && data.login === "已登录" ? "Signed in" : data.login),
@@ -10629,9 +10657,10 @@ function Agy({ rpc, t, sessionId, model, pill, locked }) {
   const last = data?.last;
   const outcome = data?.running ? "running" : last?.outcome;
   const receipt = outcome && [t("agy_" + outcome), last?.model, last?.errorReason].filter(Boolean).join(" · ");
-  if (pill) return receipt ? /* @__PURE__ */ import_react7.default.createElement("span", { className: "mdk-chat-status-text", "data-model-deck-native-status": "agy", title: String(last?.at ?? "") }, "agy · ", receipt) : null;
+  if (pill) return receipt ? /* @__PURE__ */ import_react7.default.createElement("span", { className: "mdk-chat-status-text", "data-model-deck-native-status": "agy", title: String(last?.at ?? "") }, "agy · ", receipt, data?.stale && ` · ${warning(t)}`) : null;
   const unknown = t("agyUnknown");
   return /* @__PURE__ */ import_react7.default.createElement("section", { "data-agy": "", style: { display: "flex", flexWrap: "wrap", gap: 8, padding: 10, alignItems: "center", overflowWrap: "anywhere", fontSize: "13px" } }, /* @__PURE__ */ import_react7.default.createElement("strong", null, "Antigravity CLI ", data?.version, " ", model), /* @__PURE__ */ import_react7.default.createElement("span", { role: "status" }, !data ? data === null ? t("agyFailed") : "…" : [
+    data.stale && warning(t),
     data.available ? t("agyAvailable") : t("agyGuide"),
     data.reason,
     t("agyLogin") + ": " + (data.login === "已登录" && t("language") === "en" ? "Signed in" : data.login || unknown),
@@ -11403,21 +11432,21 @@ function isUnloadedRouteError(error) {
 function createBadgeState() {
   let hasSucceeded = false;
   let matchedSubscription = false;
-  let snapshot = { degraded: false, showFallback: false, label: "", reason: "", routeUnloaded: false };
+  let snapshot2 = { degraded: false, showFallback: false, label: "", reason: "", routeUnloaded: false };
   const listeners = /* @__PURE__ */ new Set();
   function publish(next) {
     const showFallback = next.degraded && matchedSubscription && !hasSucceeded;
-    if (snapshot.degraded === next.degraded && snapshot.showFallback === showFallback && snapshot.label === next.label && snapshot.reason === next.reason && snapshot.routeUnloaded === next.routeUnloaded) return;
-    snapshot = { ...next, showFallback };
+    if (snapshot2.degraded === next.degraded && snapshot2.showFallback === showFallback && snapshot2.label === next.label && snapshot2.reason === next.reason && snapshot2.routeUnloaded === next.routeUnloaded) return;
+    snapshot2 = { ...next, showFallback };
     for (const listener of listeners) {
       try {
-        listener(snapshot);
+        listener(snapshot2);
       } catch {
       }
     }
   }
   return {
-    get: () => snapshot,
+    get: () => snapshot2,
     subscribe(listener) {
       listeners.add(listener);
       return () => {
@@ -11426,7 +11455,7 @@ function createBadgeState() {
     },
     setProvider(provider) {
       matchedSubscription = Boolean(provider && SUBSCRIPTION_PROVIDERS.has(provider));
-      publish(snapshot);
+      publish(snapshot2);
     },
     succeed() {
       hasSucceeded = true;
@@ -11441,8 +11470,8 @@ function createBadgeState() {
       });
     },
     clearUnloaded() {
-      if (!snapshot.routeUnloaded) return;
-      publish({ ...snapshot, routeUnloaded: false });
+      if (!snapshot2.routeUnloaded) return;
+      publish({ ...snapshot2, routeUnloaded: false });
     },
     dispose() {
       listeners.clear();
@@ -11879,7 +11908,7 @@ function percent(value) {
 
 // ui/chat-status.js
 function createChatStatusWatcher({ sessionId, rpc, onChange, intervalMs = 2e3, timers = globalThis }) {
-  let disposed = false, timer = null, inflight = null, snapshot = null, signature = null;
+  let disposed = false, timer = null, inflight = null, snapshot2 = null, signature = null;
   async function refresh() {
     if (disposed || !sessionId || typeof rpc?.call !== "function" || inflight) return false;
     const controller = new AbortController();
@@ -11920,7 +11949,7 @@ function createChatStatusWatcher({ sessionId, rpc, onChange, intervalMs = 2e3, t
       const nextSignature = signatureOf(next);
       if (nextSignature !== signature) {
         signature = nextSignature;
-        snapshot = next;
+        snapshot2 = next;
         try {
           onChange?.(next);
         } catch {
@@ -11939,7 +11968,7 @@ function createChatStatusWatcher({ sessionId, rpc, onChange, intervalMs = 2e3, t
   }
   return {
     refresh,
-    getSnapshot: () => snapshot,
+    getSnapshot: () => snapshot2,
     dispose() {
       if (disposed) return;
       disposed = true;
@@ -11969,10 +11998,10 @@ function dshSource(last, t) {
   if (!last.provider || last.provider === "codex" || last.provider === "deck-codex") return t("statusDshPool");
   return t("statusDshProvider", { provider: last.provider || "DSH" });
 }
-function describeChatStatus({ snapshot, model, t }) {
-  if (!snapshot) return null;
-  const native = snapshot.native ?? (typeof snapshot.enabled === "boolean" ? snapshot : null);
-  const routing = snapshot.routing ?? null;
+function describeChatStatus({ snapshot: snapshot2, model, t }) {
+  if (!snapshot2) return null;
+  const native = snapshot2.native ?? (typeof snapshot2.enabled === "boolean" ? snapshot2 : null);
+  const routing = snapshot2.routing ?? null;
   const provider = model?.provider;
   const routeProvider = provider === "deck-codex" ? "codex" : provider;
   const codex = provider === "codex";
@@ -12097,7 +12126,7 @@ function useRawCurrentModel(models, sessionId) {
 function ChatStatus({ sessionId, rpc, models, t }) {
   const model = useRawCurrentModel(models, sessionId);
   const agy = model?.provider === "deck-agy" && !!sessionId;
-  const [snapshot, setSnapshot] = import_react10.default.useState(void 0);
+  const [snapshot2, setSnapshot] = import_react10.default.useState(void 0);
   import_react10.default.useEffect(() => {
     setSnapshot(void 0);
     if (agy || !sessionId || typeof rpc?.call !== "function") return;
@@ -12105,7 +12134,7 @@ function ChatStatus({ sessionId, rpc, models, t }) {
     return watcher.dispose;
   }, [rpc, sessionId, agy]);
   if (agy) return /* @__PURE__ */ import_react10.default.createElement(import_react10.default.Fragment, null, /* @__PURE__ */ import_react10.default.createElement("style", null, styles3), /* @__PURE__ */ import_react10.default.createElement(Agy, { pill: true, key: JSON.stringify([sessionId, model.model]), ...{ sessionId, rpc, t }, model: model.model }));
-  const view = describeChatStatus({ snapshot, model, t });
+  const view = describeChatStatus({ snapshot: snapshot2, model, t });
   if (!view) return null;
   return /* @__PURE__ */ import_react10.default.createElement(
     "span",
@@ -12364,9 +12393,9 @@ function SessionSourcePane({ sessionId, rpc, models, t, locked, dismiss, reportF
       { sessionId, provider: "codex", action: "set-mode", enabled }
     );
     if (result?.ok !== true) throw new Error("native unavailable");
-    const snapshot = normalizeNativeSnapshot(result.value, sessionId);
-    if (snapshot.enabled !== enabled) throw new Error("native mode not confirmed");
-    return snapshot;
+    const snapshot2 = normalizeNativeSnapshot(result.value, sessionId);
+    if (snapshot2.enabled !== enabled) throw new Error("native mode not confirmed");
+    return snapshot2;
   }
   async function writeRoute(routeProvider, accountId) {
     const result = await rpc.call(

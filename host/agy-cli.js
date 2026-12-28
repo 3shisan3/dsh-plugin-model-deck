@@ -7,6 +7,16 @@ const modelId = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 const failure = code => Object.assign(new Error(code), { code })
 
+function generationFailure(data, expectedId) {
+  const error = data.error
+  if (error?.conversation_id !== undefined && error.conversation_id !== expectedId) throw failure('protocol_error')
+  const codes = [data.status, data.code, data.error_code, error?.code, error?.status]
+  const messages = [error, error?.message, data.error_message, data.message]
+  const internal = codes.some(x => x === 13 || x === '13' || (typeof x === 'string' && /^internal$/i.test(x))) ||
+    messages.some(x => typeof x === 'string' && /^(?:rpc error: code = )?internal(?:$|:| error\b| desc = )/i.test(x.trim()))
+  return internal ? 'generation_internal' : 'generation_failed'
+}
+
 // Never resolve PATH, project wrappers or a user-supplied command.
 function executable() {
   const file = process.platform === 'win32'
@@ -52,16 +62,20 @@ async function invoke(args, signal, input = '', consume) {
         const lines = buffer.split('\n')
         buffer = lines.pop()
         try {
-          for (const line of lines) if (!stopped && line.trim()) consume(JSON.parse(line))
+          for (const line of lines) {
+            if (!line.trim()) continue
+            const issue = consume(JSON.parse(line))
+            if (issue) return stop(issue)
+          }
         } catch { stop('protocol_error') }
       })
       child.once('close', code => {
         clearTimeout(timer)
         signal?.removeEventListener('abort', abort)
         if (stopped) return reject()
-        if (code !== 0) { reason = 'cli_error'; return reject() }
         try {
-          if (consume && buffer.trim()) consume(JSON.parse(buffer))
+          const issue = consume && buffer.trim() && consume(JSON.parse(buffer))
+          if (issue || code !== 0) { reason = issue || 'cli_error'; return reject() }
           resolve(buffer.trim())
         } catch { reason = 'protocol_error'; reject() }
       })
@@ -91,18 +105,26 @@ export async function discoverAgy({ signal } = {}) {
   try {
     const version = await invoke(['--version'], signal)
     if (!/^\d+\.\d+\.\d+$/.test(version)) throw failure('unsupported')
-    const rows = await invoke(['models'], signal)
+    const identity = async () => {
+      const status = await invoke(['login', '--status'], signal).catch(() => '')
+      const email = /^Signed in as ([\w.+%-]+@[\w.-]+\.[a-z]{2,})(?: \([^@\r\n]*\))?\.?$/i.exec(status)?.[1]
+      return email || (/^(?:not (?:signed|logged) in|signed out|logged out)\.?$/i.test(status) ? false : undefined)
+    }
+    const before = await identity()
+    const rows = await invoke(['models'], signal).catch(() => '')
     const models = []
     for (const line of rows.split(/\r?\n/)) {
       const [id, label] = line.split('\t')
       if (modelId.test(id) && label && /^[\w .()+-]{1,120}$/.test(label)) models.push({ id, label })
     }
-    if (!models.length) throw failure('no_models')
     const usage = await invoke(['usage', '--json'], signal).then(raw => usageSummary(JSON.parse(raw))).catch(() => ({}))
     if (signal?.aborted) throw failure('aborted')
-    const status = await invoke(['login', '--status'], signal).catch(() => '')
-    const email = /^Signed in as ([\w.+%-]+@[\w.-]+\.[a-z]{2,})(?: \([^@\r\n]*\))?\.?$/i.exec(status)?.[1]
-    return { available: true, version, models, ...usage, ...(email && { email }) }
+    const email = await identity()
+    const result = { version, available: !!models.length, models, ...(!models.length && { reason: 'no_models' }) }
+    if (email === false) return { ...result, signedOut: true }
+    if (before === false || (before && email && before !== email)) return { available: false, models: [], identityChanged: true, ...(email && { email }) }
+    if (!before || !email) return { available: false, models: [], observed: before || email }
+    return email ? { ...result, email, ...usage } : result
   } catch (error) {
     return { available: false, models: [], reason: error.code }
   }
@@ -117,22 +139,39 @@ export async function runAgyTurn({ model, prompt, conversationId, signal, onDelt
   const args = ['--mode', 'plan', '--model', model, '--input-format', 'stream-json',
     '--output-format', 'stream-json', '--print-timeout', '120s']
   if (conversationId) args.push('--conversation', conversationId)
-  const input = JSON.stringify({ event: 'user', message: { content: prompt } }) + '\n'
+  const content = '只读聊天：直接用文本回答，不调用工具、不访问工作区、不执行命令。简短含糊的输入仅作对话，必要时请澄清。\n\n' + prompt
+  const input = JSON.stringify({ event: 'user', message: { content } }) + '\n'
   let id, text = '', done = false
   function emit(delta) {
     if (typeof delta !== 'string') throw failure('protocol_error')
     text += delta
     if (delta) onDelta?.(delta)
   }
-  await invoke(args, signal, input, ({ event, conversation_id, init, step_update: step, result }) => {
+  await invoke(args, signal, input, frame => {
+    const { event, conversation_id, init, step_update: step, result, error } = frame
+    const expectedId = id ?? conversationId
+    if (conversation_id !== undefined && (typeof conversation_id !== 'string' || !uuid.test(conversation_id) ||
+        (expectedId && conversation_id !== expectedId))) throw failure('protocol_error')
     if (done) throw failure('protocol_error')
     if (event === 'init' && !id && uuid.test(conversation_id) && init?.model === model &&
         (!conversationId || conversationId === conversation_id)) {
       id = conversation_id
     } else if (event === 'step_update' && id && step.conversation_id === id) {
+      if (step.step_type === 'tool') return 'tool_required'
       if (step.step_type === 'agent_response') emit(step.text_delta ?? '')
-    } else if (event === 'result' && id && result.conversation_id === id && result.status === 'SUCCESS' &&
-               typeof result.response === 'string' && result.response.startsWith(text)) {
+    } else if (event === 'tool_confirmation') {
+      return 'tool_required'
+    } else if (event === 'error') {
+      const fields = [error, error?.message, frame.message, frame.error_message]
+      const codes = [error?.code, error?.status, frame.code, frame.error_code]
+      if (![...fields, ...codes].some(x => typeof x === 'string' && x.trim()) && !codes.some(Number.isInteger)) {
+        throw failure('protocol_error')
+      }
+      return generationFailure(frame, expectedId ?? conversation_id)
+    } else if (event === 'result' && id && result.conversation_id === id &&
+               typeof result.status === 'string' && /^[A-Z][A-Z0-9_]*$/.test(result.status)) {
+      if (result.status !== 'SUCCESS') return generationFailure(result, id)
+      if (typeof result.response !== 'string' || !result.response.startsWith(text)) throw failure('protocol_error')
       emit(result.response.slice(text.length))
       done = true
     } else throw failure('protocol_error')

@@ -23,7 +23,11 @@ export function groupModels(rows) {
   const models = []
   for (const group of groups.values()) {
     const { id, label, variants } = group
-    if (!variants) { models.push(group); continue }
+    if (!variants) {
+      routes.set(id, { ...group, reasoning: { defaultEffort: 'medium', efforts: [{ id: 'medium', name: 'medium' }] } })
+      models.push(group)
+      continue
+    }
     const efforts = order.filter(e => variants.has(e))
     const defaultEffort = variants.has('medium') ? 'medium' : efforts[0]
     routes.set(id, { ...group, reasoning: { defaultEffort, efforts: efforts.map(id => ({ id, name: id })) } })
@@ -33,6 +37,6 @@ export function groupModels(rows) {
 }
 
 export function exactModel(route, effort) {
-  if (!route?.variants) return effort === undefined ? route?.id : undefined
+  if (!route?.variants) return effort === undefined || effort === 'medium' ? route?.id : undefined
   return route.variants.get(effort === undefined ? route.reasoning.defaultEffort : effort)
 }

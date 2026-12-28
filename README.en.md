@@ -38,7 +38,9 @@ Supported providers: Codex, Claude, Grok, GitHub Copilot, and Google AI Ultra.
 2. Turn on **Show in model selector**, then choose the model in chat.
 3. Check your quota on the usage dashboard or beside the chat input. Use the gear in the upper right to change preferences.
 
-## 0.5.4 · Local Antigravity CLI (`deck-agy`)
+## 0.5.5 · Local Antigravity CLI (`deck-agy`)
+
+Main chat treats short messages as text and stops on tool requests without granting approval. An incomplete refresh flags potentially stale data. Signing out or switching accounts clears the previous account’s quota.
 
 **Check quota:** Open **Subscriptions → Account management → Antigravity CLI** for remaining quota and reset times by model group. Providers are stacked vertically. Drag the handles to reorder them in this browser. Expand the Antigravity account row for details; missing values are unknown.
 
