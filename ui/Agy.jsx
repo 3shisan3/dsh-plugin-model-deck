@@ -3,8 +3,27 @@ import { useManagerDialog } from '../vendor/subscriptions/lib/client/ProviderAcc
 import { visibilityStyles as styles } from '../vendor/subscriptions/lib/client/provider-visibility.js'
 import { dialogLayout } from '../vendor/subscriptions/lib/client/provider-settings-styles.js'
 
+function snapshot(old, next) {
+  if (!next) return old ? { ...old, stale:true } : null
+  if (next.signedOut || next.login === '未登录' || next.reason === '未登录') {
+    return { ...next, login:'未登录', email:'', quota:'', models:[] }
+  }
+  if (!old || !next.stale || next.identityChanged || (next.email && next.email !== old.email)) return next
+  return { ...next, email:next.email || old.email, login:next.login || old.login,
+    quota:next.quota || old.quota, models:next.models?.length ? next.models : old.models }
+}
+
+function warning(t) {
+  return t('language') === 'en' ? 'Refresh incomplete; values may be outdated' : '刷新未完成，部分数据可能为旧值'
+}
+
 function useAgy({ rpc, sessionId, model, pill }) {
-  const [data, setData] = React.useState()
+  const scope = React.useMemo(() => ({}), [sessionId, model])
+  const [state, setState] = React.useState({})
+  const data = state.scope === scope ? state.data : undefined
+  function update(next) {
+    setState(prev => ({ scope, data:snapshot(prev.scope === scope ? prev.data : undefined, next) }))
+  }
   const [busy, setBusy] = React.useState(false)
   const current = React.useRef()
   const [saveFailed, setSaveFailed] = React.useState(false)
@@ -20,21 +39,27 @@ function useAgy({ rpc, sessionId, model, pill }) {
       const args = sessionId ? { action, sessionId, model } : { action }
       if (saving) args.hidden = hidden
       const result = await rpc.call('/model-deck', 'agy', args, signal)
-      if ((saving || action === "refresh") && (!result?.ok || !Array.isArray(result.value?.models))) throw new Error()
-      if (!signal.aborted) setData(result?.ok ? result.value : null)
+      const value = result?.value
+      if (!result?.ok || !value || typeof value !== 'object') throw new Error()
+      if ((saving || action === 'refresh') && !Array.isArray(value.models) && !value.stale &&
+          !value.signedOut && !value.identityChanged && !value.email && value.login !== '未登录' && value.reason !== '未登录') throw new Error()
+      if (!signal.aborted) update(value)
     } catch {
       if (!signal.aborted) {
         if (saving || action === "refresh") setSaveFailed(action)
-        else setData(null)
+        if (!saving) update(null)
       }
     } finally {
-      if (!signal.aborted) setBusy(false)
+      if (!signal.aborted) {
+        current.current = undefined
+        setBusy(false)
+      }
     }
   }
   React.useEffect(() => {
     load('status')
     const timer = pill && setInterval(() => {
-      if (!document.hidden) load('status')
+      if (!document.hidden && !current.current) load('status')
     }, 4000)
     return () => { clearInterval(timer); current.current?.abort() }
   }, [rpc, sessionId, model, pill])
@@ -52,6 +77,7 @@ export function useAgyPage(rpc, t) {
     return [{ name, remaining: Number(remaining), date }]
   })
   const status = !data ? data === null ? t('agyFailed') : '…' : [
+    data.stale && warning(t),
     data.available ? t('agyAvailable') : t('agyGuide'), data.reason,
     data.login && (en && data.login === '已登录' ? 'Signed in' : data.login),
     !rows.length && `${t('agyQuota')}: ${t('agyUnknown')}`,
@@ -139,11 +165,12 @@ export function Agy({ rpc, t, sessionId, model, pill, locked }) {
   const last = data?.last
   const outcome = data?.running ? 'running' : last?.outcome
   const receipt = outcome && [t('agy_' + outcome), last?.model, last?.errorReason].filter(Boolean).join(' · ')
-  if (pill) return receipt ? <span className='mdk-chat-status-text' data-model-deck-native-status='agy' title={String(last?.at ?? '')}>agy · {receipt}</span> : null
+  if (pill) return receipt ? <span className='mdk-chat-status-text' data-model-deck-native-status='agy' title={String(last?.at ?? '')}>agy · {receipt}{data?.stale && ` · ${warning(t)}`}</span> : null
   const unknown = t('agyUnknown')
   return <section data-agy='' style={{ display:'flex', flexWrap:'wrap', gap:8, padding:10, alignItems:'center', overflowWrap:'anywhere', fontSize:'13px' }}>
     <strong>Antigravity CLI {data?.version} {model}</strong>
     <span role='status'>{!data ? data === null ? t('agyFailed') : '…' : [
+      data.stale && warning(t),
       data.available ? t('agyAvailable') : t('agyGuide'), data.reason,
       t('agyLogin') + ': ' + (data.login === '已登录' && t('language') === 'en' ? 'Signed in' : data.login || unknown), !data.quota && t('agyQuota') + ': ' + unknown,
       data.models?.length ? t('agyModels') + ': ' + data.models.length : null,

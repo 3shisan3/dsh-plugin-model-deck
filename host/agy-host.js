@@ -1,4 +1,7 @@
 import { createHash } from 'node:crypto'
+import { createRequire } from 'node:module'
+import { isAbsolute } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { mainSession, ownerInput, promptText } from './native-chat.js'
 import { NativeError, requireSafe } from './native-rpc.js'
 import { apiFallback } from './capacity.js'
@@ -21,7 +24,33 @@ function decode(record) {
   return { ...record.payload }
 }
 
+// The loop marks requests in its own module-local WeakSet. Profile plugins
+// may have a different peer copy; never infer loop membership from fields.
+export function loopCheck(ctx, llm) {
+  const anchor = ctx.get?.('profileContext')?.installAnchor
+  if (typeof anchor === 'string' && isAbsolute(anchor)) {
+    try {
+      const fromHost = createRequire(anchor)
+      const entry = pathToFileURL(fromHost.resolve('@deepseek-ai/dsh-llm')).href
+      // Source-mode Web loads TS even when Node resolution points at dist.
+      // Only consult the exact launcher package, never unrelated cache entries.
+      if (entry.endsWith('/lib/index.js')) {
+        try {
+          const source = new URL('../src/index.ts', entry).href
+          const job = ctx.loader?.internal?.loadCache?.get(source)
+          const check = job?.module?.getNamespace()?.isAgentLoopRequest
+          if (typeof check === 'function') return check
+        } catch { /* no source loader in packaged DSH */ }
+      }
+      const host = fromHost('@deepseek-ai/dsh-llm')
+      if (typeof host.isAgentLoopRequest === 'function') return host.isAgentLoopRequest
+    } catch { /* shared peer in standalone hosts */ }
+  }
+  return llm.isAgentLoopRequest
+}
+
 export function registerAgy(ctx, llm, cli, native) {
+  const isLoop = loopCheck(ctx, llm)
   const load = () => cli ?? import('./agy-cli.js')
   const life = new AbortController()
   const jobs = new Map(), receipts = new Map(), resetting = new Set()
@@ -51,15 +80,25 @@ export function registerAgy(ctx, llm, cli, native) {
     return scan ??= Promise.resolve().then(async () => {
       try {
         const result = await (await load()).discoverAgy({ signal: life.signal })
-        const rows = result.models.filter(m => valid(m?.id) && valid(m.label)).map(({ id, label }) => ({ id, label }))
+        const identity = result.email || result.observed
+        const clear = result.signedOut || result.identityChanged || (identity && identity !== catalog.email)
+        const previous = clear ? { available: false, models: [] } : catalog
+        const rows = (result.models ?? []).filter(m => valid(m?.id) && valid(m.label))
         const grouped = groupModels(rows)
-        const { models } = grouped
-        routes = grouped.routes
-        catalog = { available: result.available === true && models.length > 0, models }
-        for (const field of ['version', 'quota', 'login', 'email', 'reason']) {
-          if (typeof result[field] === 'string') catalog[field] = result[field]
+        const fresh = !result.signedOut && result.available === true && grouped.models.length > 0
+        if (fresh) routes = grouped.routes
+        else if (clear) routes = new Map()
+        catalog = fresh ? { available: true, models: grouped.models } : { ...previous }
+        if (result.signedOut) catalog.reason = '未登录'
+        else {
+          for (const field of ['version', 'email', 'login', 'quota']) {
+            const value = !result.email && field !== 'version' ? previous[field] : result[field] || previous[field]
+            if (typeof value === 'string') catalog[field] = value
+          }
+          catalog.stale = !fresh || !result.email || !result.quota
+          if (!fresh) catalog.reason = result.reason || '发现失败'
         }
-      } catch { catalog = { available: false, models: [], reason: 'Antigravity CLI 发现失败。' } }
+      } catch { catalog = { ...catalog, stale: true, reason: 'Antigravity CLI 发现失败。' } }
       if (!life.signal.aborted) ctx.emit('llm/models-updated', provider)
     }).finally(() => { scan = undefined })
   }
@@ -134,34 +173,42 @@ export function registerAgy(ctx, llm, cli, native) {
   ctx.on('agent/pre-step', async ({ signal, modelSelection, messages, step, agent, turn }, next) => {
     const decision = await next()
     claims.delete(signal)
-    if (!signal || step !== 1 || modelSelection?.provider !== provider || decision.kind !== 'enter' ||
-        !mainSession(agent.session)) return decision
+    if (!signal || modelSelection?.provider !== provider) return decision
+    const reject = error => { claims.set(signal, { error }); return decision }
+    if (step !== 1 || decision.kind !== 'enter') return reject('Antigravity 未进入首步。')
+    if (!mainSession(agent.session)) return reject('Antigravity 仅支持主会话。')
     const inputs = messages.filter(m => ['user', 'retry'].includes(m.source?.kind))
     const [input] = inputs
     if (inputs.length === 1 && ownerInput(input) && decision.messages.some(m => ownerInput(m) &&
         m.id === input.id && m.source.rpcId === input.source.rpcId)) {
       claims.set(signal, { session: agent.session, input, model: modelSelection.model, turn })
-    }
+    } else return reject('来源校验失败：' + denied)
     return decision
   }, { global: true })
 
   ctx.on('llm/stream', (request, next) => {
     if (request.provider !== provider) return next()
     const claim = claims.get(request.signal)
-    if (request.purpose === undefined && llm.isAgentLoopRequest?.(request)) {
+    if (request.purpose === undefined && isLoop?.(request)) {
       claims.delete(request.signal)
       return dispatch(request, claim)
     }
-    return new Agy().stream()
+    return (async function* () {
+      yield failure(request.purpose !== undefined ? 'Antigravity 不支持后台用途请求。' : 'Antigravity 无法验证宿主主循环请求。')
+    })()
   }, { global: true })
 
   async function* dispatch({ model, sessionId, signal, reasoningEffort }, claim) {
     const target = exactModel(listed(model), reasoningEffort)
-    if (!claim || claim.model !== model || !target || !valid(sessionId) || claim.session.id !== sessionId ||
-        ctx.sessions.get(sessionId) !== claim.session) return yield failure(denied)
+    if (!claim) return yield failure('Antigravity 信号未匹配预检或预检已消费。')
+    if (claim.error) return yield failure(claim.error)
+    if (claim.model !== model) return yield failure('Antigravity 预检模型不匹配。')
+    if (!valid(sessionId) || claim.session.id !== sessionId ||
+        ctx.sessions.get(sessionId) !== claim.session) return yield failure('Antigravity 会话绑定不匹配。')
+    if (!target) return yield failure('Antigravity 模型不可用或不支持该推理档位。')
     const { session, input, turn } = claim
     const id = slot(sessionId, model), prior = attempts.get(session)
-    if (prior && (turn <= prior.turn || prior.rpcId === input.source.rpcId)) return yield failure(denied)
+    if (prior && (turn <= prior.turn || prior.rpcId === input.source.rpcId)) return yield failure('Antigravity 禁止复用轮次或提交。')
     if (jobs.has(id) || resetting.has(id) || jobs.size >= 4) return yield failure('通道忙，请稍后重试。')
     attempts.set(session, { turn, rpcId: input.source.rpcId })
     const controller = new AbortController()
@@ -178,7 +225,7 @@ export function registerAgy(ctx, llm, cli, native) {
       const conversationId = decode(await ctx.credentials.readRecord(key))[id]
       const api = await load()
       combined.throwIfAborted()
-      requireSafe(ctx.sessions.get(sessionId) === session && exactModel(listed(model), reasoningEffort) === target, denied)
+      requireSafe(ctx.sessions.get(sessionId) === session && exactModel(listed(model), reasoningEffort) === target, 'Antigravity 会话或模型已变更。')
       const result = await api.runAgyTurn({ model: target, prompt, conversationId, signal: combined, onDelta })
       combined.throwIfAborted()
       requireSafe(valid(result.conversationId) && typeof result.text === 'string' && result.text.trim(), 'CLI 返回无效。')
@@ -205,10 +252,25 @@ export function registerAgy(ctx, llm, cli, native) {
       }
       if (text) yield { type: 'block-end', index: 0, block: { type: 'text', text } }
       if (combined.aborted || error) {
-        const message = combined.aborted ? '请求已中止。' : error instanceof NativeError ? error.message :
-          'Antigravity 请求失败。' + (typeof error.code === 'string' && /^[A-Z0-9_-]{1,48}$/.test(error.code) ? error.code : '')
-        record(combined.aborted ? 'aborted' : 'error', message)
-        terminal = failure(message, combined.aborted)
+        const aborted = combined.aborted || error.code === 'aborted'
+        const hints = new Map([
+          ['timeout', '请求超时，请缩短任务后重试。'],
+          ['unavailable', 'CLI 不可用，请检查程序路径和执行权限。'],
+          ['unsupported', 'CLI 版本不受支持，请检查版本。'],
+          ['no_models', '未找到可用模型，请刷新模型列表。'],
+          ['invalid_input', '输入无效，请缩短内容并移除命令前缀。'],
+          ['io_error', 'CLI 读写失败，请检查进程是否意外退出。'],
+          ['tool_required', '当前聊天只支持文字回复，模型尝试调用工具。请补充说明需要回答的问题。'],
+          ['generation_internal', '生成时发生内部错误（Internal），请稍后重试。'],
+          ['generation_failed', '生成失败，CLI 未返回成功结果。'],
+          ['protocol_error', '未能解析或验证 CLI 返回的响应。'],
+          ['output_limit', '输出超过限制，请分段请求。'],
+          ['cli_error', 'CLI 异常退出，请检查网络和登录状态。'],
+        ])
+        const message = aborted ? '请求已中止。' : error instanceof NativeError ? error.message :
+          'Antigravity ' + (hints.get(error.code) ?? '请求失败。')
+        record(aborted ? 'aborted' : 'error', message)
+        terminal = failure(message, aborted)
       } else {
         record('ok')
         terminal = { type: 'finish', reason: { kind: 'stop' } }

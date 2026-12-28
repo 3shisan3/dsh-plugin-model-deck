@@ -110,4 +110,17 @@ test('agy thread and usage card', {
   await React.act(async () => document.querySelector('button').click())
   assert.deepEqual(calls.at(-1), ['/model-deck','agy',{action:'refresh'}])
   assert.match(document.body.textContent, /未登录/)
+  assert.equal(document.querySelector('progress'), null)
+  const refresh = () => React.act(async () => document.querySelector('button').click())
+  let value = { email:'a', quota:'Test 剩余 40%', models:[] }
+  rpc.call = async () => value && ({ ok:true, value })
+  await refresh()
+  for (value of [{ stale:true, models:[] }, null]) {
+    await refresh()
+    assert.match(document.body.textContent, /旧值/)
+    assert.equal(document.querySelector('progress').value,40)
+  }
+  value = { stale:true, email:'b', models:[] }
+  await refresh()
+  assert.equal(document.querySelector('progress'), null)
 })

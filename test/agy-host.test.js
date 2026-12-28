@@ -1,6 +1,34 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { registerAgy } from '../host/agy-host.js'
+import { registerAgy, loopCheck } from '../host/agy-host.js'
+import { createRequire } from 'node:module'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+
+test('profile uses the launcher request registry, never a second peer registry', { skip: !process.env.DSH_ROOT }, () => {
+  const installAnchor = join(process.env.DSH_ROOT, 'apps/cli/package.json')
+  const host = createRequire(installAnchor)('@deepseek-ai/dsh-llm')
+  const loop = createRequire(join(process.env.DSH_ROOT, 'packages/core/agent-loop/package.json'))('@deepseek-ai/dsh-llm')
+  const check = loopCheck({ get: key => key === 'profileContext' && { installAnchor } }, { isAgentLoopRequest: () => false })
+  const req = loop.markAgentLoopRequest(Object.freeze({}))
+  assert.equal(check, host.isAgentLoopRequest)
+  assert.equal(check(req), true)
+  assert.equal(check({ ...req }), false)
+})
+
+test('source Web uses the active host registry even when lib is resolvable', { skip: !process.env.DSH_ROOT }, () => {
+  const installAnchor = join(process.env.DSH_ROOT, 'apps/cli/package.json')
+  const fromHost = createRequire(installAnchor)
+  const url = new URL('../src/index.ts', pathToFileURL(fromHost.resolve('@deepseek-ai/dsh-llm'))).href
+  const req = Object.freeze({})
+  const checked = new WeakSet([req])
+  const loadCache = new Map([[url, { module: { getNamespace: () => ({ isAgentLoopRequest: r => checked.has(r) }) } }]])
+  const ctx = { get: () => ({ installAnchor }), loader: { internal: { loadCache } } }
+  const check = loopCheck(ctx, { isAgentLoopRequest: () => true })
+  assert.equal(check(req), true)
+  assert.equal(check({ ...req }), false)
+  assert.equal(check(fromHost('@deepseek-ai/dsh-llm').markAgentLoopRequest({})), false)
+})
 
 async function fixture(store = {}, rows) {
   const events = {}, calls = [], sessions = new Map(['s', 't'].map(id => [id, { id }]))
@@ -25,8 +53,8 @@ async function fixture(store = {}, rows) {
   await rpc()
   async function send({ model = 'a', sessionId = 's', text = 'hello', type = 'text', signal = new AbortController().signal, ...options } = {}) {
     const modelSelection = { provider: 'deck-agy', model }
-    const messages = [{ role: 'user', source: { kind: 'user', rpcId: String(++turn) }, content: [{ type, text }] }]
-    await events['agent/pre-step']({ signal, step: 1, turn, modelSelection, agent: { session: sessions.get(sessionId) }, messages },
+    const messages = [{ role: 'user', source: { kind: 'user', principal: options.principal, rpcId: String(++turn) }, content: [{ type, text }] }]
+    await events['agent/pre-step']({ signal: options.preSignal ?? signal, step: 1, turn, modelSelection, agent: { session: sessions.get(sessionId) }, messages },
       () => ({ kind: 'enter', messages }))
     return events['llm/stream']({ signal, ...modelSelection, sessionId, loop: true, messages: ['PRIVATE'], tools: ['PRIVATE'], ...options }, () => 'pass')
   }
@@ -70,6 +98,20 @@ test('live stream, busy reset rejection and abort', async () => {
   c.abort()
   assert.equal((await Array.fromAsync(stream)).at(-1).reason.kind, 'aborted')
   assert.equal((await f.rpc()).value.last.outcome, 'aborted')
+})
+
+test('plain model accepts DSH default medium but not high', async () => {
+  const ids = ['gemini-helium', 'gemini-4-neon']
+  const f = await fixture({}, ids.map(id => ({ id, label: id })))
+  for (const model of ids) {
+    const run = async options => JSON.stringify(await Array.fromAsync(await f.send({ model, reasoningEffort: 'medium', ...options })))
+    await run({})
+    assert.match(await run({ reasoningEffort: 'high' }), /推理档位/)
+    assert.match(await run({ preSignal: new AbortController().signal }), /信号/)
+    assert.match(await run({ sessionId: 'missing' }), /主会话/)
+    assert.match(await run({ principal: { kind: 'guest' } }), /所有者/)
+  }
+  assert.deepEqual(f.calls.map(c => [c.model, c.prompt, c.reasoningEffort, c.effort]), ids.map(id => [id, 'hello', undefined, undefined]))
 })
 
 test('native efforts, exact hidden routes and visibility persistence', async () => {
