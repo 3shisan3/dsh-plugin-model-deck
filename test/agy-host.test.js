@@ -69,6 +69,13 @@ async function fixture(store = {}, rows) {
   return { ctx, adapter, send, calls, rpc, handle, scans: () => scans }
 }
 
+test('optional delegation service failure leaves chat available', async () => {
+  const f = await fixture()
+  f.ctx.subagents = { getProvider() { throw Error('PRIVATE') } }
+  assert.equal((await Array.fromAsync(await f.send())).at(-1).reason.kind, 'stop')
+  assert.deepEqual(f.calls[0].delegationTargets, [])
+})
+
 test('cached discovery, explicit refresh, owner RPC, Codex pass-through', async () => {
   const f = await fixture()
   assert.equal((await f.rpc()).value.email, 'demo@example.test')

@@ -8,6 +8,8 @@ import { apiFallback } from './capacity.js'
 import { safeOperation } from './agy-safe.js'
 import { delegationHealth, fullAccess, runDelegation } from './agy-delegate.js'
 import { intent } from './agy-intent.js'
+import { discovery, selection, catalog as targetsFor } from './agy-discovery.js'
+import { acpReason } from './agy-errors.js'
 import { installBridge, toolChunks } from './agy-tools.js'
 
 import { groupModels, exactModel } from './agy-models.js'
@@ -176,7 +178,8 @@ export function registerAgy(ctx, llm, cli, native) {
     })
   }
 
-  const bridge = installBridge(ctx)
+  let bridge
+  try { bridge = installBridge(ctx) } catch { /* optional tool registry unavailable */ }
   const continuations = new WeakMap(), recent = new WeakMap()
 
   // Only host-generated tool calls can continue a turn. No replay of prior messages.
@@ -190,8 +193,11 @@ export function registerAgy(ctx, llm, cli, native) {
     if (claim.resume) {
       const saved = claim.resume
       bridge.revoke(agent)
-      const result = request.messages.findLast(m => m.role === 'tool' && m.toolCallId === saved.call.id)
-      if (!result || result.isError || !saved.reply || signal.aborted) {
+      const result = request.messages.findLast(m => m.role === 'tool')
+      if (result?.toolCallId !== saved.call.id || result.isError || saved.error || !saved.reply || signal.aborted ||
+          (result.name && result.name !== saved.call.name) || Date.now() >= saved.expires ||
+          attempts.get(session)?.turn !== turn || !fullAccess(agent) ||
+          saved.cwd !== (ctx.get?.('workingDirectory') ?? ctx.workingDirectory)?.get(session)) {
         const message = saved.error ?? 'DSH 工具步骤未完成（bridge），请展开工具记录查看原因。未自动重发。'
         receipts.set(slot(session.id, model), { model, at: Date.now(), outcome: 'error', errorReason: message })
         return yield failure(message, signal.aborted)
@@ -208,24 +214,27 @@ export function registerAgy(ctx, llm, cli, native) {
     recent.delete(session)
     const previous = prior?.model === model && prior.cwd === cwd && prior.turn + 1 === turn &&
       Date.now() - prior.at < 15 * 60_000 ? prior : undefined
-    const plan = intent(text, previous)
-    if (/^(?:检查委派通道|check delegation status)[。.!！]?$/i.test(text.trim())) {
-      const status = delegationHealth(ctx, agent)
-      const rows = Object.entries(status.targets).map(([key, item]) => key + '：' +
-        (!item.visible ? '工具不可见' : !item.registered ? '未注册' : !item.independent ? '未隔离' :
-          item.configured === false ? '请选择非 agy 的子智能体默认模型' : '已就绪'))
-      const header = !status.active ? '父会话未匹配' : status.fullAccess ? '当前会话允许委派' : '当前会话权限不支持委派'
-      return yield* dispatch(request, { ...claim, cwd, plan: { hint: [header, ...rows, '仅检查本机配置，未调用外部模型。'].join('\n\n') } })
-    }
-    const prepared = { ...claim, plan, previous, cwd }
+    let health
+    try { health = delegationHealth(ctx, agent) }
+    catch { health = { active: false, fullAccess: false, targets: {} } }
+    const delegationTargets = targetsFor(health)
+    const choices = previous?.agent === agent && health.active && health.fullAccess
+      ? previous.choices?.filter(t => delegationTargets.includes(t)) : undefined
+    const selected = choices?.length ? selection(text, choices) : undefined
+    const named = selection(text, ['codex', 'codebuddy', 'codebuddy_intl', 'builtin'])
+    const query = /^check delegation status[.!]?$/i.test(text.trim()) ? '检查委派通道' : text
+    const plan = selected ?? (named ? { hint: '没有有效的相邻轮次选择，未派发。请重新指定测试目标。' }
+      : discovery(query, health) ?? intent(text, previous?.choices ? undefined : previous))
+    const prepared = { ...claim, plan, previous, cwd, delegationTargets, selected }
     if (!plan?.targets || !bridge) return yield* dispatch(request, prepared)
-    const saved = { agent, session, model, turn }
+    const saved = { agent, session, model, turn, cwd }
     saved.call = bridge.issue(agent, signal, request.tools, async active => {
       let answer = ''
       for await (const chunk of dispatch({ ...request, signal: active }, prepared)) {
         if (chunk.type === 'text-delta') answer += chunk.text
         if (chunk.type === 'finish') saved.error = chunk.reason.failure?.message
       }
+      saved.expires = Date.now() + 180_000
       saved.reply = answer
       return saved.error ?? answer
     }, (plan.probe ? '测试连接：' : '请求委派：') + plan.targets.join('、'))
@@ -237,6 +246,7 @@ export function registerAgy(ctx, llm, cli, native) {
   ctx.on('agent/pre-step', async ({ signal, modelSelection, messages, step, agent, turn }, next) => {
     const decision = await next()
     claims.delete(signal)
+    if (step === 1 && agent) bridge?.revoke(agent)
     if (!signal || modelSelection?.provider !== provider) return decision
     const reject = error => { claims.set(signal, { error }); return decision }
     // Policy notifications may arrive while a model/tool is running. They are
@@ -398,7 +408,17 @@ export function registerAgy(ctx, llm, cli, native) {
       requireSafe(directory() === cwd, '工作目录已改变。')
       requireSafe(claim.cwd === cwd, '工作目录已改变，未派发。')
       const request = claim.plan
-      if (request?.hint) return onDelta(request.hint)
+      const remember = choices => {
+        if (choices?.length && fullAccess(claim.agent)) recent.set(session, {
+          choices, agent: claim.agent, model, cwd, turn, at: Date.now(),
+        })
+      }
+      if (request?.hint) {
+        remember(request.choices)
+        return onDelta(request.hint)
+      }
+      if (claim.selected) requireSafe(targetsFor(delegationHealth(ctx, claim.agent)).includes(request.targets[0]),
+        '目标已不可用，未派发。')
       if (request) {
         const current = () => active && !combined.aborted && ownerInput(input) && mainSession(session) &&
           claim.agent.session === session && ctx.sessions.get(sessionId) === session && directory() === cwd &&
@@ -417,7 +437,7 @@ export function registerAgy(ctx, llm, cli, native) {
           const ok = await runDelegation({ ctx, agent: claim.agent, request, cwd, current, signal: combined,
             onResult(target, code) { codes[target] = code },
             emit(reply) {
-              onDelta((emitted ? '\n\n' : '') + reply)
+              onDelta((emitted ? '\n\n' : bridge ? '' : '【直接调用，无 DSH 工具桥接回执】\n') + reply)
               emitted = true
               progress('delegating')
             },
@@ -430,11 +450,23 @@ export function registerAgy(ctx, llm, cli, native) {
           return
         } finally { active = false }
       }
+      const delegationTargets = claim.delegationTargets
+      const tags = new Map(delegationTargets.map(id => ['<dsh-probe>' + JSON.stringify({ target: id }) + '</dsh-probe>', id]))
+      let held = '', streaming = false, suggestion
+      function forward(delta) {
+        if (!active) return
+        if (streaming) return onDelta(delta)
+        held += delta
+        if ([...tags.keys()].some(tag => tag.startsWith(held))) return
+        streaming = true
+        onDelta(held)
+        held = ''
+      }
       try {
         // Only send status enums, never prior tasks, backend output or DSH history.
         const context = claim.previous && JSON.stringify(claim.previous.codes)
         const message = context ? '上一轮 DSH 委派的状态（仅作背景，不要自行重发）：' + context + '\n\n' + prompt : prompt
-        result = await api.runAgyTurn({ cwd, requestPermission, model: target, prompt: message, conversationId, signal: combined, onDelta,
+        result = await api.runAgyTurn({ cwd, requestPermission, model: target, prompt: message, conversationId, signal: combined, delegationTargets, onDelta: forward,
           onProgress: (phase, count) => { if (active) progress(phase, count) },
           onInit: value => { initialized = value } })
       } catch (err) {
@@ -447,7 +479,12 @@ export function registerAgy(ctx, llm, cli, native) {
         (!initialized || initialized === nextId), '原生对话标识异常，未更换绑定。')
       if (!toolStop) {
         requireSafe(typeof result.text === 'string' && result.text.trim(), 'CLI 返回无效。')
-        if (!text && !pending) onDelta(result.text)
+        if (!streaming && (!held || held === result.text)) suggestion = tags.get(result.text)
+        if (!suggestion) {
+          if (!streaming) onDelta(result.text)
+          if (claim.previous || /委派|子智能体|子代理|外部\s*cli|subagent|delegat|codex|codebuddy|dsh-probe/i.test(prompt + result.text))
+            onDelta('\n\n【本轮无 DSH 委派回执，以上为 agy 自述，并非实测结果。】')
+        }
       }
       await ctx.credentials.modifyRecord(key, async current => {
         combined.throwIfAborted()
@@ -459,6 +496,11 @@ export function registerAgy(ctx, llm, cli, native) {
         return { kind: 'grant', payload }
       })
       if (toolStop) throw toolStop
+      if (suggestion) {
+        remember([suggestion])
+        const confirm = suggestion === 'builtin' ? '测试调用子智能体协作看看' : suggestion === 'codebuddy' ? 'CodeBuddy 国内版' : suggestion
+        onDelta('agy 建议测试 ' + suggestion + '，尚未派发。请在下一轮回复「' + confirm + '」点名确认，仅测试连通性，可能消耗额度。')
+      }
     }
     job.done = run().catch(e => { error = e }).finally(() => { finished = true; wake?.() })
     try {
@@ -474,23 +516,9 @@ export function registerAgy(ctx, llm, cli, native) {
       if (text) yield { type: 'block-end', index: 0, block: { type: 'text', text } }
       if (combined.aborted || error) {
         const aborted = combined.aborted || error.code === 'aborted'
-        const hints = new Map([
-          ['timeout', '请求超时，请缩短任务后重试。'],
-          ['unavailable', 'CLI 不可用，请检查程序路径和执行权限。'],
-          ['unsupported', 'CLI 版本不受支持，请检查版本。'],
-          ['no_models', '未找到可用模型，请刷新模型列表。'],
-          ['invalid_input', '输入无效，请缩短内容并移除命令前缀。'],
-          ['io_error', 'CLI 读写失败，请检查进程是否意外退出。'],
-          ['tool_required', permissionHint + '，模型未完成文字回答。未重发本轮消息。'],
-          ['generation_internal', '生成时发生内部错误（Internal），请稍后重试。'],
-          ['resume_failed', '无法恢复原生对话，已保留原绑定，未新建或重发。'],
-          ['generation_failed', '生成失败，CLI 未返回成功结果。'],
-          ['protocol_error', '未能解析或验证 CLI 返回的响应。'],
-          ['output_limit', '输出超过限制，请分段请求。'],
-          ['cli_error', 'CLI 异常退出，请检查网络和登录状态。'],
-        ])
         const message = aborted ? '请求已中止。' : error instanceof NativeError ? error.message :
-          'Antigravity ' + (hints.get(error.code) ?? '请求失败。')
+          error.code === 'tool_required' ? 'Antigravity ' + permissionHint + '，模型未完成文字回答。未重发本轮消息。' :
+          acpReason(error.code) ?? 'Antigravity 请求失败。'
         record(aborted ? 'aborted' : 'error', message)
         terminal = failure(message, aborted)
       } else {

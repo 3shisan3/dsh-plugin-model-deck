@@ -155,15 +155,18 @@ export async function discoverAgy({ signal } = {}) {
   }
 }
 
-export async function runAgyTurn({ model, prompt, conversationId, signal, onDelta, onProgress, onInit, cwd, requestPermission }) {
+export async function runAgyTurn({ model, prompt, conversationId, signal, onDelta, onProgress, onInit, cwd, requestPermission, delegationTargets }) {
   if (cwd !== undefined && (typeof cwd !== 'string' || !isAbsolute(cwd) || cwd.includes('\0'))) throw failure('invalid_input')
   if (typeof model !== 'string' || !modelId.test(model) ||
       (conversationId !== undefined && (typeof conversationId !== 'string' || !uuid.test(conversationId))) ||
       typeof prompt !== 'string' || !prompt.trim() || Buffer.byteLength(prompt) > 1048576 ||
       /\x00|(?:^|\s)[/@$!]/u.test(prompt)) throw failure('invalid_input')
-  const content = cwd
+  const targets = ['codex', 'builtin', 'codebuddy_intl', 'codebuddy']
+    .filter(id => Array.isArray(delegationTargets) && delegationTargets.includes(id))
+  const hint = targets.length ? `DSH 可建议的目标仅限：${targets.join('、')}。如需建议单个固定探测，整条回复只能是唯一完整结构 <dsh-probe>{"target":"${targets[0]}"}</dsh-probe>，仅可替换目标，不附加正文、历史或其他字段。这只是建议，用户必须再次点名确认，不得自行执行。` : ''
+  const content = hint + '不得捏造任何 DSH 回执。\n' + (cwd
     ? '在本轮完成工作并返回结果。不要把仅启动的后台任务当作完成，也不要承诺稍后自动回复；无法等待时说明限制。按需使用工具，只有需要查找目录或文件名时才用 list_project。直接提交工具请求，由宿主按当前会话权限决定是否需要确认，不要重复口头询问。被拒绝后不得重试或绕过，请尝试用已有信息回答或说明限制。\n\n' + prompt
-    : '只读文字对话。不要调用工具、执行命令或读取工作区。若权限被拒绝，请用现有信息继续回答或说明缺少什么。\n\n' + prompt
+    : '只读文字对话。不要调用工具、执行命令或读取工作区。若权限被拒绝，请用现有信息继续回答或说明缺少什么。\n\n' + prompt)
   return invoke(['acp', '--stdio', '--sandbox', '--include-default-customizations=false'], signal,
-    { model, prompt: content, conversationId, onDelta, onProgress, onInit, cwd, requestPermission })
+    { model, prompt: content, conversationId, onDelta, onProgress, onInit, cwd, requestPermission, targets: cwd ? targets : [] })
 }

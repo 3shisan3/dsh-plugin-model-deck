@@ -27,10 +27,13 @@ function target(root, input) {
 }
 
 function listing(kind, a) {
+  function validate(name, args) {
+    if (name === 'list_project' || (name === 'list_delegation_targets' && exact(args))) return args
+  }
   if (kind === 'execute' && exact(a, 'ServerName', 'ToolName', 'Arguments') &&
-      a.ServerName === 'deck_project' && a.ToolName === 'list_project') return a.Arguments
+      a.ServerName === 'deck_project') return validate(a.ToolName, a.Arguments)
   if (kind === 'other' && exact(a, 'serverName', 'toolName', 'arguments') &&
-      a.serverName === 'deck_project' && a.toolName === 'list_project') return a.arguments
+      a.serverName === 'deck_project') return validate(a.toolName, a.arguments)
 }
 
 // A snapshot, not an execution sandbox: the workspace must remain stable.

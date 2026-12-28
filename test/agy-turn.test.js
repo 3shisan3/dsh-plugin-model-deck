@@ -40,7 +40,18 @@ test('PTC never: one-shot bridge, scoped retries and status-only follow-up', asy
   }
   registerAgy(ctx, { LlmAdapter: class {}, isAgentLoopRequest: r => r.loop }, {
     discoverAgy: () => ({ available: true, models: [{ id: 'a', label: 'a' }] }),
-    async runAgyTurn({ prompt, onDelta }) {
+    async runAgyTurn({ prompt, onDelta, delegationTargets }) {
+      assert.ok(delegationTargets.includes('codex'))
+      if (prompt === 'extra') {
+        const text = '<dsh-probe>{"target":"codex","extra":1}</dsh-probe>'
+        onDelta(text)
+        return { conversationId: 'thread', text }
+      }
+      if (prompt.endsWith('suggest')) {
+        const text = '<dsh-probe>{"target":"codex"}</dsh-probe>'
+        for (const c of text) onDelta(c)
+        return { conversationId: 'thread', text }
+      }
       prompts.push(prompt)
       onDelta('status')
       return { conversationId: 'thread', text: 'status' }
@@ -48,6 +59,7 @@ test('PTC never: one-shot bridge, scoped retries and status-only follow-up', asy
   }, () => 'native')
   await rpc('agy', { action: 'status', sessionId: 's', model: 'a' }, null, { principal: { kind: 'owner' } })
   const agent = { session, ctx: { get: key => ctx[key] } }
+  ctx.agents = new Map([[agent.id, agent]])
   const modelSelection = { provider: 'deck-agy', model: 'a' }
   async function send(text, expected) {
     const signal = new AbortController().signal
@@ -67,7 +79,7 @@ test('PTC never: one-shot bridge, scoped retries and status-only follow-up', asy
       const decision = await events['agent/pre-step']({ signal, step: 2, turn, agent, modelSelection, messages },
         () => ({ kind: 'enter', messages }))
       assert.deepEqual(decision.messages, [])
-      return
+      return first.find(c => c.block).block.text
     }
     assert.equal(first.at(-1).reason.kind, 'tool-calls', JSON.stringify(first))
     const call = first.find(c => c.type === 'block-end').block
@@ -99,7 +111,17 @@ test('PTC never: one-shot bridge, scoped retries and status-only follow-up', asy
   assert.match(await send('测试能否调用本地codebuddy', ['codebuddy_intl']), /CodeBuddy 国际版：OK/)
   assert.match(await send('测试调用子智能体协作看看', ['spawn']), /DSH 子智能体：OK/)
   assert.match(await send('再尝试看看', ['spawn']), /DSH 子智能体：OK/)
-  await send('状态如何？')
+  await send('测试下你能调哪些子智能体')
+  await send('试试外部cli')
+  await send('Codex', ['codex'])
+  const suggestion = await send('suggest')
+  assert.match(suggestion, /确认/)
+  assert.doesNotMatch(suggestion, /dsh-probe/)
+  await send('Codex', ['codex'])
+  await send('测试调用子智能体协作看看', ['spawn'])
+  assert.match(await send('状态如何？'), /无 DSH 委派回执/)
+  assert.match(await send('extra'), /extra/)
+  assert.match(await send('Codex'), /未派发/)
   assert.equal(prompts.length, 1)
   assert.match(prompts[0], /"builtin":"ok"/)
   assert.doesNotMatch(prompts[0], /PRIVATE|codex|再次尝试|只重试失败的|OK|stop_error/)

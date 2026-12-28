@@ -38,7 +38,15 @@ Supported providers: Codex, Claude, Grok, GitHub Copilot, and Google AI Ultra.
 2. Turn on **Show in model selector**, then choose the model in chat.
 3. Check your quota on the usage dashboard or beside the chat input. Use the gear in the upper right to change preferences.
 
-## 0.6.0 · Local Antigravity CLI (`deck-agy`)
+## 0.6.1 · Local Antigravity CLI (`deck-agy`)
+
+**Discovery and probes**
+
+1. `测试下你能调哪些子智能体` checks only the current DSH configuration. It calls no sub-agents.
+2. `试试外部cli` lists available channels without starting an external CLI.
+3. Reply `Codex` on the very next turn in the same session to request a fixed `OK` probe. It requires full access and sends no chat history, but may create an external session, consume quota or incur charges.
+
+The model can suggest delegation but cannot execute it. Check the DSH tool receipt to see whether the call ran and succeeded. For ACP failures, check process startup, the initialization handshake, session creation and the prompt response in order. `unsupported` alone does not establish a CLI version mismatch.
 
 Main chat treats short messages as text and stops on tool requests without granting approval. An incomplete refresh flags potentially stale data. Signing out or switching accounts clears the previous account’s quota.
 
