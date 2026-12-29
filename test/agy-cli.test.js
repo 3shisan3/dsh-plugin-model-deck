@@ -255,7 +255,7 @@ test('probe suggestion only for available exact IDs', async t => {
   for (const delegationTargets of [['codex','PRIVATE','codex'], ['PRIVATE'], 'codex', ['builtin']]) {
     await runAgyTurn({ model, prompt, delegationTargets, history: 'PRIVATE' })
     const text = requests.at(-1).params.prompt[0].text
-    assert.equal(requests.at(-5).params.clientInfo.version, '0.6.1')
+    assert.equal(requests.at(-5).params.clientInfo.version, '0.7.0')
     assert.doesNotMatch(text, /PRIVATE/)
     assert.match(text, /不得捏造任何 DSH 回执/)
     if (!Array.isArray(delegationTargets) || delegationTargets[0] === 'PRIVATE') assert.doesNotMatch(text, /dsh-probe/)

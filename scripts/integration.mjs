@@ -148,7 +148,7 @@ async function main() {
   const conflictMode=await conflictSend({action:'subscriptions-mode'})
   assert.equal(conflictMode.mode,'conflict')
   assert.equal(conflictMode.conflict,true)
-  assert.match(conflictMode.error,/检测到其他插件占用订阅路由（codex、claude、grok、copilot、google-ai-ultra），请停用 dsh-plugin-subscriptions 后重载 Model Deck/)
+  assert.match(conflictMode.error,/检测到其他插件占用订阅路由（codex、claude、grok、copilot、google-ai-ultra），请使用现有独立入口。仅当确认由独立订阅插件占用且希望改用内置订阅时，请停用 dsh-plugin-subscriptions 后重载 Model Deck/)
   assert.deepEqual(conflictCtx.llm.listProviders().map(p=>p.id).sort(),[...upstream].sort())
   for (const [i,id] of upstream.entries()) {
     assert.equal(conflictCtx.llm.registration(id).adapter,externalAdapters[i])

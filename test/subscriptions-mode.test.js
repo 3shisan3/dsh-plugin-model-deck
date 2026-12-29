@@ -411,7 +411,7 @@ test('startup route conflict reports clear Chinese message without crashing, wit
   const modeRes = await manage({ action: 'subscriptions-mode' })
   assert.equal(modeRes.mode, 'conflict')
   assert.equal(modeRes.conflict, true)
-  assert.match(modeRes.error, /检测到其他插件占用订阅路由（codex、claude），请停用 dsh-plugin-subscriptions 后重载 Model Deck/)
+  assert.match(modeRes.error, /检测到其他插件占用订阅路由（codex、claude），请使用现有独立入口。仅当确认由独立订阅插件占用且希望改用内置订阅时，请停用 dsh-plugin-subscriptions 后重载 Model Deck/)
   assert.ok(h.warnings.some(msg => msg.includes('检测到其他插件占用订阅路由（codex、claude）')))
 
   const statusRes = await manage({ action: 'subscription-status', provider: 'codex' })

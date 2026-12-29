@@ -1068,8 +1068,22 @@ test('provider conflict registers neither duplicate subscription slots nor a sep
   }
   const { slots } = loadSourcePlugin({ fetchImpl, rpcCall: subscriptionsRpc() })
   await settle()
-  assert.deepEqual(actions, ['subscription-provider-list'])
+  assert.deepEqual(actions, ['subscriptions-mode'])
   assert.deepEqual(slots, [])
+})
+
+for (const mode of ['external', 'conflict', 'unavailable']) test(`${mode}: only local API and agy entry`, async () => {
+  const actions = []
+  const fetchImpl = async (_url, init) => {
+    actions.push(JSON.parse(init.body).action)
+    if (mode === 'conflict') return okJson({mode, status:'external-conflict', conflict:true, error:'路由被占用'})
+    if (mode === 'unavailable') return okJson({mode, error:'内置订阅暂不可用'})
+    return okJson({mode, providers:['codex']})
+  }
+  const { slots } = loadSourcePlugin({ fetchImpl, rpcCall: subscriptionsRpc() })
+  await settle()
+  assert.deepEqual(actions, ['subscriptions-mode'])
+  assert.deepEqual(slots.map(slot => slot.id), ['model-deck-local'])
 })
 
 test('connected-first card display: show/hide unbound providers, show all, reset auto, persist, and never touch model visibility', async () => {

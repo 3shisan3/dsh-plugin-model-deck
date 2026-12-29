@@ -61,16 +61,6 @@ export async function apply(ctx, config = {}) {
   }
   const subscriptions = await installSubscriptions(ctx, undefined, config.subscriptionsMode)
   const { mode } = await subscriptions({ action: 'subscriptions-mode' })
-  // Declare the read-only mode probe to clients without requiring a probe RPC.
-  // Older DSH connections simply omit this metadata and retain legacy behavior.
-  ctx.inject(['connection'], scope => {
-    if (scope.connection?.rpc) {
-      scope.connection.rpc.capabilities = {
-        ...(scope.connection.rpc.capabilities || {}),
-        subscriptionsMode: true,
-      }
-    }
-  })
   let native
   if (mode === 'embedded') registerNative(ctx, loopCheck(ctx, llm), undefined, (scope, handle) => {
     native = handle

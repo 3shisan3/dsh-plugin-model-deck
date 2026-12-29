@@ -6,14 +6,9 @@ const alias = 'deck-codex'
 const key = id => `model-deck/${id}-visibility`
 const providerVisibilityKey = 'model-deck/provider-visibility'
 const normalizeProvider = id => id === alias ? 'codex' : id
-// Keep the legacy remediation text as a compatibility suffix, while the leading
-// wording remains neutral about which external component owns the route.
-const legacyConflictHint = '请停用 dsh-plugin-subscriptions 后重载 Model Deck'
-const conflictMessage = taken => {
-  const providers = taken.join('、')
-  return `订阅路由已被占用（${providers}），请使用现有独立入口，或确认路由归属后重载 Model Deck。兼容提示：检测到其他插件占用订阅路由（${providers}），${legacyConflictHint}`
-}
-const authConflictMessage = detail => `订阅认证路由已被占用（${detail}），请使用现有独立入口，或确认路由归属后重载 Model Deck。兼容提示：检测到其他插件占用订阅认证路由（${detail}），${legacyConflictHint}`
+const conflictHint = '请使用现有独立入口。仅当确认由独立订阅插件占用且希望改用内置订阅时，请停用 dsh-plugin-subscriptions 后重载 Model Deck。'
+const conflictMessage = taken => `检测到其他插件占用订阅路由（${taken.join('、')}），${conflictHint}`
+const authConflictMessage = detail => `检测到其他插件占用订阅认证路由（${detail}），${conflictHint}`
 
 // Bind directly to the account-aware adapter. Never dispatch via a second LLM call.
 class Route extends LlmAdapter {

@@ -12979,8 +12979,9 @@ async function manage(payload, t) {
     signal: AbortSignal.timeout(15e3)
   });
   const data = await res.json().catch(() => null);
+  if (res.ok && payload.action === "subscriptions-mode" && (data?.mode || data?.status === "external-conflict")) return data;
   if (res.status === 409 || data?.error?.startsWith?.("[external-conflict]")) throw Object.assign(Error(t("externalConflict")), { status: "external-conflict" });
-  if (res.ok && payload.action === "subscriptions-mode" && data?.mode && !data.error) return data;
+  if (res.ok && payload.action === "subscriptions-mode" && !data?.error) return null;
   if (!res.ok || !isValidManageResponse(payload?.action, data)) throw Error(data?.error || t("apiError"));
   return data;
 }
@@ -12995,23 +12996,14 @@ var main_default = {
     const t = ctx.locale.bind(namespace);
     ctx.effect(() => ctx.locale.register("modelDeck.api", apiLocale));
     const apiText = ctx.locale.bind("modelDeck.api");
-    let external = false;
-    let subscriptionsBlocked = false;
+    let conflictResponse = false;
     const request = (payload) => manage(payload, t).catch((error) => {
-      if (payload.action === "subscription-provider-list") external = error.status === "external-conflict";
+      if (error.status === "external-conflict") conflictResponse = true;
       throw error;
     });
-    const rpcCapabilities = ctx.get("connection")?.rpc?.capabilities;
-    const supportsSubscriptionsMode = rpcCapabilities?.subscriptionsMode === true;
     const modelDeck = createModelDeckBridge(request);
     const subscriptionsUi = mountSubscriptions(ctx, {
-      async getMode() {
-        if (!supportsSubscriptionsMode) return null;
-        const state = await request({ action: "subscriptions-mode" });
-        subscriptionsBlocked = state.mode !== "embedded" || state.status === "external-conflict";
-        external = ["external", "conflict"].includes(state.mode) || state.status === "external-conflict";
-        return state;
-      },
+      getMode: () => request({ action: "subscriptions-mode" }),
       loadSubscriptions: () => loadSubscriptions(),
       wrapBadge: (Component, state) => wrapBadge(Component, state, t),
       modelDeck,
@@ -13048,7 +13040,7 @@ var main_default = {
     subscriptionsUi.ready.then(() => {
       if (disposed) return;
       if (subscriptionsUi.getError()) {
-        if (subscriptionsBlocked || external || /external-conflict|conflict|unavailable/i.test(subscriptionsUi.getError() || "")) return;
+        if (conflictResponse) return;
         const notice = t("externalConflict");
         track(ctx.slots.inject("conversation.composer.dock", () => ctx.slots.register({
           name: "conversation.composer.dock",

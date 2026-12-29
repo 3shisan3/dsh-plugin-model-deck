@@ -70,7 +70,7 @@ export async function openCodex(signal) {
   })
   try {
     signal.throwIfAborted()
-    await call('initialize',{clientInfo:{name:'model_deck',title:'Model Deck',version:'0.2.0'},capabilities:{experimentalApi:true}})
+    await call('initialize',{clientInfo:{name:'model_deck',title:'Model Deck',version:'0.7.0'},capabilities:{experimentalApi:true}})
     send({method:'initialized'})
     return {call,events,close,cwd}
   } catch(e){await close();throw e}

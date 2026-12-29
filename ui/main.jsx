@@ -47,8 +47,10 @@ async function manage(payload, t) {
   const res = await fetch('/api/model-deck/manage', {method:'POST', credentials:'same-origin', redirect:'error', cache:'no-store',
     headers:{'content-type':'application/json','x-model-deck':'1'}, body:JSON.stringify(payload), signal:AbortSignal.timeout(15000)})
   const data = await res.json().catch(() => null)
-   if (res.status === 409 || data?.error?.startsWith?.('[external-conflict]')) throw Object.assign(Error(t('externalConflict')), { status: 'external-conflict' })
-  if (res.ok && payload.action === 'subscriptions-mode' && data?.mode && !data.error) return data
+  // A mode report may include a diagnostic error even when the query succeeded.
+  if (res.ok && payload.action === 'subscriptions-mode' && (data?.mode || data?.status === 'external-conflict')) return data
+  if (res.status === 409 || data?.error?.startsWith?.('[external-conflict]')) throw Object.assign(Error(t('externalConflict')), { status: 'external-conflict' })
+  if (res.ok && payload.action === 'subscriptions-mode' && !data?.error) return null
   if (!res.ok || !isValidManageResponse(payload?.action, data)) throw Error(data?.error || t('apiError'))
   return data
 }
@@ -67,25 +69,14 @@ export default {
     // The upstream subscriptions client owns the left-sidebar Subscriptions
     // main page; the bridge lets it read and flip per-provider visibility
     // through the Model Deck manage API without calling `fetch` itself.
-    let external = false
-    let subscriptionsBlocked = false
+    let conflictResponse = false
     const request = payload => manage(payload, t).catch(error => {
-      if (payload.action === 'subscription-provider-list') external = error.status === 'external-conflict'
+      if (error.status === 'external-conflict') conflictResponse = true
       throw error
     })
-    // Only newer hosts advertise the side-effect-free mode capability. Legacy
-    // mocks/DSH instances must go straight to the provider list flow.
-    const rpcCapabilities = ctx.get('connection')?.rpc?.capabilities
-    const supportsSubscriptionsMode = rpcCapabilities?.subscriptionsMode === true
     const modelDeck = createModelDeckBridge(request)
     const subscriptionsUi = mountSubscriptions(ctx, {
-      async getMode() {
-        if (!supportsSubscriptionsMode) return null
-        const state = await request({ action: 'subscriptions-mode' })
-        subscriptionsBlocked = state.mode !== 'embedded' || state.status === 'external-conflict'
-        external = ['external', 'conflict'].includes(state.mode) || state.status === 'external-conflict'
-        return state
-      },
+      getMode: () => request({ action: 'subscriptions-mode' }),
       loadSubscriptions: () => loadSubscriptions(),
       wrapBadge: (Component, state) => wrapBadge(Component, state, t),
       modelDeck,
@@ -122,8 +113,7 @@ export default {
     subscriptionsUi.ready.then(() => {
       if (disposed) return
       if (subscriptionsUi.getError()) {
-        // An explicit external owner must not register a competing local slot.
-        if (subscriptionsBlocked || external || /external-conflict|conflict|unavailable/i.test(subscriptionsUi.getError() || '')) return
+        if (conflictResponse) return
         const notice = t('externalConflict')
         track(ctx.slots.inject('conversation.composer.dock', () => ctx.slots.register({
           name: 'conversation.composer.dock', id: 'model-deck-local', locale: namespace,
