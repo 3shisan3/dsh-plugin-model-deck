@@ -1,0 +1,53 @@
+name: compatibility
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  core:
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 24]
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm ci --legacy-peer-deps --ignore-scripts
+      - name: Supply minimal host peers for mixed logic suites
+        run: >-
+          npm install --no-save --ignore-scripts --legacy-peer-deps
+          @deepseek-ai/cordis@4.2.0 @deepseek-ai/schemastery@3.20.0
+          @deepseek-ai/dsh-llm@0.2.3-alpha.4 @deepseek-ai/dsh-home-paths@0.2.3-alpha.4
+          @deepseek-ai/dsh-attachment@0.2.3-alpha.4 @deepseek-ai/dsh-tools@0.2.3-alpha.4
+          @deepseek-ai/dsh-web@0.2.3-alpha.4
+      - run: npm run compatibility
+      - run: npm run build
+      - name: Core discovery (checkout-only React and host cases unverified)
+        run: node --test
+      - name: Pack and verify actual tarball
+        shell: bash
+        run: |
+          tgz=$(npm pack --ignore-scripts --silent)
+          node scripts/verify-package.mjs "${{ github.workspace }}/$tgz"
+
+  dsh:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        dsh: ['0.2.3-alpha.4', '0.3.0-rc.4', latest, next]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --legacy-peer-deps --ignore-scripts
+      - name: Install published host tree without synthesizing a source checkout
+        run: npm install --no-save --ignore-scripts --legacy-peer-deps "@deepseek-ai/dsh@${{ matrix.dsh }}" semver@7
+      - run: node scripts/ci-dsh.mjs
+      - run: node scripts/no-cli-smoke.mjs
+      - if: failure()
+        run: echo "::error::DSH ${{ matrix.dsh }} unsupported or unverified; inspect failing step"

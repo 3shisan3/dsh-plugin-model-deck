@@ -61,20 +61,22 @@ export function registerAgy(ctx, llm, cli, native) {
   const life = new AbortController()
   const jobs = new Map(), receipts = new Map(), resetting = new Set()
   const claims = new WeakMap(), attempts = new WeakMap()
-  let catalog = { available: false, models: [] }, scan
+  let catalog = { available: false, models: [], platform: process.platform, arch: process.arch, cliVersion: null, sandbox: '--sandbox', reason: null }, scan
   const visibility = 'model-deck/agy-visibility'
   let hidden = new Set(), routes = new Map()
   const listed = id => catalog.available ? routes.get(id) : undefined
+  let scanned = false
+  const ensureScan = () => scanned ? scan : refresh()
   class Agy extends llm.LlmAdapter {
     providerInfo() { return { id: provider, name: 'Antigravity CLI' } }
     async listModels() {
-      if (!catalog.models.length) await scan
+      // DSH enumerates every adapter for global listings. Only expose cached rows.
       return catalog.available ? catalog.models.filter(m => !hidden.has(m.id)).map(({ id, label }) => ({
         provider, id, name: label, reasoning: listed(id).reasoning, inputModalities: ['text'], contextWindow: apiFallback,
       })) : []
     }
     async resolveModel(route, id) {
-      await scan
+      if (route === provider && valid(id)) await ensureScan()
       const row = listed(id)
       if (!row || route !== provider) throw new llm.LlmError('Antigravity 模型不可用，请刷新。', 'MODEL_NOT_FOUND')
       return { provider, id, name: row.label, reasoning: row.reasoning, inputModalities: ['text'], context: { contextWindow: apiFallback } }
@@ -85,9 +87,16 @@ export function registerAgy(ctx, llm, cli, native) {
   function refresh() {
     return scan ??= Promise.resolve().then(async () => {
       try {
+        if (!scanned) {
+          try {
+            const saved = (await ctx.credentials.readRecord(visibility))?.payload?.hidden
+            if (Array.isArray(saved)) hidden = new Set(saved.filter(valid))
+          } catch { /* optional visibility */ }
+          scanned = true
+        }
         const result = await (await load()).discoverAgy({ signal: life.signal })
         const identity = result.email || result.observed
-        const clear = result.signedOut || result.identityChanged || (identity && identity !== catalog.email)
+        const clear = result.reason === 'unavailable' || result.signedOut || result.identityChanged || (identity && identity !== catalog.email)
         const previous = clear ? { available: false, models: [] } : catalog
         const rows = (result.models ?? []).filter(m => valid(m?.id) && valid(m.label))
         const grouped = groupModels(rows)
@@ -95,6 +104,7 @@ export function registerAgy(ctx, llm, cli, native) {
         if (fresh) routes = grouped.routes
         else if (clear) routes = new Map()
         catalog = fresh ? { available: true, models: grouped.models } : { ...previous }
+        Object.assign(catalog, { platform: process.platform, arch: process.arch, cliVersion: result.cliVersion ?? result.version ?? null, sandbox: '--sandbox', reason: null })
         if (result.signedOut) catalog.reason = '未登录'
         else {
           for (const field of ['version', 'email', 'login', 'quota']) {
@@ -114,11 +124,11 @@ export function registerAgy(ctx, llm, cli, native) {
     try {
       const { action, sessionId, model } = payload ?? {}
       requireSafe(peer?.principal?.kind === 'owner' && method === 'agy', '需要宿主所有者权限。')
-      requireSafe(['status', 'refresh', 'reset', 'set-visibility'].includes(action) &&
+      requireSafe(['status', 'refresh', 'enable', 'reset', 'set-visibility'].includes(action) &&
         (sessionId === undefined || valid(sessionId)) && (model === undefined || valid(model)) &&
         Object.keys(payload).every(k => (action === 'set-visibility' && k === 'hidden') || ['action', 'sessionId', 'model'].includes(k)), '无效请求。')
       signal?.throwIfAborted()
-      await (action === 'refresh' ? refresh() : scan)
+      await (action === 'refresh' ? refresh() : action === 'enable' ? ensureScan() : scan)
       life.signal.throwIfAborted()
       if (action === 'set-visibility') {
         const ids = payload.hidden
@@ -166,17 +176,7 @@ export function registerAgy(ctx, llm, cli, native) {
     scan = Promise.resolve()
     return
   }
-  // Never launch a locally installed CLI in an offline node:test host fixture.
-  if (cli || !process.env.NODE_TEST_CONTEXT) {
-    scan = Promise.resolve().then(async () => {
-      try {
-        const saved = (await ctx.credentials.readRecord(visibility))?.payload?.hidden
-        if (Array.isArray(saved)) hidden = new Set(saved.filter(valid))
-      } catch { /* Visibility preferences must not disable discovery. */ }
-      scan = undefined
-      return refresh()
-    })
-  }
+  // Discovery is reserved for explicit activation or resuming an agy model.
 
   let bridge
   try { bridge = installBridge(ctx) } catch { /* optional tool registry unavailable */ }
@@ -270,6 +270,7 @@ export function registerAgy(ctx, llm, cli, native) {
     const [input] = inputs
     if (inputs.length === 1 && ownerInput(input) && decision.messages.some(m => ownerInput(m) &&
         m.id === input.id && m.source.rpcId === input.source.rpcId)) {
+      await ensureScan()
       claims.set(signal, { agent, session: agent.session, input, model: modelSelection.model, turn })
     } else return reject('来源校验失败：' + denied)
     return decision

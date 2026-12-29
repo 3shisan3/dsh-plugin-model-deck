@@ -118,6 +118,7 @@ test('fetchSessionSource reads routing and native status for Codex only and vali
   const result = await fetchSessionSource({ rpc, sessionId: 's', provider: 'codex', signal: controller.signal })
   assert.equal(result.data.pools[0].accountIds.length, 2)
   assert.equal(result.native.bound, true)
+  assert.equal(result.native.preflight, undefined)
   assert.deepEqual(calls.map(call => [call[0], call[1]]), [['/api', 'model-deck/routing'], ['/model-deck', 'native']])
   assert.ok(calls.every(call => call[3] === controller.signal))
 
@@ -134,5 +135,16 @@ test('fetchSessionSource reads routing and native status for Codex only and vali
     rpc: { call: async (channel) => channel === '/api' ? { ok: true, value: raw } : { ok: false } },
     sessionId: 's', provider: 'codex',
   }))
+  for (const ready of [false, true]) {
+    const preflight = { ready, sandbox: 'unknown' }
+    const snapshot = await fetchSessionSource({ sessionId: 's', provider: 'codex', rpc: {
+      call: async (channel, method, payload) => {
+        if (channel === '/api') return { ok: true, value: raw }
+        assert.equal(payload.action, 'status')
+        return { ok: true, value: { ...result.native, preflight } }
+      },
+    } })
+    assert.deepEqual(snapshot.native.preflight, preflight)
+  }
   await assert.rejects(fetchSessionSource({ rpc: null, sessionId: 's', provider: 'codex' }))
 })

@@ -206,7 +206,7 @@ export function SessionSourcePane({ sessionId, rpc, models, t, locked, dismiss, 
   }
 
   async function chooseNative() {
-    if (!state || !state.nativeAvailable || pendingRef.current || locked === true) return
+    if (!state || !state.nativeAvailable || blocked || pendingRef.current || locked === true) return
     const routeProvider = state.routeProvider
     const wasEnabled = loaded?.native?.enabled === true
     pendingRef.current = true
@@ -278,6 +278,8 @@ export function SessionSourcePane({ sessionId, rpc, models, t, locked, dismiss, 
   }
 
   const ready = status === 'ready' && state
+  const preflight = loaded?.native?.preflight
+  const blocked = preflight?.ready === false
   const modelLabel = modelLabelOf(model)
   const autoFocusKey = !ready ? null
     : state.selection === 'native' ? 'native'
@@ -333,11 +335,12 @@ export function SessionSourcePane({ sessionId, rpc, models, t, locked, dismiss, 
       })}
       {state.nativeAvailable && <button type="button" role="menuitemradio" className="mdk-source-option"
         data-source-option="native" aria-checked={state.selection === 'native'}
-        disabled={busy} autoFocus={autoFocusKey === 'native'} onClick={() => { void chooseNative() }}>
+        disabled={busy || blocked} autoFocus={autoFocusKey === 'native'} onClick={() => { void chooseNative() }}>
         <span className="mdk-source-check" aria-hidden="true">{state.selection === 'native' ? '✓' : ''}</span>
         <span className="mdk-source-option-copy">
           <span className="mdk-source-option-label">{t('sourceNative')}</span>
-          <span className="mdk-source-option-hint">{t('sourceNativeHint')}</span>
+          <span className="mdk-source-option-hint">{blocked ? t('sourceNativeBlocked') : preflight?.ready === true ? t('sourceNativeCandidate') : t('sourceNativeUnknown')}
+            {' '}{blocked && typeof preflight.reason === 'string' ? preflight.reason : t('sourceNativeHint')}</span>
         </span>
       </button>}
     </>}

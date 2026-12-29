@@ -11,6 +11,16 @@ Use custom APIs, subscriptions, or the local Antigravity CLI independently in De
 | Add an OpenAI-compatible API or a local model | **Sidebar → Subscriptions → Account management** (collapsible **Custom API** at bottom) |
 | Lock a session account or toggle Local Codex native chat (read-only) | **Main chat current model menu → Session source** (bottom row) |
 
+## Compatibility and verification scope
+
+- **Core**: Custom APIs, subscription pools and usage in DSH Web require no external model CLI.
+- **Optional**: Install and sign in to `agy` separately. It bypasses the subscription pool.
+- **Experimental**: Explicit delegation and read-only Codex native chat. The latter requires Windows x64, official npm CLI `0.179.0` and a ready elevated sandbox.
+
+**Conflict mode**: Occupied subscription routes disable the bundled subscription runtime without replacing routes or deleting API settings. Disable the conflicting plugin and reload.
+
+From source, `npm run compatibility` checks PATH, platform and `undici` resolution without executing CLIs or making network requests. JSON `unavailable` identifies unmet prerequisites (exit 0); `detected` does not verify login, version, sandbox or quota. CI targets Node 22/24 on Ubuntu, Windows and macOS. Host integration uses mock requests, not real inference or browser interaction.
+
 ## Install
 
 Add a [release package](https://github.com/3shisan3/dsh-plugin-model-deck/releases), repository URL, or local directory in the DSH Web plugin manager. Keep version checks enabled. Model Deck supports `>=0.2.3-alpha.4 <0.4.0`. Refresh the page after installation. Restart `dsh web` if host code changed.

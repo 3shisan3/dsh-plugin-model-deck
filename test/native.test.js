@@ -10,7 +10,9 @@ import { registerNative } from '../host/native.js'
 
 const owner = { principal: { kind: 'owner' } }
 const profile = 'model_deck_readonly'
-function fixture(t, mode = '', store = {}, mount) {
+const preflight = { ready: true, sandbox: 'unchecked' }
+const mockProbe = { inspect: () => preflight, verify: async () => {} }
+function fixture(t, mode = '', store = {}, mount, options = mockProbe) {
   const children = [], calls = []
   let handler, dispose, turn = 0
   const hooks = {}
@@ -40,7 +42,7 @@ function fixture(t, mode = '', store = {}, mount) {
       calls.push(req)
       const { id, method, params } = req
       const reply = result => write({ id, result })
-      if (method === 'initialize' && mode !== 'stall') reply({ userAgent: 'model-deck/0.179.0 (Windows)', platformOs: 'windows' })
+      if (method === 'initialize' && mode !== 'stall') reply({ userAgent: mode === 'protocol' ? 'unknown' : 'model-deck/0.179.0 (Windows)', platformOs: 'windows' })
       if (method === 'config/read') reply({ layers: [], config: {
         mcp_servers: mode === 'mcp' ? { external: true } : {}, features: { hooks: false, plugins: false, apps: false },
         windows: { sandbox: 'elevated' }, approval_policy: 'never', sandbox_mode: 'read-only', web_search: 'disabled',
@@ -65,7 +67,7 @@ function fixture(t, mode = '', store = {}, mount) {
   }
   if (mount) mount(scope, spawn)
   else {
-    registerNative({ inject: (_, fn) => fn(scope) }, request => request.loop, spawn)
+    registerNative({ inject: (_, fn) => fn(scope) }, request => request.loop, spawn, undefined, options)
     t.after(() => dispose())
   }
   const rpc = (action, sessionId = 'a', extra = {}, peer = owner) => handler('native',
@@ -90,7 +92,7 @@ function fixture(t, mode = '', store = {}, mount) {
 
 test('native: owner and provider required, old endpoints removed, no arbitrary inputs', async t => {
   const f = fixture(t)
-  assert.deepEqual(await f.status(), { running: false, enabled: false, bound: false, last: null })
+  assert.deepEqual(await f.status(), { running: false, enabled: false, bound: false, last: null, preflight })
   for (const extra of [{ cwd: '/' }, { command: 'test' }, { threadId: 'test' }, { text: 'x' }, { provider: 'grok' }, { enabled: 1 }]) {
     assert.equal((await f.rpc('set-mode', 'a', { enabled: true, ...extra })).ok, false)
   }
@@ -102,6 +104,15 @@ test('native: owner and provider required, old endpoints removed, no arbitrary i
   await f.enable()
   assert.equal((await f.chat({ text: 'x'.repeat(16001) })).at(-1).reason.kind, 'error')
   assert.equal(f.children.length, 0)
+})
+
+test('native: preflight is side-effect free and does not start a process', async t => {
+  const f = fixture(t)
+  const result = await f.rpc('preflight')
+  assert.equal(result.ok, true)
+  assert.equal(result.value.ready, true)
+  assert.equal(f.children.length, 0)
+  assert.equal((await f.status()).enabled, false)
 })
 
 test('native: an unverified owner turn must not send history to the pool when enabled', async t => {
@@ -190,7 +201,7 @@ test('native: persistent choice, legacy binding opt-in, no fallback, reset after
   const result = f.chat(); await tick(); f.children[0].complete(); await result; await f.dispose()
   assert.doesNotMatch(JSON.stringify(f.store), /hello|early/)
   const g = fixture(t, 'lost', f.store)
-  assert.deepEqual(await g.status(), { enabled: true, bound: true, running: false, last: null })
+  assert.deepEqual(await g.status(), { enabled: true, bound: true, running: false, last: null, preflight })
   const failed = await g.chat()
   assert.match(failed.at(-1).reason.failure.message, /恢复/)
   assert.doesNotMatch(JSON.stringify(failed), /PRIVATE|thread-1/)
@@ -403,7 +414,7 @@ test('DSH: real agent pre-step → prepared llm/stream → two native turns, tog
     for (const name of ['sessions', 'credentials', 'connection', 'workingDirectory']) {
       ctx.reflect.provide(name, scope[name])
     }
-    registerNative(ctx, isAgentLoopRequest, spawn)
+    registerNative(ctx, isAgentLoopRequest, spawn, undefined, mockProbe)
   })
   await tick()
   const agent = { session: f.sessions.get('a') }
@@ -447,4 +458,15 @@ test('DSH: real agent pre-step → prepared llm/stream → two native turns, tog
   assert.deepEqual(f.calls.filter(c => c.method === 'turn/start').map(c => c.params.input),
     ['first', 'second', 'again'].map(text => [{ type: 'text', text, text_elements: [] }]))
   assert.doesNotMatch(JSON.stringify(f.calls), /PRIVATE/)
+})
+test('native: invalid probe requests and failed enable never write', async t => {
+  for (const mode of ['missing', 'unsafe', 'mcp', 'protocol']) {
+    const f = fixture(t, mode, {}, undefined, { inspect: () => ({ ready: mode !== 'missing' }) })
+    assert.equal((await f.rpc('preflight', 'a', { enabled: true })).ok, false)
+    assert.equal((await f.enable('a')).ok, false)
+    assert.deepEqual(f.store, {})
+    assert.ok(!f.calls.some(x => /^(thread|turn)/.test(x.method)))
+    await f.chat()
+    assert.equal((await f.status()).last.kind, 'dsh')
+  }
 })

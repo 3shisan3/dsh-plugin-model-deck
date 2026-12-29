@@ -50,7 +50,8 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "test": "node --test",
-    "integration": "node scripts/integration.mjs"
+    "integration": "node scripts/integration.mjs",
+    "compatibility": "node scripts/compatibility-check.mjs"
   },
   "dependencies": {
     "undici": "^7.0.0"

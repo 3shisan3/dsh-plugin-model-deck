@@ -1,0 +1,20 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import zlib from 'node:zlib';
+import { spawnSync } from 'node:child_process';
+const s = path.resolve('scripts/verify-package.mjs');
+test('rejects bad gzip', () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'v-')); const p = path.join(d, 'x.tgz'); fs.writeFileSync(p, 'bad'); assert.notEqual(spawnSync(process.execPath, [s, p]).status, 0); });
+test('validates synthetic tar from staging directory using package root', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'v-root-')); const staging = path.join(root, 'staging'); fs.mkdirSync(staging);
+  fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'synthetic-package', version: '1.0.0', files: ['cordis.patch.yml', 'README.md', 'LICENSE'] })); fs.writeFileSync(path.join(root, 'cordis.patch.yml'), 'ok');
+  fs.writeFileSync(path.join(root, 'README.md'), '# Synthetic package\n'); fs.writeFileSync(path.join(root, 'LICENSE'), 'MIT\n');
+  fs.writeFileSync(path.join(root, 'package-lock.json'), JSON.stringify({ name: 'synthetic-package', version: '1.0.0', lockfileVersion: 3, requires: true, packages: { '': { name: 'synthetic-package', version: '1.0.0' } } }));
+  const blocks = [];
+  const add = (name, content) => { const h = Buffer.alloc(512); h.write(name); h.write((Buffer.byteLength(content)).toString(8).padStart(11, '0') + '\0', 124); h[156] = 48; h.write('0000000\0', 100); const body = Buffer.from(content); blocks.push(h, body, Buffer.alloc((512 - body.length % 512) % 512)); };
+  add('package/package.json', JSON.stringify({ name: 'synthetic-package', version: '1.0.0' })); add('package/cordis.patch.yml', 'ok');
+  blocks.push(Buffer.alloc(1024)); fs.writeFileSync(path.join(staging, 'pkg.tgz'), zlib.gzipSync(Buffer.concat(blocks)));
+  const run = spawnSync(process.execPath, [s, path.join(staging, 'pkg.tgz')], { encoding: 'utf8' }); assert.equal(run.status, 0, run.stderr);
+});

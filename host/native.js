@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { isAbsolute } from 'node:path'
-import { NativeError, requireSafe, launch } from './native-rpc.js'
+import { NativeError, requireSafe, launch, preflight } from './native-rpc.js'
+import { probe } from './native-turn.js'
 import { createReceipts, interceptChat, mainSession, promptText, startJob } from './native-chat.js'
 
 const endpoint = 'native'
@@ -26,9 +27,10 @@ function decode(row) {
   return { ...row, enabled: row.enabled === true }
 }
 
-export function registerNative(ctx, isLoop, spawn = launch, mount) {
+export function registerNative(ctx, isLoop, spawn = launch, mount, { inspect = preflight, verify = probe } = {}) {
   ctx.inject(['connection', 'sessions', 'workingDirectory'], scope => {
     if (!scope.connection?.rpc?.handle || !scope.sessions || !scope.workingDirectory) return
+    const lifetime = new AbortController()
     const jobs = new Map()
     const attempts = new WeakMap()
     const receipts = createReceipts()
@@ -72,7 +74,7 @@ export function registerNative(ctx, isLoop, spawn = launch, mount) {
     async function processAction({ sessionId, action, enabled }, signal) {
       const session = scope.sessions.get(sessionId)
       requireSafe(mainSession(session) && session.id === sessionId, '请先打开当前主会话。')
-      const { state, save, directory } = await access(session, signal)
+      const { state, save, cwd, directory } = await access(session, signal)
       const running = jobs.has(sessionId)
       if (action === 'status' && state.enabled) {
         requireSafe(typeof isLoop === 'function', '当前 DSH 不支持原生主聊天，请升级。')
@@ -84,12 +86,15 @@ export function registerNative(ctx, isLoop, spawn = launch, mount) {
           if (enabled) {
             requireSafe(typeof isLoop === 'function', '当前 DSH 不支持原生主聊天，请升级。')
             requireSafe(!state.directory || state.directory === directory, moved)
+            const info = inspect(cwd)
+            requireSafe(directory && info.ready, info.reason)
+            await verify(cwd, spawn, AbortSignal.any([lifetime.signal, signal].filter(Boolean)))
           }
           await save(enabled, state.threadId, state.directory ?? directory)
         }
       }
       return { enabled: state.enabled, bound: !!state.threadId, running,
-        ...(action === 'status' ? { last: receipts.get(sessionId) } : {}) }
+        ...(action === 'status' ? { last: receipts.get(sessionId), preflight: inspect(cwd) } : {}) }
     }
 
     async function admit({ session, message, turn, verified }, signal) {
@@ -117,9 +122,14 @@ export function registerNative(ctx, isLoop, spawn = launch, mount) {
         requireSafe(!closed && method === endpoint && peer?.principal?.kind === 'owner', '需要宿主所有者权限。')
         const { sessionId, action, provider, enabled } = payload ?? {}
         requireSafe(typeof sessionId === 'string' && sessionId.length > 0 && sessionId.length <= 256 &&
-          provider === 'codex' && ['status', 'set-mode', 'reset'].includes(action) &&
+          provider === 'codex' && ['status', 'set-mode', 'reset', 'preflight'].includes(action) &&
           (action !== 'set-mode' || typeof enabled === 'boolean') && Object.keys(payload).every(k =>
-            ['sessionId', 'provider', 'action'].includes(k) || action === 'set-mode' && k === 'enabled'), '无效原生请求。')
+          ['sessionId', 'provider', 'action'].includes(k) || action === 'set-mode' && k === 'enabled'), '无效原生请求。')
+        if (action === 'preflight') {
+          const session = scope.sessions.get(sessionId)
+          requireSafe(mainSession(session) && session.id === sessionId, '请先打开当前主会话。')
+          return { ok: true, value: inspect(scope.workingDirectory.get(session)) }
+        }
         return { ok: true, value: await serialize(() => processAction(payload, signal)) }
       } catch (e) {
         const message = e instanceof NativeError ? e.message : '原生请求失败，请检查会话和线程存储。'
@@ -137,6 +147,7 @@ export function registerNative(ctx, isLoop, spawn = launch, mount) {
     else scope.connection.rpc.handle('/model-deck', handle)
     scope.effect(() => async () => {
       closed = true
+      lifetime.abort()
       for (const job of jobs.values()) job.stop(true)
       await queue
       await Promise.all([...jobs.values()].map(job => job.done))
