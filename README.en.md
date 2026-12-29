@@ -2,7 +2,7 @@
 
 [简体中文](README.md) · English
 
-Use custom APIs, subscriptions, or the local Antigravity CLI independently in DeepSeek Harness Web.
+Use custom APIs, subscriptions, or the local Antigravity CLI independently in DeepSeek Harness Web, with a stable core, optional adapters, and experimental features clearly separated.
 
 | What you want to do | Where to go |
 | --- | --- |
@@ -14,8 +14,8 @@ Use custom APIs, subscriptions, or the local Antigravity CLI independently in De
 ## Compatibility and verification scope
 
 - **Core**: Custom APIs, subscription pools and usage in DSH Web require no external model CLI.
-- **Optional**: Install and sign in to `agy` separately. It bypasses the subscription pool.
-- **Experimental**: Explicit delegation and read-only Codex native chat. The latter requires Windows x64, official npm CLI `0.179.0` and a ready elevated sandbox.
+- **Optional adapter**: Install and sign in to `agy` separately; start it on demand only when selecting a `deck-agy` model. It bypasses the subscription pool.
+- **Experimental**: Explicit delegation and read-only Codex native chat. The latter requires Windows x64, official npm CLI `0.179.0` and a ready elevated sandbox, with no unsandboxed fallback.
 
 **Conflict mode**: Occupied subscription routes disable the bundled subscription runtime without replacing routes or deleting API settings. Disable the conflicting plugin and reload.
 
@@ -48,7 +48,7 @@ Supported providers: Codex, Claude, Grok, GitHub Copilot, and Google AI Ultra.
 2. Turn on **Show in model selector**, then choose the model in chat.
 3. Check your quota on the usage dashboard or beside the chat input. Use the gear in the upper right to change preferences.
 
-## 0.6.1 · Local Antigravity CLI (`deck-agy`)
+## 0.7.0 · Local Antigravity CLI (`deck-agy`)
 
 **Discovery and probes**
 

@@ -1,4 +1,4 @@
-// Built from ui/main.jsx · Model Deck MIT-NC (custom non-commercial; bundled subscriptions remain MIT)
+// Built from ui/main.jsx · Model Deck 0.7.0 MIT-NC (custom non-commercial; bundled subscriptions remain MIT)
 window.__ModuleLoader__.load({id: "dsh-plugin-model-deck", factory(require) {
 const loadSubscriptions = () => { const module = {exports:{}}; const exports = module.exports;
 var __create = Object.create;
