@@ -1,5 +1,5 @@
 import { normalize } from 'node:path'
-import { NativeError, permissions, requireSafe, transport } from './native-rpc.js'
+import { NativeError, cliVersion, permissions, requireSafe, transport } from './native-rpc.js'
 
 const same = (a, b) => typeof a === 'string' && normalize(a).toLowerCase() === normalize(b).toLowerCase()
 const validId = value => typeof value === 'string' && /^[a-z0-9_-]{1,128}$/i.test(value)
@@ -7,9 +7,9 @@ const resumeError = '恢复原生线程失败。请检查 Codex 登录和线程�
 
 async function handshake(rpc, cwd) {
   const hello = await rpc.call('initialize', {
-    clientInfo: { name: 'model-deck', version: '0.6.1' }, capabilities: { experimentalApi: true },
+    clientInfo: { name: 'model-deck', version: '0.7.0' }, capabilities: { experimentalApi: true },
   })
-  requireSafe(hello.platformOs === 'windows' && hello.userAgent?.startsWith('model-deck/0.179.0 '),
+  requireSafe(hello.platformOs === 'windows' && hello.userAgent?.startsWith(`model-deck/${cliVersion} `),
     '仅验证过 Windows Codex 0.179.0，拒绝未知沙箱协议。')
   rpc.initialized()
   const { config, layers } = await rpc.call('config/read', { cwd, includeLayers: true })
@@ -30,6 +30,18 @@ async function handshake(rpc, cwd) {
   const ready = await rpc.call('windowsSandbox/readiness')
   requireSafe(config.windows?.sandbox === 'elevated' && ready.status === 'ready',
     '需要已配置并就绪的 Codex Windows elevated 沙箱；不会自动安装、提权或降级。')
+}
+
+export async function probe(cwd, spawn, signal) {
+  const deadline = AbortSignal.any([signal, AbortSignal.timeout(10000)])
+  deadline.throwIfAborted()
+  const rpc = transport(spawn(cwd), () => {}, deadline)
+  try { await handshake(rpc, cwd) }
+  catch (error) {
+    if (error instanceof NativeError) throw error
+    throw new NativeError('Codex 只读握手失败、超时或已取消。')
+  } finally { await rpc.close() }
+  deadline.throwIfAborted()
 }
 
 async function thread(rpc, cwd, previous) {

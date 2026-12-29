@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import { realpathSync, statSync } from 'node:fs'
+import { realpathSync, statSync, readFileSync } from 'node:fs'
 import { dirname, join, normalize, relative, isAbsolute, sep } from 'node:path'
 
 export class NativeError extends Error {}
@@ -29,22 +29,45 @@ function outside(root, path) {
   return isAbsolute(rel) || rel === '..' || rel.startsWith('..' + sep)
 }
 
+export const cliVersion = '0.179.0'
+const local = path => typeof path === 'string' && /^[a-z]:[\\/]/i.test(path)
+function resolveInstall(cwd) {
+  const { APPDATA, SystemRoot, USERPROFILE, ProgramFiles } = process.env
+  requireSafe(process.platform === 'win32' && process.arch === 'x64', '仅支持 Windows x64。')
+  requireSafe([APPDATA, SystemRoot, USERPROFILE, cwd].every(local), '缺少本机环境或工作目录。')
+  function exact(path, directory = false) {
+    const real = realpathSync.native(path)
+    const stat = statSync(real)
+    requireSafe(local(real) && normalize(path).toLowerCase() === real.toLowerCase() &&
+      (directory ? stat.isDirectory() : stat.isFile() && stat.size > 0))
+    return real
+  }
+  const root = exact(cwd, true)
+  const system = exact(join(SystemRoot, 'System32'), true)
+  const shell = exact(join(system, 'WindowsPowerShell/v1.0'), true)
+  const home = exact(process.env.CODEX_HOME || join(USERPROFILE, '.codex'), true)
+  requireSafe([system, shell, home].every(path => outside(root, path)) && outside(home, root), '工作区与系统或数据目录重叠。')
+  const prefixes = [join(APPDATA, 'npm'), dirname(process.execPath)]
+  if (local(ProgramFiles)) prefixes.push(join(ProgramFiles, 'nodejs'))
+  for (const prefix of new Set(prefixes)) {
+    try {
+      const pkg = join(prefix, 'node_modules/@openai/codex')
+      const vendor = join(pkg, 'node_modules/@openai/codex-win32-x64')
+      if (!outside(root, pkg) || !outside(pkg, root)) continue
+      const metadata = dir => JSON.parse(readFileSync(exact(join(dir, 'package.json')), 'utf8'))
+      const main = metadata(pkg), binary = metadata(vendor)
+      if (main.name !== '@openai/codex' || main.version !== cliVersion || binary.name !== main.name ||
+        binary.version !== cliVersion + '-win32-x64' ||
+        main.optionalDependencies?.['@openai/codex-win32-x64'] !== 'npm:@openai/codex@' + binary.version) continue
+      const exe = exact(join(vendor, 'vendor/x86_64-pc-windows-msvc/bin/codex.exe'))
+      return { exe, system, shell }
+    } catch { /* Only fixed global npm layouts are candidates. */ }
+  }
+  throw new NativeError('未找到可信的官方 npm Codex 0.179.0 安装。')
+}
+
 export function launch(cwd) {
-  const { APPDATA, SystemRoot, USERPROFILE } = process.env
-  requireSafe(process.platform === 'win32' && process.arch === 'x64' &&
-    [APPDATA, SystemRoot, USERPROFILE, cwd].every(path => /^[a-z]:[\\/]/i.test(path)),
-  '原生模式需要 Windows x64、官方 npm Codex 0.179.0 和本机工作目录。')
-  const file = join(APPDATA, 'npm/node_modules/@openai/codex/node_modules/@openai',
-    'codex-win32-x64/vendor/x86_64-pc-windows-msvc/bin/codex.exe')
-  let exe
-  try { exe = realpathSync.native(file) } catch { throw new NativeError('未找到官方 npm Codex 可执行文件。') }
-  const root = realpathSync.native(cwd)
-  const system = join(SystemRoot, 'System32')
-  const shell = join(system, 'WindowsPowerShell/v1.0')
-  const home = process.env.CODEX_HOME || join(USERPROFILE, '.codex')
-  requireSafe(normalize(file).toLowerCase() === exe.toLowerCase() && statSync(root).isDirectory() &&
-    /^[a-z]:[\\/]/i.test(home) && [exe, system, shell, home].every(path => outside(root, realpathSync.native(path))) &&
-    outside(realpathSync.native(home), root), '工作区与 Codex 安装、数据或系统目录重叠，或本机 Codex 尚未初始化。')
+  const { exe, system, shell } = resolveInstall(cwd)
   // Never search process.cwd(), workspace PATH, npm shims or shell associations.
   const env = { PATH: [system, shell].join(';'), NoDefaultCurrentDirectoryInExePath: '1' }
   for (const key of ['SystemRoot', 'WINDIR', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'TEMP', 'TMP', 'CODEX_HOME', 'USERNAME', 'USERDOMAIN', 'ProgramData', 'ProgramFiles']) {
@@ -53,6 +76,18 @@ export function launch(cwd) {
   return spawn(exe, ['app-server', '--stdio', ...settings.flatMap(value => ['-c', value])], {
     env, cwd: dirname(exe), shell: false, windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'],
   })
+}
+
+// Side-effect-free capability probe; it never starts Codex or reads config.
+export function preflight(cwd) {
+  const base = { platform: process.platform === 'win32' ? 'windows' : process.platform, arch: process.arch, sandbox: 'unchecked' }
+  try {
+    resolveInstall(cwd)
+    return { ...base, ready: true, cliVersion }
+  } catch (error) {
+    return { ...base, ready: false, code: 'native_unavailable',
+      reason: error instanceof NativeError ? error.message : '本机目录或 Codex 环境不可用。' }
+  }
 }
 
 function deny(id, method) {

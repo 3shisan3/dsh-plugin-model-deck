@@ -45,7 +45,7 @@ class Deck extends LlmAdapter {
   }
 }
 
-export async function apply(ctx) {
+export async function apply(ctx, config = {}) {
   const deck = new Deck()
   let registration
   ctx.effect(()=>()=>deck.controller.abort())
@@ -59,7 +59,7 @@ export async function apply(ctx) {
     } catch (error) { deck.routes=prev; throw error }
     for (const id of new Set([...prev.keys(),...deck.routes.keys()])) ctx.emit('llm/models-updated',id)
   }
-  const subscriptions = await installSubscriptions(ctx)
+  const subscriptions = await installSubscriptions(ctx, undefined, config.subscriptionsMode)
   const { mode } = await subscriptions({ action: 'subscriptions-mode' })
   let native
   if (mode === 'embedded') registerNative(ctx, loopCheck(ctx, llm), undefined, (scope, handle) => {

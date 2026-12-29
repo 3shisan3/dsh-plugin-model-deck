@@ -2,7 +2,7 @@
 
 [简体中文](README.md) · English
 
-Use custom APIs, subscriptions, or the local Antigravity CLI independently in DeepSeek Harness Web.
+Use custom APIs, subscriptions, or the local Antigravity CLI independently in DeepSeek Harness Web, with a stable core, optional adapters, and experimental features clearly separated.
 
 | What you want to do | Where to go |
 | --- | --- |
@@ -11,11 +11,21 @@ Use custom APIs, subscriptions, or the local Antigravity CLI independently in De
 | Add an OpenAI-compatible API or a local model | **Sidebar → Subscriptions → Account management** (collapsible **Custom API** at bottom) |
 | Lock a session account or toggle Local Codex native chat (read-only) | **Main chat current model menu → Session source** (bottom row) |
 
+## Compatibility and verification scope
+
+- **Core**: Custom APIs, subscription pools and usage in DSH Web require no external model CLI.
+- **Optional adapter**: Install and sign in to `agy` separately; start it on demand for discovery or chat. It bypasses the subscription pool.
+- **Experimental**: Explicit delegation and read-only Codex native chat. The latter requires Windows x64, official npm CLI `0.179.0` and a ready elevated sandbox, with no unsandboxed fallback.
+
+**Conflict mode**: Occupied subscription routes disable the bundled subscription runtime without replacing routes or deleting API settings. Disable the conflicting plugin and reload.
+
+From source, `npm run compatibility` checks PATH, platform and `undici` resolution without executing CLIs or making network requests. JSON `unavailable` identifies unmet prerequisites (exit 0); `detected` does not verify login, version, sandbox or quota. No CI workflow is deployed. Mock tests do not establish real inference, browser behavior or compatibility on untested platforms.
+
 ## Install
 
-Add a [release package](https://github.com/3shisan3/dsh-plugin-model-deck/releases), repository URL, or local directory in the DSH Web plugin manager. Keep version checks enabled. Model Deck supports `>=0.2.3-alpha.4 <0.4.0`. Refresh the page after installation. Restart `dsh web` if host code changed.
+Prefer a [release package](https://github.com/3shisan3/dsh-plugin-model-deck/releases) in the DSH Web plugin manager. Keep version checks enabled. Declared DSH range: `>=0.2.3-alpha.4 <0.4.0`. Check activation and restart only if requested.
 
-- Already using `dsh-plugin-subscriptions`? Disable it before reloading Model Deck, which includes the subscription runtime.
+- To coexist, set `config: { subscriptionsMode: external }` on the `model-deck` row. The external plugin manages subscriptions. Default `auto` loads bundled subscriptions on free routes; `embedded` cannot override occupied routes either. For manual takeover, disable the external plugin, select `auto` or `embedded`, then reload Model Deck.
 - Linking a source directory with `link:`? Run `npm install --omit=dev` there first to install `undici`. The repository includes a prebuilt [client.js](client.js).
 
 ## Connect an API
@@ -38,7 +48,7 @@ Supported providers: Codex, Claude, Grok, GitHub Copilot, and Google AI Ultra.
 2. Turn on **Show in model selector**, then choose the model in chat.
 3. Check your quota on the usage dashboard or beside the chat input. Use the gear in the upper right to change preferences.
 
-## 0.6.1 · Local Antigravity CLI (`deck-agy`)
+## 0.7.0 · Local Antigravity CLI (`deck-agy`)
 
 **Discovery and probes**
 
@@ -53,7 +63,7 @@ Main chat treats short messages as text and stops on tool requests without grant
 **Check quota:** Open **Subscriptions → Account management → Antigravity CLI** for remaining quota and reset times by model group. Providers are stacked vertically. Drag the handles to reorder them in this browser. Expand the Antigravity account row for details; missing values are unknown.
 
 1. Sign in to `agy` on the DSH host before starting DSH. This independent channel uses the CLI’s default login, not the subscription pool or Google AI Ultra.
-2. In Account management, click **Manage** at the top right of the Antigravity CLI card to search and choose which models to show. Each model appears once in the main chat picker; use the reasoning effort menu to select a supported level. Status uses cached discovery results. Refresh to discover models again after changing the CLI or login.
+2. Open the separate **Model Deck** management entry in the chat bar. Under Account management, manually refresh Antigravity CLI first, then click **Manage** at the top right of the Antigravity CLI card to search and choose which models to show. Each model appears once in the main chat picker; use the reasoning effort menu to select a supported level. Status uses cached discovery results. Refresh to discover models again after changing the CLI or login.
 3. Continue with the same DSH session and model. To start fresh, stop the current request and reset that pair’s binding. Reset does not erase CLI or provider history.
 
 **Before sending:** A listed model proves neither paid access nor availability. The CLI may send your input to an external service and consume quota or incur charges. Token and cost savings are not guaranteed. Send only authorized content. Only direct plain text from the main chat is supported. DSH history is not imported. Workspace tool requests follow session policy. Check the chat status bar for progress and tool counts.

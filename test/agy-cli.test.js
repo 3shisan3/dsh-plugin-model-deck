@@ -27,6 +27,31 @@ function fake(t, reply, exitCode = 0) {
   })
 }
 
+import { registerAgy } from '../host/agy-host.js'
+
+test('subscription-only native RPC, status and global listing never spawn before refresh', async t => {
+  let adapter, rpc
+  fake(t, () => 'unsupported')
+  registerAgy({ connection: { rpc: { handle(_, fn) { rpc = fn } } },
+    llm: { registerAdapter(_, value) { adapter = value } }, on() {}, effect() {}, emit() {},
+  }, { LlmAdapter: class {} }, { discoverAgy }, () => 'native')
+  const request = action => rpc('agy', { action }, null, { principal: { kind: 'owner' } })
+  assert.equal(await rpc('native', { action: 'status' }), 'native')
+  await request('status')
+  assert.deepEqual(await adapter.listModels('deck-agy'), [])
+  assert.equal(cp.spawn.mock.callCount(), 0)
+  assert.equal((await request('refresh')).value.reason, 'unsupported')
+  assert.equal(cp.spawn.mock.callCount(), 1)
+})
+
+test('missing CLI is unavailable without spawning', async t => {
+  t.mock.method(fs, 'realpathSync', () => { throw Error() })
+  const spawn = t.mock.method(cp, 'spawn', () => { throw Error() })
+  assert.deepEqual(await discoverAgy(), { platform: process.platform, arch: process.arch,
+    cliVersion: null, sandbox: '--sandbox', available: false, models: [], reason: 'unavailable' })
+  assert.equal(spawn.mock.callCount(), 0)
+})
+
 test('discovery excludes account details', async t => {
   const buckets = [{ window: 'weekly', remaining_fraction: 0.75 }]
   fake(t, ([cmd]) => ({ login: 'Signed in as demo@example.test (Test Mode).', '--version': '1.6.4', models: 'test-model\tTest', usage: JSON.stringify({
@@ -230,7 +255,7 @@ test('probe suggestion only for available exact IDs', async t => {
   for (const delegationTargets of [['codex','PRIVATE','codex'], ['PRIVATE'], 'codex', ['builtin']]) {
     await runAgyTurn({ model, prompt, delegationTargets, history: 'PRIVATE' })
     const text = requests.at(-1).params.prompt[0].text
-    assert.equal(requests.at(-5).params.clientInfo.version, '0.6.1')
+    assert.equal(requests.at(-5).params.clientInfo.version, '0.7.0')
     assert.doesNotMatch(text, /PRIVATE/)
     assert.match(text, /不得捏造任何 DSH 回执/)
     if (!Array.isArray(delegationTargets) || delegationTargets[0] === 'PRIVATE') assert.doesNotMatch(text, /dsh-probe/)

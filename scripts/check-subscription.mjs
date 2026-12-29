@@ -127,14 +127,20 @@ function reply(tool){
   const tokens={session:async()=>session,peek:async()=>session,hasSession:async()=>true,
     defaultAccount:async()=>session.accountId,list:async()=>[{key:session.accountId}]}
   const external=new CodexAdapter({tokens,models:[{id:model}],discovery:false})
+  const passive=await installSubscriptions(ctx,assert.fail,'external')
+  const routes=async()=> (await passive({action:'subscriptions-mode'})).providers
+  assert.deepEqual(await routes(),[])
   ctx.llm.registerAdapter(['codex'],external)
+  assert.deepEqual(await routes(),['codex'])
+  const forced=await installSubscriptions(ctx,assert.fail,'embedded')
+  assert.equal((await forced({action:'subscriptions-mode'})).status,'external-conflict')
   let applyCalled=false
   const manage=await installSubscriptions(ctx,()=>{applyCalled=true})
   const modeRes=await manage({action:'subscriptions-mode'})
   assert.equal(applyCalled,false)
   assert.equal(modeRes.mode,'conflict')
   assert.equal(modeRes.conflict,true)
-  assert.match(modeRes.error,/检测到其他插件占用订阅路由（codex），请停用 dsh-plugin-subscriptions 后重载 Model Deck/)
+  assert.match(modeRes.error,/检测到其他插件占用订阅路由（codex），请使用现有独立入口/)
   await assert.rejects(manage({action:'subscription-provider-list'}),/检测到其他插件占用订阅路由（codex）/)
   assert.deepEqual(ctx.llm.listProviders().map(p=>p.id),['codex'])
   await ctx.fiber.dispose()

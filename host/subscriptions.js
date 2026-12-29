@@ -6,8 +6,9 @@ const alias = 'deck-codex'
 const key = id => `model-deck/${id}-visibility`
 const providerVisibilityKey = 'model-deck/provider-visibility'
 const normalizeProvider = id => id === alias ? 'codex' : id
-const conflictMessage = taken => `检测到其他插件占用订阅路由（${taken.join('、')}），请停用 dsh-plugin-subscriptions 后重载 Model Deck。`
-const authConflictMessage = detail => `检测到其他插件占用订阅认证路由（${detail}），请停用 dsh-plugin-subscriptions 后重载 Model Deck。`
+const conflictHint = '请使用现有独立入口。仅当确认由独立订阅插件占用且希望改用内置订阅时，请停用 dsh-plugin-subscriptions 后重载 Model Deck。'
+const conflictMessage = taken => `检测到其他插件占用订阅路由（${taken.join('、')}），${conflictHint}`
+const authConflictMessage = detail => `检测到其他插件占用订阅认证路由（${detail}），${conflictHint}`
 
 // Bind directly to the account-aware adapter. Never dispatch via a second LLM call.
 class Route extends LlmAdapter {
@@ -104,22 +105,23 @@ async function listManageModels(provider, adapter) {
   }))
 }
 
-export async function installSubscriptions(ctx, upstreamApply) {
+export async function installSubscriptions(ctx, upstreamApply, subscriptionsMode = 'auto') {
+  if (!['auto','external','embedded'].includes(subscriptionsMode)) throw new InputError('无效 subscriptionsMode')
+  const external = subscriptionsMode === 'external'
   const llm = ctx.llm
   const hidden = new Map()
   for (const id of ids) {
-    const saved = (await ctx.credentials.readRecord(key(id)))?.payload?.hidden
+    const saved = !external && (await ctx.credentials.readRecord(key(id)))?.payload?.hidden
     hidden.set(id,new Set(Array.isArray(saved) ? saved.filter(v=>typeof v==='string') : []))
   }
-  const savedHiddenProviders = (await ctx.credentials.readRecord(providerVisibilityKey))?.payload?.hidden
+  const savedHiddenProviders = !external && (await ctx.credentials.readRecord(providerVisibilityKey))?.payload?.hidden
   const hiddenProviders = new Set(
     Array.isArray(savedHiddenProviders)
       ? savedHiddenProviders.filter(v => typeof v === 'string').map(normalizeProvider).filter(v => ids.includes(v))
       : [],
   )
 
-  // Single mode: the plugin always owns the subscription routes through its bundled runtime.
-  // There is no external/coexistence branch and no runtime mode switch.
+
   let disposed = false
   let loaded = false
   let loading = null
@@ -428,23 +430,27 @@ export async function installSubscriptions(ctx, upstreamApply) {
     return loading
   }
 
-  const taken = occupied()
-  if (taken.length > 0) {
+  const taken = external ? [] : occupied()
+  if (external) {
+    loadError = '外部订阅模式，请在独立入口管理账号和模型。'
+  } else if (taken.length > 0) {
     conflict = conflictMessage(taken)
     ctx.logger?.warn?.(`model-deck: ${conflict}`)
   } else {
     await loadEmbedded()
   }
 
-  const currentMode = () => (loaded ? 'embedded' : (conflict ? 'conflict' : 'unavailable'))
+  const currentMode = () => external ? 'external' : (loaded ? 'embedded' : (conflict ? 'conflict' : 'unavailable'))
 
   return async cmd => {
     if (cmd.action === 'subscriptions-mode') {
+      if (external) return { mode: 'external', providers: occupied() }
       if (loaded) return { mode: 'embedded' }
-      if (conflict) return { mode: 'conflict', conflict: true, error: conflict }
+      if (conflict) return { mode: 'conflict', status: 'external-conflict', conflict: true, error: conflict }
       return { mode: 'unavailable', error: loadError || authRouteError || '内置订阅暂不可用，请重载 Model Deck。' }
     }
     if (cmd.action === 'subscription-provider-list') {
+      if (conflict) throw new InputError(`[external-conflict] ${conflict}`)
       if (!loaded) throw new InputError(conflict || loadError || authRouteError || '内置订阅暂不可用，请重载 Model Deck。')
       return { providers: ids.map(provider => ({ provider, hidden: hiddenProviders.has(provider) })) }
     }
@@ -491,7 +497,7 @@ export async function installSubscriptions(ctx, upstreamApply) {
       if (provider === 'codex' && aliasHandle) ctx.emit?.('llm/models-updated',alias)
     }
     const mode = currentMode()
-    const subscription = {provider,models,hidden:[...set],editable,...(error ? {error} : {})}
+    const subscription = {provider,models,hidden:[...set],editable,...(error ? {error} : {}),...(conflict ? {status: 'external-conflict'} : {})}
     if (cmd.action === 'subscription-refresh' || cmd.action === 'codex-refresh') {
       subscription.visibleCount = hiddenProviders.has(provider) ? 0 : models.filter(m => !set.has(m.id)).length
       if (editable && !error) ctx.emit?.('llm/models-updated', provider)

@@ -63,8 +63,10 @@ export async function fetchSessionSource({ rpc, sessionId, provider, signal }) {
   const routingRequest = Promise.resolve().then(() =>
     rpc.call('/api', 'model-deck/routing', { sessionId }, signal))
   const nativeRequest = provider === 'codex'
-    ? Promise.resolve().then(() => rpc.call('/model-deck', 'native',
-      { sessionId, provider: 'codex', action: 'status' }, signal))
+    ? Promise.resolve().then(async () => {
+      const status = await rpc.call('/model-deck', 'native', { sessionId, provider: 'codex', action: 'status' }, signal)
+      return { status }
+    })
     : Promise.resolve(null)
   const [routingResult, nativeResult] = await Promise.all([routingRequest, nativeRequest])
   if (signal?.aborted) throw new Error('Session source unavailable')
@@ -72,8 +74,11 @@ export async function fetchSessionSource({ rpc, sessionId, provider, signal }) {
   const data = scopedRouting(routingResult.value, sessionId)
   let native = null
   if (provider === 'codex') {
-    if (nativeResult?.ok !== true) throw new Error(nativeResult?.error?.message || 'Native unavailable')
-    native = normalizeNativeSnapshot(nativeResult.value, sessionId)
+    if (nativeResult.status?.ok !== true) throw new Error(nativeResult.status?.error?.message || 'Native unavailable')
+    native = normalizeNativeSnapshot(nativeResult.status.value, sessionId)
+    if (nativeResult.status.value?.preflight && typeof nativeResult.status.value.preflight === 'object') {
+      native.preflight = nativeResult.status.value.preflight
+    }
   }
   return { data, native }
 }

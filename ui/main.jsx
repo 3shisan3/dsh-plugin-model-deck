@@ -47,6 +47,10 @@ async function manage(payload, t) {
   const res = await fetch('/api/model-deck/manage', {method:'POST', credentials:'same-origin', redirect:'error', cache:'no-store',
     headers:{'content-type':'application/json','x-model-deck':'1'}, body:JSON.stringify(payload), signal:AbortSignal.timeout(15000)})
   const data = await res.json().catch(() => null)
+  // A mode report may include a diagnostic error even when the query succeeded.
+  if (res.ok && payload.action === 'subscriptions-mode' && (data?.mode || data?.status === 'external-conflict')) return data
+  if (res.status === 409 || data?.error?.startsWith?.('[external-conflict]')) throw Object.assign(Error(t('externalConflict')), { status: 'external-conflict' })
+  if (res.ok && payload.action === 'subscriptions-mode' && !data?.error) return null
   if (!res.ok || !isValidManageResponse(payload?.action, data)) throw Error(data?.error || t('apiError'))
   return data
 }
@@ -55,16 +59,24 @@ export default {
   inject: ['slots','connection','locale'],
   apply(ctx) {
     const namespace = 'modelDeck.panel'
-    ctx.effect(() => ctx.locale.register(namespace, panelLocale))
+    ctx.effect(() => ctx.locale.register(namespace, {
+      zh: { ...panelLocale.zh, externalConflict: "其他插件已占用订阅路由。agy 和自定义模型仍可用。如需内置订阅，请手动停用 dsh-plugin-subscriptions 后重载 Model Deck。", },
+      en: { ...panelLocale.en, externalConflict: "Another plugin owns subscriptions. agy and custom models remain available. For built-in subscriptions, manually disable dsh-plugin-subscriptions and reload Model Deck.", },
+    }))
     const t = ctx.locale.bind(namespace)
     ctx.effect(() => ctx.locale.register('modelDeck.api', apiLocale))
     const apiText = ctx.locale.bind('modelDeck.api')
     // The upstream subscriptions client owns the left-sidebar Subscriptions
     // main page; the bridge lets it read and flip per-provider visibility
     // through the Model Deck manage API without calling `fetch` itself.
-    const request = payload => manage(payload, t)
+    let conflictResponse = false
+    const request = payload => manage(payload, t).catch(error => {
+      if (error.status === 'external-conflict') conflictResponse = true
+      throw error
+    })
     const modelDeck = createModelDeckBridge(request)
     const subscriptionsUi = mountSubscriptions(ctx, {
+      getMode: () => request({ action: 'subscriptions-mode' }),
       loadSubscriptions: () => loadSubscriptions(),
       wrapBadge: (Component, state) => wrapBadge(Component, state, t),
       modelDeck,
@@ -77,6 +89,14 @@ export default {
     // only a read-only status pill. Only mount alongside a working Subscriptions
     // page, since routing and native mode exist only in embedded mode.
     let disposed = false
+    function LocalModels() {
+      const agy = useAgyPage(ctx.get('connection')?.rpc, t)
+      const [editing, setEditing] = React.useState(false)
+      return <><button type='button' onClick={() => setEditing(true)}>Antigravity CLI · {agy.status}</button>
+        {agy.visibility(t)}
+        {editing && agy.editor(() => setEditing(false), t)}
+        <Deck t={apiText} request={request} presets={presets} /></>
+    }
     const releases = []
     function track(release) {
       if (typeof release !== 'function') return
@@ -91,7 +111,24 @@ export default {
       }
     })
     subscriptionsUi.ready.then(() => {
-      if (disposed || subscriptionsUi.getError()) return
+      if (disposed) return
+      if (subscriptionsUi.getError()) {
+        if (conflictResponse) return
+        const notice = t('externalConflict')
+        track(ctx.slots.inject('conversation.composer.dock', () => ctx.slots.register({
+          name: 'conversation.composer.dock', id: 'model-deck-local', locale: namespace,
+        }, function LocalDeck() {
+          const dialog = React.useRef(null)
+          const [open, setOpen] = React.useState(false)
+          return <><button type='button' title={notice} onClick={() => { setOpen(true); dialog.current.showModal() }}>Model Deck</button>
+            <dialog aria-label="Model Deck" style={{width:'min(90vw, 840px)', maxHeight:'85vh', overflow:'auto'}} ref={dialog} onClose={() => setOpen(false)}>
+              <button type='button' aria-label={t('language') === 'en' ? 'Close' : '关闭'} onClick={() => dialog.current.close()}>×</button>
+              <p role="status">{notice}</p>
+              {open && <LocalModels />}
+            </dialog></>
+        })))
+        return
+      }
       const inject = sessionId => ({
         sessionId, t,
         rpc: ctx.get('connection')?.rpc,

@@ -1,4 +1,4 @@
-// Built from ui/main.jsx · Model Deck MIT-NC (custom non-commercial; bundled subscriptions remain MIT)
+// Built from ui/main.jsx · Model Deck 0.7.0 MIT-NC (custom non-commercial; bundled subscriptions remain MIT)
 window.__ModuleLoader__.load({id: "dsh-plugin-model-deck", factory(require) {
 const loadSubscriptions = () => { const module = {exports:{}}; const exports = module.exports;
 var __create = Object.create;
@@ -11153,6 +11153,9 @@ var panelLocale = {
     sourceCurrentModel: "当前模型：{model}",
     sourceAuto: "账号池自动",
     sourceAutoHint: "按额度与粘性自动调度，不锁定账号。",
+    sourceNativeCandidate: "静态检查通过，候选可用。启动时将验证沙箱。",
+    sourceNativeUnknown: "未提供静态检查结果，沙箱尚未验证。",
+    sourceNativeBlocked: "原生暂不可用。选择自动或账号可关闭原生模式。",
     sourceNative: "本机 Codex 原生续聊（只读）",
     sourceNativeHint: "使用本机 CLI 默认登录，不走账号池；只接管直接输入的纯文本，无 DSH 工具，不导入旧聊天，关闭期间对话不回填。",
     sourceBack: "返回模型",
@@ -11165,7 +11168,7 @@ var panelLocale = {
     sourceReloadFailed: "未能重新读取状态；请关闭菜单后重新打开。",
     sourceStale: "当前会话锁定的账号已不适用于此模型或已失效，请改选账号或账号池自动。",
     sourceSaveFailed: "未能保存本会话来源，请重试。",
-    sourceNativeFailed: "无法开启本机 Codex 原生续聊，请刷新或重新打开模型菜单后重试。",
+    sourceNativeFailed: "无法开启本机 Codex 原生续聊：平台、CLI 或沙箱未就绪；已保留订阅模式。",
     sourceNativeDisableFailed: "无法关闭本机 Codex 原生续聊，请先停止当前回合或刷新后重试。",
     sourceNativeClearFailed: "已开启本机 Codex 原生续聊，但未能清除本会话账号锁定；请重新打开模型菜单重试。",
     sourceNoModel: "未选择模型。",
@@ -11231,6 +11234,9 @@ var panelLocale = {
     sourceCurrentModel: "Current model: {model}",
     sourceAuto: "Account pool (auto)",
     sourceAutoHint: "Schedules automatically by quota and stickiness; no account lock.",
+    sourceNativeCandidate: "Static checks passed. The sandbox will be verified at startup.",
+    sourceNativeUnknown: "Static checks unknown. Sandbox not verified.",
+    sourceNativeBlocked: "Native unavailable. Select Auto or an account to turn it off.",
     sourceNative: "Local Codex native chat (read-only)",
     sourceNativeHint: "Uses the local CLI default login and bypasses the account pool; handles only directly typed plain text, has no DSH tools, does not import old chats, and does not backfill chats while off.",
     sourceBack: "Back to models",
@@ -11243,7 +11249,7 @@ var panelLocale = {
     sourceReloadFailed: "Could not reload the state; reopen the model menu.",
     sourceStale: "The locked account is unavailable or does not support this model; pick another account or the automatic pool.",
     sourceSaveFailed: "Could not save the session source. Try again.",
-    sourceNativeFailed: "Could not enable local Codex native chat. Refresh or reopen the model menu and try again.",
+    sourceNativeFailed: "Could not enable local Codex native chat: platform, CLI, or sandbox is not ready; subscription mode remains.",
     sourceNativeDisableFailed: "Could not turn off local Codex native chat. Stop the current turn or refresh and try again.",
     sourceNativeClearFailed: "Local Codex native chat is on, but the account lock could not be cleared; reopen the model menu and try again.",
     sourceNoModel: "No model selected.",
@@ -11762,7 +11768,7 @@ function createSubscriptionContext(ctx, options = {}) {
 }
 
 // ui/subscription-mount.js
-function mountSubscriptions(ctx, { modelDeck, loadSubscriptions: loadSubscriptions2, wrapBadge: wrapBadge2, wrapPage }) {
+function mountSubscriptions(ctx, { getMode, modelDeck, loadSubscriptions: loadSubscriptions2, wrapBadge: wrapBadge2, wrapPage }) {
   let mounted, pending, timer, error = null;
   let disposed = false;
   const listeners = /* @__PURE__ */ new Set();
@@ -11773,6 +11779,21 @@ function mountSubscriptions(ctx, { modelDeck, loadSubscriptions: loadSubscriptio
   async function start() {
     let candidate;
     try {
+      if (getMode) {
+        let state;
+        try {
+          state = await getMode();
+        } catch (cause) {
+          if (cause?.status === "external-conflict" || /external-conflict/i.test(cause?.message || "")) throw cause;
+          state = null;
+        }
+        if (disposed) return;
+        if (state && (state.mode === "external" || state.mode === "conflict" || state.status === "external-conflict")) {
+          throw Object.assign(Error(state.mode || "external-conflict"), { status: "external-conflict" });
+        }
+        if (state && state.mode !== "embedded") throw Error(state.mode || "unavailable");
+      }
+      if (disposed) return;
       await modelDeck.listProviderVisibility();
       if (disposed) return;
       candidate = createSubscriptionContext(ctx, {
@@ -12245,20 +12266,21 @@ function sessionSourceValue(state, t) {
 async function fetchSessionSource({ rpc, sessionId, provider, signal }) {
   if (!rpc || typeof rpc.call !== "function" || !sessionId) throw new Error("Session source unavailable");
   const routingRequest = Promise.resolve().then(() => rpc.call("/api", "model-deck/routing", { sessionId }, signal));
-  const nativeRequest = provider === "codex" ? Promise.resolve().then(() => rpc.call(
-    "/model-deck",
-    "native",
-    { sessionId, provider: "codex", action: "status" },
-    signal
-  )) : Promise.resolve(null);
+  const nativeRequest = provider === "codex" ? Promise.resolve().then(async () => {
+    const status = await rpc.call("/model-deck", "native", { sessionId, provider: "codex", action: "status" }, signal);
+    return { status };
+  }) : Promise.resolve(null);
   const [routingResult, nativeResult] = await Promise.all([routingRequest, nativeRequest]);
   if (signal?.aborted) throw new Error("Session source unavailable");
   if (routingResult?.ok !== true) throw new Error(routingResult?.error?.message || "Routing unavailable");
   const data = scopedRouting(routingResult.value, sessionId);
   let native = null;
   if (provider === "codex") {
-    if (nativeResult?.ok !== true) throw new Error(nativeResult?.error?.message || "Native unavailable");
-    native = normalizeNativeSnapshot(nativeResult.value, sessionId);
+    if (nativeResult.status?.ok !== true) throw new Error(nativeResult.status?.error?.message || "Native unavailable");
+    native = normalizeNativeSnapshot(nativeResult.status.value, sessionId);
+    if (nativeResult.status.value?.preflight && typeof nativeResult.status.value.preflight === "object") {
+      native.preflight = nativeResult.status.value.preflight;
+    }
   }
   return { data, native };
 }
@@ -12496,7 +12518,7 @@ function SessionSourcePane({ sessionId, rpc, models, t, locked, dismiss, reportF
     }
   }
   async function chooseNative() {
-    if (!state || !state.nativeAvailable || pendingRef.current || locked === true) return;
+    if (!state || !state.nativeAvailable || blocked || pendingRef.current || locked === true) return;
     const routeProvider = state.routeProvider;
     const wasEnabled = loaded?.native?.enabled === true;
     pendingRef.current = true;
@@ -12573,6 +12595,8 @@ function SessionSourcePane({ sessionId, rpc, models, t, locked, dismiss, reportF
     }
   }
   const ready = status === "ready" && state;
+  const preflight = loaded?.native?.preflight;
+  const blocked = preflight?.ready === false;
   const modelLabel = modelLabelOf(model);
   const autoFocusKey = !ready ? null : state.selection === "native" ? "native" : state.selection === "locked" ? `account:${state.lockedAccountId}` : "auto";
   const busy = pending || locked === true;
@@ -12632,14 +12656,14 @@ function SessionSourcePane({ sessionId, rpc, models, t, locked, dismiss, reportF
       className: "mdk-source-option",
       "data-source-option": "native",
       "aria-checked": state.selection === "native",
-      disabled: busy,
+      disabled: busy || blocked,
       autoFocus: autoFocusKey === "native",
       onClick: () => {
         void chooseNative();
       }
     },
     /* @__PURE__ */ import_react11.default.createElement("span", { className: "mdk-source-check", "aria-hidden": "true" }, state.selection === "native" ? "✓" : ""),
-    /* @__PURE__ */ import_react11.default.createElement("span", { className: "mdk-source-option-copy" }, /* @__PURE__ */ import_react11.default.createElement("span", { className: "mdk-source-option-label" }, t("sourceNative")), /* @__PURE__ */ import_react11.default.createElement("span", { className: "mdk-source-option-hint" }, t("sourceNativeHint")))
+    /* @__PURE__ */ import_react11.default.createElement("span", { className: "mdk-source-option-copy" }, /* @__PURE__ */ import_react11.default.createElement("span", { className: "mdk-source-option-label" }, t("sourceNative")), /* @__PURE__ */ import_react11.default.createElement("span", { className: "mdk-source-option-hint" }, blocked ? t("sourceNativeBlocked") : preflight?.ready === true ? t("sourceNativeCandidate") : t("sourceNativeUnknown"), " ", blocked && typeof preflight.reason === "string" ? preflight.reason : t("sourceNativeHint")))
   )), /* @__PURE__ */ import_react11.default.createElement("hr", { className: "mdk-source-divider" }), /* @__PURE__ */ import_react11.default.createElement(
     "button",
     {
@@ -12955,6 +12979,9 @@ async function manage(payload, t) {
     signal: AbortSignal.timeout(15e3)
   });
   const data = await res.json().catch(() => null);
+  if (res.ok && payload.action === "subscriptions-mode" && (data?.mode || data?.status === "external-conflict")) return data;
+  if (res.status === 409 || data?.error?.startsWith?.("[external-conflict]")) throw Object.assign(Error(t("externalConflict")), { status: "external-conflict" });
+  if (res.ok && payload.action === "subscriptions-mode" && !data?.error) return null;
   if (!res.ok || !isValidManageResponse(payload?.action, data)) throw Error(data?.error || t("apiError"));
   return data;
 }
@@ -12962,13 +12989,21 @@ var main_default = {
   inject: ["slots", "connection", "locale"],
   apply(ctx) {
     const namespace = "modelDeck.panel";
-    ctx.effect(() => ctx.locale.register(namespace, panelLocale));
+    ctx.effect(() => ctx.locale.register(namespace, {
+      zh: { ...panelLocale.zh, externalConflict: "其他插件已占用订阅路由。agy 和自定义模型仍可用。如需内置订阅，请手动停用 dsh-plugin-subscriptions 后重载 Model Deck。" },
+      en: { ...panelLocale.en, externalConflict: "Another plugin owns subscriptions. agy and custom models remain available. For built-in subscriptions, manually disable dsh-plugin-subscriptions and reload Model Deck." }
+    }));
     const t = ctx.locale.bind(namespace);
     ctx.effect(() => ctx.locale.register("modelDeck.api", apiLocale));
     const apiText = ctx.locale.bind("modelDeck.api");
-    const request = (payload) => manage(payload, t);
+    let conflictResponse = false;
+    const request = (payload) => manage(payload, t).catch((error) => {
+      if (error.status === "external-conflict") conflictResponse = true;
+      throw error;
+    });
     const modelDeck = createModelDeckBridge(request);
     const subscriptionsUi = mountSubscriptions(ctx, {
+      getMode: () => request({ action: "subscriptions-mode" }),
       loadSubscriptions: () => loadSubscriptions(),
       wrapBadge: (Component, state) => wrapBadge(Component, state, t),
       modelDeck,
@@ -12978,6 +13013,11 @@ var main_default = {
       }
     });
     let disposed = false;
+    function LocalModels() {
+      const agy = useAgyPage(ctx.get("connection")?.rpc, t);
+      const [editing, setEditing] = import_react12.default.useState(false);
+      return /* @__PURE__ */ import_react12.default.createElement(import_react12.default.Fragment, null, /* @__PURE__ */ import_react12.default.createElement("button", { type: "button", onClick: () => setEditing(true) }, "Antigravity CLI · ", agy.status), agy.visibility(t), editing && agy.editor(() => setEditing(false), t), /* @__PURE__ */ import_react12.default.createElement(Deck, { t: apiText, request, presets }));
+    }
     const releases = [];
     function track(release) {
       if (typeof release !== "function") return;
@@ -12998,7 +13038,24 @@ var main_default = {
       }
     });
     subscriptionsUi.ready.then(() => {
-      if (disposed || subscriptionsUi.getError()) return;
+      if (disposed) return;
+      if (subscriptionsUi.getError()) {
+        if (conflictResponse) return;
+        const notice = t("externalConflict");
+        track(ctx.slots.inject("conversation.composer.dock", () => ctx.slots.register({
+          name: "conversation.composer.dock",
+          id: "model-deck-local",
+          locale: namespace
+        }, function LocalDeck() {
+          const dialog = import_react12.default.useRef(null);
+          const [open, setOpen] = import_react12.default.useState(false);
+          return /* @__PURE__ */ import_react12.default.createElement(import_react12.default.Fragment, null, /* @__PURE__ */ import_react12.default.createElement("button", { type: "button", title: notice, onClick: () => {
+            setOpen(true);
+            dialog.current.showModal();
+          } }, "Model Deck"), /* @__PURE__ */ import_react12.default.createElement("dialog", { "aria-label": "Model Deck", style: { width: "min(90vw, 840px)", maxHeight: "85vh", overflow: "auto" }, ref: dialog, onClose: () => setOpen(false) }, /* @__PURE__ */ import_react12.default.createElement("button", { type: "button", "aria-label": t("language") === "en" ? "Close" : "关闭", onClick: () => dialog.current.close() }, "×"), /* @__PURE__ */ import_react12.default.createElement("p", { role: "status" }, notice), open && /* @__PURE__ */ import_react12.default.createElement(LocalModels, null)));
+        })));
+        return;
+      }
       const inject = (sessionId) => ({
         sessionId,
         t,

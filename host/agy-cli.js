@@ -127,9 +127,11 @@ function usageSummary(data) {
 }
 
 export async function discoverAgy({ signal } = {}) {
+  const capability = { platform: process.platform, arch: process.arch, sandbox: '--sandbox', cliVersion: null, reason: null }
   try {
     const version = await invoke(['--version'], signal)
     if (!/^\d+\.\d+\.\d+$/.test(version)) throw failure('unsupported')
+    capability.cliVersion = version
     const identity = async () => {
       const status = await invoke(['login', '--status'], signal).catch(() => '')
       const email = /^Signed in as ([\w.+%-]+@[\w.-]+\.[a-z]{2,})(?: \([^@\r\n]*\))?\.?$/i.exec(status)?.[1]
@@ -145,13 +147,13 @@ export async function discoverAgy({ signal } = {}) {
     const usage = await invoke(['usage', '--json'], signal).then(raw => usageSummary(JSON.parse(raw))).catch(() => ({}))
     if (signal?.aborted) throw failure('aborted')
     const email = await identity()
-    const result = { version, available: !!models.length, models, ...(!models.length && { reason: 'no_models' }) }
+    const result = { ...capability, cliVersion: version, version, available: !!models.length, models, ...(!models.length && { reason: 'no_models' }) }
     if (email === false) return { ...result, signedOut: true }
-    if (before === false || (before && email && before !== email)) return { available: false, models: [], identityChanged: true, ...(email && { email }) }
-    if (!before || !email) return { available: false, models: [], observed: before || email }
+    if (before === false || (before && email && before !== email)) return { ...capability, reason: 'identity_changed', available: false, models: [], identityChanged: true, ...(email && { email }) }
+    if (!before || !email) return { ...capability, reason: 'identity_unknown', available: false, models: [], observed: before || email }
     return email ? { ...result, email, ...usage } : result
   } catch (error) {
-    return { available: false, models: [], reason: error.code }
+    return { ...capability, available: false, models: [], reason: error.code }
   }
 }
 

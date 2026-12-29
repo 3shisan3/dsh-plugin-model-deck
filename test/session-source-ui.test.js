@@ -288,7 +288,7 @@ test('session source row and pane mount with real React and cover source flows',
   const rowH = await mountRow('H')
   assert.ok(rowH.host.querySelector('button[role="menuitem"]'), 'native-only Codex session is reachable')
   const paneH = await mountPane('H')
-  assert.ok(option(paneH.host, 'native'))
+  assert.match(option(paneH.host, 'native').textContent, /尚未验证/)
   assert.equal(option(paneH.host, 'native').getAttribute('aria-checked'), 'false')
   assert.equal(option(paneH.host, 'auto').getAttribute('aria-checked'), 'true')
   await click(option(paneH.host, 'native'))
@@ -342,7 +342,10 @@ test('session source row and pane mount with real React and cover source flows',
   resetCapture()
   nativeBySession.set('A', { enabled: true, bound: true, running: false, last: null })
   routingBySession.set('A', { accounts, pools, rules: [] })
+  nativeBySession.get('A').preflight = { ready: false, reason: 'CLI missing', sandbox: 'unknown' }
   const paneFromNative = await mountPane('A')
+  assert.equal(option(paneFromNative.host, 'native').disabled, true)
+  assert.match(option(paneFromNative.host, 'native').textContent, /CLI missing/)
   assert.equal(option(paneFromNative.host, 'native').getAttribute('aria-checked'), 'true')
   await click(option(paneFromNative.host, 'account:acc-b'))
   assert.deepEqual(calls.filter(call => call.endpoint === 'native' || call.endpoint === 'model-deck/set-route').map(call => [

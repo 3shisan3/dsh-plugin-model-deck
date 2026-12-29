@@ -56,7 +56,12 @@ async function fixture(store = {}, rows) {
     },
   }, () => 'native')
   const rpc = (action = 'status', model = 'a') => handle('agy', { action, sessionId: 's', model }, null, { principal: { kind: 'owner' } })
+  assert.equal(scans, 0)
   await rpc()
+  assert.equal(scans, 0)
+  assert.deepEqual(await adapter.listModels(), [])
+  assert.equal(scans, 0)
+  await rpc('enable')
   async function send({ model = 'a', sessionId = 's', text = 'hello', type = 'text', signal = new AbortController().signal, ...options } = {}) {
     const modelSelection = { provider: 'deck-agy', model }
     const messages = [{ role: 'user', source: { kind: 'user', principal: options.principal, rpcId: String(++turn) }, content: [{ type, text }] }]
