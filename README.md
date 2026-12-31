@@ -23,7 +23,7 @@
 
 ## 安装
 
-在 DSH Web 插件管理器中优先安装[发布包](https://github.com/3shisan3/dsh-plugin-model-deck/releases)。DSH 声明范围为 `>=0.2.3-alpha.4 <0.4.0`，请保留版本检查。安装后检查激活状态，仅在宿主要求时重启。
+在 DSH Web 插件管理器中优先安装[发布包](https://github.com/3shisan3/dsh-plugin-model-deck/releases/latest)。DSH 声明范围为 `>=0.2.3-alpha.4 <0.4.0`，请保留版本检查。安装后检查激活状态，仅在宿主要求时重启。
 
 - 共存时在 `model-deck` 插件行设置 `config: { subscriptionsMode: external }`，由外部插件管理订阅。默认 `auto` 在路由空闲时加载内置订阅；`embedded` 也不抢占路由。手动接管时先停用外部插件，再切回 `auto` 或 `embedded` 并重载 Model Deck。
 - 用 `link:` 链接源码目录？请先在该目录执行 `npm install --omit=dev` 安装 `undici`。仓库已包含预构建的 [client.js](client.js)。
@@ -48,6 +48,23 @@
 2. 打开「在模型选择器中显示」，回到主对话选择模型。
 3. 在「用量看板」或输入框旁查看额度；点击右上角齿轮调整偏好。
 
+## 0.8.0 · CodeBuddy 可选（Windows）
+
+仅 Windows 显示在 **侧栏 → 订阅 → 账号管理**，不接入主会话。在用户主目录（OS 账户主目录，非 `USERPROFILE`）创建 `~/.model-deck/codebuddy.json`，两个地区均可省略：
+
+```json
+{
+  "cn": { "file": "C:/tools/codebuddy/codebuddy.cmd", "sha256": "<64位十六进制>" },
+  "intl": { "file": "C:/tools/codebuddy/codebuddy-intl.cmd", "sha256": "<64位十六进制>" }
+}
+```
+
+- `file` 须为可信、无空格、无符号链接的绝对路径（用正斜杠），文件名对应 `cn` 的 `codebuddy.cmd` / `intl` 的 `codebuddy-intl.cmd`。`sha256` 用 PowerShell `Get-FileHash "<路径>" -Algorithm SHA256`（或 `certutil -hashfile "<路径>" SHA256`）计算；更新 CLI 后请复核脚本并更新哈希，缺失或不匹配按未配置处理。
+- 地区状态对应各自目录：`cn` 用 `~/.codebuddy`，默认登录记录为 `%LOCALAPPDATA%/CodeBuddyExtension/Data/Public/auth/Tencent-Cloud.coding-copilot.info`；`intl` 用 `~/.codebuddy-intl`，记录为其中的 `auth.info`。只配置一个区时只显示该区。
+- 未安装或未配置时卡片隐藏，不查询积分。仅在打开本页或点「刷新」时向官方查询积分，折叠时账号名打码，展开时才从本地读取完整昵称（没有昵称时显示用户 ID）；凭据过期不自动续签，需重新登录。
+- 「打开登录终端」会启动该区 CLI 控制台，在其中输入 `/login` 或按提示登录后回来刷新。
+- 保存默认模型会写入对应目录的 `settings.json`，影响之后新启动的 CLI 和子智能体（ACP）；不改变当前主会话，权限与费用以 CodeBuddy 官方为准。
+
 ## 0.7.0 · 本机 Antigravity CLI（`deck-agy`）
 
 **查询与探测**
@@ -60,7 +77,7 @@
 
 主聊天按纯文字对话处理简短消息，遇到工具请求会停止并提示，不会自动批准。刷新不完整时，界面会标记可能过期的数据；确认退出或切换账号后，旧账号的额度不再显示。
 
-**查看额度**：在「订阅 → 账号管理」找到 Antigravity CLI，查看各模型组的剩余额度和重置时间。账号管理中的服务商按单列排列，拖动手柄可调整顺序，顺序保存在当前浏览器。点击 Antigravity 账号行可收起或展开额度详情。CLI 未提供的值显示为未知。
+**查看额度**：在「订阅 → 账号管理」找到 Antigravity CLI，查看各模型组的剩余额度和重置时间。账号管理中的服务商按单列排列，拖动卡片标题或聚焦标题后按 ↑ / ↓ 可调整顺序，顺序保存在当前浏览器。点击 Antigravity 账号行可收起或展开额度详情。CLI 未提供的值显示为未知。
 
 1. 启动 DSH 前，先在宿主机登录 `agy`。这个独立通道使用本机 CLI 的默认登录账号，不走订阅账号池，也不是 Google AI Ultra 通道。
 2. 在聊天栏独立的 **Model Deck** 管理入口打开「账号管理 → Antigravity CLI」，先手动刷新，再在卡片右上角点「管理」，在弹窗中搜索并选择要显示的模型。主聊天中每个模型只列一次，选定后可在推理强度菜单中选择该模型支持的档位。查看状态时复用已有发现结果；更换 CLI 或登录账号后，手动刷新以重新发现模型。

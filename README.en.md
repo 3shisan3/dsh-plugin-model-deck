@@ -23,7 +23,7 @@ From source, `npm run compatibility` checks PATH, platform and `undici` resoluti
 
 ## Install
 
-Prefer a [release package](https://github.com/3shisan3/dsh-plugin-model-deck/releases) in the DSH Web plugin manager. Keep version checks enabled. Declared DSH range: `>=0.2.3-alpha.4 <0.4.0`. Check activation and restart only if requested.
+Prefer a [release package](https://github.com/3shisan3/dsh-plugin-model-deck/releases/latest) in the DSH Web plugin manager. Keep version checks enabled. Declared DSH range: `>=0.2.3-alpha.4 <0.4.0`. Check activation and restart only if requested.
 
 - To coexist, set `config: { subscriptionsMode: external }` on the `model-deck` row. The external plugin manages subscriptions. Default `auto` loads bundled subscriptions on free routes; `embedded` cannot override occupied routes either. For manual takeover, disable the external plugin, select `auto` or `embedded`, then reload Model Deck.
 - Linking a source directory with `link:`? Run `npm install --omit=dev` there first to install `undici`. The repository includes a prebuilt [client.js](client.js).
@@ -48,6 +48,23 @@ Supported providers: Codex, Claude, Grok, GitHub Copilot, and Google AI Ultra.
 2. Turn on **Show in model selector**, then choose the model in chat.
 3. Check your quota on the usage dashboard or beside the chat input. Use the gear in the upper right to change preferences.
 
+## 0.8.0 · CodeBuddy (optional, Windows)
+
+Shown on Windows only in **Sidebar → Subscriptions → Account management**; it does not connect to the main session. Create `~/.model-deck/codebuddy.json` in the OS account home (not `USERPROFILE`); either region may be omitted:
+
+```json
+{
+  "cn": { "file": "C:/tools/codebuddy/codebuddy.cmd", "sha256": "<64-char hex>" },
+  "intl": { "file": "C:/tools/codebuddy/codebuddy-intl.cmd", "sha256": "<64-char hex>" }
+}
+```
+
+- `file` must be a trusted absolute path with no spaces and no symlinks (use forward slashes), named `codebuddy.cmd` for `cn` or `codebuddy-intl.cmd` for `intl`. Compute `sha256` with PowerShell `Get-FileHash "<path>" -Algorithm SHA256` (or `certutil -hashfile "<path>" SHA256`); after updating the CLI, review the script and update the hash. Missing or mismatched entries count as unconfigured.
+- Region state maps to its own directory: `cn` uses `~/.codebuddy` with the default login record at `%LOCALAPPDATA%/CodeBuddyExtension/Data/Public/auth/Tencent-Cloud.coding-copilot.info`; `intl` uses `~/.codebuddy-intl` with `auth.info`. Only the configured region is shown.
+- When missing or unconfigured, the card is hidden and no credits are queried. Official credits are requested only when you open this page or click **Refresh**, and account names are masked while collapsed. Expanding a row reads the full local nickname (or user ID if unavailable). Expired credentials are not renewed automatically; sign in again.
+- **Open login terminal** launches that region's CLI console; run `/login` or follow its prompts, then refresh here.
+- Saving a default model writes `settings.json` in that region's directory and affects newly started CLI sessions and subagents (ACP); it does not change the current main session. Access and fees are governed by CodeBuddy.
+
 ## 0.7.0 · Local Antigravity CLI (`deck-agy`)
 
 **Discovery and probes**
@@ -60,7 +77,7 @@ The model can suggest delegation but cannot execute it. Check the DSH tool recei
 
 Main chat treats short messages as text and stops on tool requests without granting approval. An incomplete refresh flags potentially stale data. Signing out or switching accounts clears the previous account’s quota.
 
-**Check quota:** Open **Subscriptions → Account management → Antigravity CLI** for remaining quota and reset times by model group. Providers are stacked vertically. Drag the handles to reorder them in this browser. Expand the Antigravity account row for details; missing values are unknown.
+**Check quota:** Open **Subscriptions → Account management → Antigravity CLI** for remaining quota and reset times by model group. Providers are stacked vertically. Drag a card title or focus it and use ↑ / ↓ to reorder cards in this browser. Expand the Antigravity account row for details; missing values are unknown.
 
 1. Sign in to `agy` on the DSH host before starting DSH. This independent channel uses the CLI’s default login, not the subscription pool or Google AI Ultra.
 2. Open the separate **Model Deck** management entry in the chat bar. Under Account management, manually refresh Antigravity CLI first, then click **Manage** at the top right of the Antigravity CLI card to search and choose which models to show. Each model appears once in the main chat picker; use the reasoning effort menu to select a supported level. Status uses cached discovery results. Refresh to discover models again after changing the CLI or login.

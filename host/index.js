@@ -2,6 +2,7 @@ import {apiFallback,validWindow} from './capacity.js'
 import * as llm from '@deepseek-ai/dsh-llm'
 import { registerNative } from './native.js'
 import { registerAgy, loopCheck } from './agy-host.js'
+import { registerCodebuddy } from './codebuddy-host.js'
 import {installSubscriptions} from './subscriptions.js'
 import { streamChat } from './chat.js'
 import { recordKey, change, decode, publicState, InputError } from './store.js'
@@ -71,6 +72,7 @@ export async function apply(ctx, config = {}) {
     registerAgy(scope, llm, undefined, (...args) => native?.(...args) ?? {
       ok: false, error: { code: 'model-deck/native', message: '原生通道不可用。', details: {} },
     })
+    registerCodebuddy(scope)
   })
   async function manage(cmd) {
     if (['codex-status','codex-refresh','codex-visibility','subscriptions-mode','subscription-status','subscription-refresh','subscription-visibility','subscription-provider-visibility','subscription-provider-list'].includes(cmd?.action)) return subscriptions(cmd)

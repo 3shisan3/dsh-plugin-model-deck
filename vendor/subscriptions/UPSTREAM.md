@@ -86,6 +86,12 @@ subscription context (`ui/quota-ui.js` → `ctx.get('modelDeck')`):
 - `setProviderVisibility(provider, hidden)` → `POST /api/model-deck/manage`
   with `action: 'subscription-provider-visibility'` → `{ provider, hidden }`
 
+### Model Deck 0.8.0 local UI changes
+
+SubscriptionsPage and SubscriptionsSection pass through the optional CodeBuddy
+card, use card titles for pointer and keyboard sorting, and show the local
+Antigravity connection state. The upstream revision is unchanged.
+
 ### Build
 
 `scripts/build.mjs` bundles `vendor/subscriptions/lib/client/index.js` with
