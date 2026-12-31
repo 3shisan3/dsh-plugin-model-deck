@@ -28,7 +28,9 @@ async function invoke(args, signal, turn) {
       if (process.env[key]) env[key] = process.env[key]
     }
     return await new Promise((resolve, reject) => {
-      const child = childProcess.spawn(file, args, { cwd, shell: false, windowsHide: true, env, stdio: ['pipe', 'pipe', 'ignore'] })
+      const help = args[0] === '--help'
+      const child = childProcess.spawn(file, args, { cwd, shell: false, windowsHide: true, env, stdio: ['pipe', 'pipe', help ? 'pipe' : 'ignore'] })
+      let diagnostic = ''
       let buffer = '', size = 0, stopped = false, result, consume
       function stop(code) {
         if (stopped) return
@@ -37,11 +39,12 @@ async function invoke(args, signal, turn) {
         reason = code
         child.kill('SIGKILL')
         child.stdout.destroy()
+        child.stderr?.destroy()
         child.stdin.destroy()
       }
       const abort = () => stop('aborted')
       const timeout = () => stop('timeout')
-      let remaining = turn ? 125000 : 12000
+      let remaining = turn ? 125000 : 20000
       let timer = setTimeout(timeout, remaining), hardTimer
       function clearTimers() {
         clearTimeout(timer)
@@ -70,6 +73,11 @@ async function invoke(args, signal, turn) {
       child.on('error', () => stop('unavailable'))
       child.stdin.on('error', () => stop('io_error'))
       child.stdout.on('error', () => stop('io_error'))
+      if (help) child.stderr.on('error', () => stop('io_error')).setEncoding('utf8').on('data', chunk => {
+        size += Buffer.byteLength(chunk)
+        if (size > 8 * 1024 * 1024) return stop('output_limit')
+        diagnostic += chunk
+      })
       child.stdout.setEncoding('utf8').on('data', chunk => {
         if (stopped || result) return
         size += Buffer.byteLength(chunk)
@@ -94,7 +102,7 @@ async function invoke(args, signal, turn) {
         stopped = true
         if (code !== 0) { reason = 'cli_error'; return reject() }
         if (turn && !result) { reason = 'protocol_error'; return reject() }
-        resolve(turn ? result : buffer.trim())
+        resolve(turn ? result : help ? `${buffer}\n${diagnostic}` : buffer.trim())
       })
       if (!turn) return child.stdin.end()
       const send = frame => {
@@ -126,27 +134,64 @@ function usageSummary(data) {
   return lines.length ? { login: '已登录', quota: lines.join('\n') } : {}
 }
 
-export async function discoverAgy({ signal } = {}) {
+export function parseAgyEfforts(help) {
+  const options = /(?:^|\s)--effort[ \t][^()\r\n]*(?:\r?\n[ \t]+(?![- \t])[^()\r\n]*)?\(([^()\r\n]+)\)/m.exec(help)
+  const choices = options?.[1].split('|').map(s => s.trim()) ?? []
+  return ['none', 'low', 'medium', 'high', 'xhigh', 'max'].filter(e => choices.includes(e))
+}
+
+export async function discoverAgyEfforts({ signal } = {}) {
+  try { return parseAgyEfforts(await invoke(['--help'], signal)) } catch { return [] }
+}
+
+export async function agyIdentity({ signal } = {}) {
+  const status = await invoke(['login', '--status'], signal).catch(() => '')
+  const email = /^Signed in as ([\w.+%-]+@[\w.-]+\.[a-z]{2,})(?: \([^@\r\n]*\))?\.?$/i.exec(status)?.[1]
+  return email || (/^(?:not (?:signed|logged) in|signed out|logged out)\.?$/i.test(status) ? false : undefined)
+}
+
+export async function discoverAgy({ signal, onPartial } = {}) {
+  const report = value => {
+    try { Promise.resolve(onPartial?.(value)).catch(() => {}) } catch {}
+  }
   const capability = { platform: process.platform, arch: process.arch, sandbox: '--sandbox', cliVersion: null, reason: null }
   try {
-    const version = await invoke(['--version'], signal)
-    if (!/^\d+\.\d+\.\d+$/.test(version)) throw failure('unsupported')
-    capability.cliVersion = version
-    const identity = async () => {
-      const status = await invoke(['login', '--status'], signal).catch(() => '')
-      const email = /^Signed in as ([\w.+%-]+@[\w.-]+\.[a-z]{2,})(?: \([^@\r\n]*\))?\.?$/i.exec(status)?.[1]
-      return email || (/^(?:not (?:signed|logged) in|signed out|logged out)\.?$/i.test(status) ? false : undefined)
+    const cancelLogin = new AbortController()
+    const versionProbe = invoke(['--version'], signal)
+    const login = agyIdentity({ signal: signal ? AbortSignal.any([signal, cancelLogin.signal]) : cancelLogin.signal })
+    try {
+      const version = await versionProbe
+      if (!/^\d+\.\d+\.\d+$/.test(version)) throw failure('unsupported')
+      capability.cliVersion = version
+    } catch (error) {
+      cancelLogin.abort()
+      throw error
     }
-    const before = await identity()
-    const rows = await invoke(['models'], signal).catch(() => '')
+    const version = capability.cliVersion
+    const confirm = async first => {
+      const identity = await first
+      if (signal?.aborted) throw failure('aborted')
+      return identity ?? agyIdentity({ signal })
+    }
+    const before = await confirm(login)
+    if (signal?.aborted) throw failure('aborted')
+    report({ cliVersion: version, email: before || undefined, signedOut: before === false })
+    if (before === undefined) return { ...capability, reason: 'identity_unknown', available: false, models: [] }
+    const [list, summary] = await Promise.allSettled([
+      invoke(['models'], signal),
+      invoke(['usage', '--json'], signal).then(raw => usageSummary(JSON.parse(raw))),
+    ])
+    const rows = list.value ?? ''
     const models = []
     for (const line of rows.split(/\r?\n/)) {
       const [id, label] = line.split('\t')
       if (modelId.test(id) && label && /^[\w .()+-]{1,120}$/.test(label)) models.push({ id, label })
     }
-    const usage = await invoke(['usage', '--json'], signal).then(raw => usageSummary(JSON.parse(raw))).catch(() => ({}))
+    const usage = summary.value ?? {}
     if (signal?.aborted) throw failure('aborted')
-    const email = await identity()
+    report({ models: models.map(m => ({ ...m })), quota: usage.quota })
+    const email = before === false ? await agyIdentity({ signal }) : await confirm(agyIdentity({ signal }))
+    if (signal?.aborted) throw failure('aborted')
     const result = { ...capability, cliVersion: version, version, available: !!models.length, models, ...(!models.length && { reason: 'no_models' }) }
     if (email === false) return { ...result, signedOut: true }
     if (before === false || (before && email && before !== email)) return { ...capability, reason: 'identity_changed', available: false, models: [], identityChanged: true, ...(email && { email }) }

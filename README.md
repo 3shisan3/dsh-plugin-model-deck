@@ -23,7 +23,7 @@
 
 ## 安装
 
-在 DSH Web 插件管理器中优先安装[发布包](https://github.com/3shisan3/dsh-plugin-model-deck/releases)。DSH 声明范围为 `>=0.2.3-alpha.4 <0.4.0`，请保留版本检查。安装后检查激活状态，仅在宿主要求时重启。
+在 DSH Web 插件管理器中优先安装[发布包](https://github.com/3shisan3/dsh-plugin-model-deck/releases/latest)。本仓库当前源码版本为 `0.9.0`；若发布包尚未包含该版本，请按下方源码目录方式加载。DSH 声明范围为 `>=0.2.3-alpha.4 <0.4.0`，请保留版本检查。安装后检查激活状态，仅在宿主要求时重启。
 
 - 共存时在 `model-deck` 插件行设置 `config: { subscriptionsMode: external }`，由外部插件管理订阅。默认 `auto` 在路由空闲时加载内置订阅；`embedded` 也不抢占路由。手动接管时先停用外部插件，再切回 `auto` 或 `embedded` 并重载 Model Deck。
 - 用 `link:` 链接源码目录？请先在该目录执行 `npm install --omit=dev` 安装 `undici`。仓库已包含预构建的 [client.js](client.js)。
@@ -48,6 +48,29 @@
 2. 打开「在模型选择器中显示」，回到主对话选择模型。
 3. 在「用量看板」或输入框旁查看额度；点击右上角齿轮调整偏好。
 
+## 0.9.0 · Antigravity 子智能体（可选）
+
+在 **订阅 → 账号管理 → Antigravity CLI** 卡片的「子智能体模型」行选择模型与强度后保存。仅宿主所有者可保存；保存通过 DSH 配置编辑服务改写当前 DSH 配置中该 Antigravity OAR 子智能体提供方的 `model`（写入所选精确模型 ID，并移除单独的 `effort` 项），影响之后新建的 OAR 子智能体任务，不改主会话。不会自动安装或启用 OAR；未配置时展开「OAR 不可用，如何启用？」，完成配置后重试。模型和强度支持以当前 agy 为准；更换可能影响额度与费用。
+
+「管理」里勾选的模型会出现在子智能体下拉框；取消勾选不会改写已经保存的子智能体配置。主会话是否显示这些模型由 **Antigravity CLI 卡片本行的「主会话接入」独立开关** 控制，不是在「管理」窗口勾选；该开关只影响主会话，不影响子智能体。
+
+## 0.8.0 · CodeBuddy 可选（Windows）
+
+仅 Windows 显示在 **侧栏 → 订阅 → 账号管理**，不接入主会话。在用户主目录（OS 账户主目录，非 `USERPROFILE`）创建 `~/.model-deck/codebuddy.json`，两个地区均可省略：
+
+```json
+{
+  "cn": { "file": "C:/tools/codebuddy/codebuddy.cmd", "sha256": "<64位十六进制>" },
+  "intl": { "file": "C:/tools/codebuddy/codebuddy-intl.cmd", "sha256": "<64位十六进制>" }
+}
+```
+
+- `file` 须为可信、无空格、无符号链接的绝对路径（用正斜杠），文件名对应 `cn` 的 `codebuddy.cmd` / `intl` 的 `codebuddy-intl.cmd`。`sha256` 用 PowerShell `Get-FileHash "<路径>" -Algorithm SHA256`（或 `certutil -hashfile "<路径>" SHA256`）计算；更新 CLI 后请复核脚本并更新哈希，缺失或不匹配按未配置处理。
+- 地区状态对应各自目录：`cn` 用 `~/.codebuddy`，默认登录记录为 `%LOCALAPPDATA%/CodeBuddyExtension/Data/Public/auth/Tencent-Cloud.coding-copilot.info`；`intl` 用 `~/.codebuddy-intl`，记录为其中的 `auth.info`。只配置一个区时只显示该区。
+- 未安装、未配置或校验不通过时卡片隐藏，不查询积分。仅在打开账号管理页或点「刷新」时用本地登录凭据向 CodeBuddy 官方查询积分，折叠时账号名打码，展开时才从本地读取完整昵称（没有昵称时显示用户 ID）；凭据过期不自动续签，需重新登录。
+- 「打开登录终端」会启动该区 CLI 控制台，在其中输入 `/login` 或按提示登录后回来刷新。
+- 保存默认模型要求 `settings.json` 已存在且可写，且所选模型在当前 CLI 支持列表内；改写对应目录的 `settings.json` 会影响之后新启动的 CLI 和子智能体（ACP），不改变当前主会话，权限与费用以 CodeBuddy 官方为准。
+
 ## 0.7.0 · 本机 Antigravity CLI（`deck-agy`）
 
 **查询与探测**
@@ -60,7 +83,7 @@
 
 主聊天按纯文字对话处理简短消息，遇到工具请求会停止并提示，不会自动批准。刷新不完整时，界面会标记可能过期的数据；确认退出或切换账号后，旧账号的额度不再显示。
 
-**查看额度**：在「订阅 → 账号管理」找到 Antigravity CLI，查看各模型组的剩余额度和重置时间。账号管理中的服务商按单列排列，拖动手柄可调整顺序，顺序保存在当前浏览器。点击 Antigravity 账号行可收起或展开额度详情。CLI 未提供的值显示为未知。
+**查看额度**：在「订阅 → 账号管理」找到 Antigravity CLI，查看各模型组的剩余额度和重置时间。账号管理中的服务商按单列排列，拖动卡片标题或聚焦标题后按 ↑ / ↓ 可调整顺序，顺序保存在当前浏览器。点击 Antigravity 账号行可收起或展开额度详情。CLI 未提供的值显示为未知。
 
 1. 启动 DSH 前，先在宿主机登录 `agy`。这个独立通道使用本机 CLI 的默认登录账号，不走订阅账号池，也不是 Google AI Ultra 通道。
 2. 在聊天栏独立的 **Model Deck** 管理入口打开「账号管理 → Antigravity CLI」，先手动刷新，再在卡片右上角点「管理」，在弹窗中搜索并选择要显示的模型。主聊天中每个模型只列一次，选定后可在推理强度菜单中选择该模型支持的档位。查看状态时复用已有发现结果；更换 CLI 或登录账号后，手动刷新以重新发现模型。
@@ -104,14 +127,14 @@
 
 - 仅在可信的单用户 DSH Host 上使用。模型模式不需要本机 Codex CLI。
 - 对话向所选服务商发送上下文与工具描述，可能计费或耗额度；不含预置账号、密钥或权益。
-- API 密钥保存后不再显示，修改基础地址时会清除。插件不向 Agent 提供写入工具，也不接管外部子 Agent。
+- API 密钥保存后不再显示，修改基础地址时会清除。插件不向 Agent 提供写入工具，不接管外部子 Agent 运行；0.9.0 仅通过 DSH 配置编辑服务保存 Antigravity OAR 子智能体模型。
 
 ## 细则与开发
 
 <details>
 <summary>常见问题与细则</summary>
 
-- 冲突与兼容：启动查五家订阅路由，被占时不重复挂载，也不会删除已有接口配置。要恢复内置管理页，请停用 `dsh-plugin-subscriptions` 重载；`deck-codex` 仅旧会话隐藏别名直连 `codex`；不接管外部子 Agent（Codex App-server/OAR、Antigravity OAR、CodeBuddy ACP）。
+- 冲突与兼容：启动查五家订阅路由，被占时不重复挂载，也不会删除已有接口配置。要恢复内置管理页，请停用 `dsh-plugin-subscriptions` 重载；`deck-codex` 仅旧会话隐藏别名直连 `codex`；不接管外部子 Agent 运行（Codex App-server/OAR、Antigravity OAR、CodeBuddy ACP），仅 Antigravity OAR 的模型配置可按 0.9.0 保存。
 - 自定义 API：流式、`reasoning`/`reasoning_content`、`tool_calls`；上限 100 服务商、每项 1–256 模型；上下文 `1024`–`100000000`（默认估 `131072`，注意 DSH `65536` 压缩预留）；环回指宿主机 `localhost`/`127.0.0.1`/`[::1]`。隐藏可在「已隐藏」恢复；删仅删本地记录，卸载不清凭据。
 - 五家订阅：`codex`（OAuth、推理/`/fast`、5h/周额度、工具）；`claude`（Claude Code 导入或 OAuth、`5m`/`1h` 缓存、5h/周额度）；`grok`（OAuth、推理/上下文档、周额度、工具）；`copilot`（设备码、无额度）；`google-ai-ultra`（OAuth，须配桌面客户端，固定目录、无额度）。
 - 显隐与 Codex 多空间：关「在模型选择器中显示」仅隐模型，不影响账号、额度与侧栏入口；胶囊异常自动降级。Codex 同邮箱多空间分存分组（短哈希仅区分，组织仅供参考）；「设为默认」调优先级，池内输出前遇限额/429 可换号（输出后/超长不换，独立入口不回退）；「添加另一个工作空间」经官方页自选，额度与诊断独立重试。
@@ -123,7 +146,9 @@
 
 - `/api/model-deck/manage` 仅挂宿主 `connection`（会话认证 + 同源），须 `POST` + `application/json` + `x-model-deck: 1`，拒 `cross-site`，≤ `131072`B。
 - API 与显隐存 DSH `credentials`（`model-deck/*`），勿将密钥入 URL/模型名。
-- 订阅凭据与用量存 `~/.dsh/plugins/subscriptions/`（`0600`），不回传明文；用量仅汇总计数与周期，无提示词或请求日志，清历史不影响账号与额度。
+- 订阅凭据与用量存 `~/.dsh/plugins/subscriptions/`（`0600`），不回传明文；用量仅汇总计数与周期，无提示词或请求日志，清历史不影响账号与额度。CodeBuddy 积分与 Antigravity 额度按需读取，不写入订阅用量历史。
+- Antigravity 主会话接入与显隐存 DSH `credentials`（`model-deck/agy-visibility`），OAR 保存经 DSH 配置编辑服务写入当前配置。
+- CodeBuddy 仅在本机读取配置的 CLI 脚本、该区 `settings.json` 和登录记录；打开账号管理页或点「刷新」时以本地登录凭据请求 CodeBuddy 官方积分接口，不向界面返回令牌；保存默认模型只改写该区 `settings.json` 的 `model`。
 - 会话账号锁定规则与累计计数存于该目录下的 `model-deck-routing.json`（旧版遗留的工作区/任务规则不再生效，也不会覆盖账号池自动），不保存提示词。原生线程绑定单独存于宿主凭据服务；主聊天状态条使用的统一内存回执仅驻留宿主内存（不存提示词，重启清空）；Codex 自身会按本机设置保留原生会话。
 
 </details>

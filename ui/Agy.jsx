@@ -1,53 +1,95 @@
 import React from 'react'
+import { catalogReady, recentPage, rememberPage, nativeSelection, restoreSelection } from './agy-selection.js'
+import { AgyOar, agyRowStyles } from './AgyOar.jsx'
 import { useManagerDialog } from '../vendor/subscriptions/lib/client/ProviderAccountManager.js'
 import { visibilityStyles as styles } from '../vendor/subscriptions/lib/client/provider-visibility.js'
 import { dialogLayout } from '../vendor/subscriptions/lib/client/provider-settings-styles.js'
 
 function snapshot(old, next) {
   if (!next) return old ? { ...old, stale:true } : null
+  if (next.reason === "identity_unknown") return { reason:next.reason, models:[], oarModels:[] }
   if (next.signedOut || next.login === '未登录' || next.reason === '未登录') {
-    return { ...next, login:'未登录', email:'', quota:'', models:[] }
+    return { ...next, login:'未登录', email:'', quota:'', models:[], oarModels:[] }
   }
+  if (next.stale && !next.email && next.models?.length) return next
   if (!old || !next.stale || next.identityChanged || (next.email && next.email !== old.email)) return next
-  return { ...next, email:next.email || old.email, login:next.login || old.login,
-    quota:next.quota || old.quota, models:next.models?.length ? next.models : old.models }
+  const merged = { ...old }
+  for (const [key, value] of Object.entries(next)) if (value !== undefined) merged[key] = value
+  return { ...merged, email:next.email || old.email, login:next.login || old.login,
+    quota:next.quota || old.quota, models:next.models?.length ? next.models : old.models,
+    oarModels:next.oarModels?.length ? next.oarModels : old.oarModels }
 }
+
+const SCAN_POLL_MS = 1500
+const SCAN_MAX_MS = 90_000
 
 function warning(t) {
   return t('language') === 'en' ? 'Refresh incomplete; values may be outdated' : '刷新未完成，部分数据可能为旧值'
 }
 
-function useAgy({ rpc, sessionId, model, pill }) {
-  const scope = React.useMemo(() => ({}), [sessionId, model])
-  const [state, setState] = React.useState({})
+function useAgy({ rpc, sessionId, model, pill, page }) {
+  const scope = React.useMemo(() => ({}), [rpc, sessionId, model, page])
+  const [state, setState] = React.useState(() => ({ scope, data:page && !recentPage(rpc)?.pending ? recentPage(rpc)?.data : undefined }))
   const data = state.scope === scope ? state.data : undefined
   function update(next) {
+    if (page) rememberPage(rpc, next)
     setState(prev => ({ scope, data:snapshot(prev.scope === scope ? prev.data : undefined, next) }))
   }
   const [busy, setBusy] = React.useState(false)
   const current = React.useRef()
+  const scanStart = React.useRef()
+  const scanTimer = React.useRef()
+  const alive = React.useRef(false)
   const [saveFailed, setSaveFailed] = React.useState(false)
-  async function load(action, hidden) {
+  function clearScanTimer() {
+    if (scanTimer.current !== undefined) { clearTimeout(scanTimer.current); scanTimer.current = undefined }
+  }
+  function stopScan() {
+    clearScanTimer()
+    scanStart.current = undefined
+  }
+  function scheduleScan() {
+    clearScanTimer()
+    const started = scanStart.current ?? (scanStart.current = Date.now())
+    if (Date.now() - started >= SCAN_MAX_MS) return
+    scanTimer.current = setTimeout(() => {
+      scanTimer.current = undefined
+      if (alive.current && !current.current) load('status')
+    }, SCAN_POLL_MS)
+  }
+  async function load(action, changes) {
     const saving = action === "set-visibility"
+    if (action !== 'status') stopScan()
     setSaveFailed(false)
     const controller = new AbortController()
     current.current?.abort()
     current.current = controller
     const { signal } = controller
-    setBusy(true)
+    if (page && saving && recentPage(rpc)) recentPage(rpc).pending = true
+    setBusy(!(page && action === "status"))
     try {
       const args = sessionId ? { action, sessionId, model } : { action }
-      if (saving) args.hidden = hidden
+      if (saving) Object.assign(args, changes)
       const result = await rpc.call('/model-deck', 'agy', args, signal)
       const value = result?.value
       if (!result?.ok || !value || typeof value !== 'object') throw new Error()
       if ((saving || action === 'refresh') && !Array.isArray(value.models) && !value.stale &&
           !value.signedOut && !value.identityChanged && !value.email && value.login !== '未登录' && value.reason !== '未登录') throw new Error()
-      if (!signal.aborted) update(value)
+      if (!signal.aborted) {
+        update(value)
+        if (action === 'status') {
+          if (value.scanning === true) scheduleScan()
+          else stopScan()
+        }
+      }
     } catch {
       if (!signal.aborted) {
         if (saving || action === "refresh") setSaveFailed(action)
-        if (!saving) update(null)
+        if (page) rememberPage(rpc, null)
+        if (page && action === "status") setState({ scope, data:null })
+        else if (!saving) update(null)
+        if (action === 'status' && scanStart.current !== undefined) scheduleScan()
+        else if (action === 'status') stopScan()
       }
     } finally {
       if (!signal.aborted) {
@@ -57,17 +99,23 @@ function useAgy({ rpc, sessionId, model, pill }) {
     }
   }
   React.useEffect(() => {
+    alive.current = true
     load('status')
     const timer = (pill || sessionId) && setInterval(() => {
       if (!document.hidden && !current.current) load('status')
     }, 2000)
-    return () => { clearInterval(timer); current.current?.abort() }
+    return () => { alive.current = false; clearInterval(timer); stopScan(); current.current?.abort() }
   }, [rpc, sessionId, model, pill])
   return { data, busy, load, saveFailed }
 }
 
+export const agyScanningText = en => en ? 'Updating…' : '更新中…'
+export const agyVisibilityHint = en => en
+  ? 'Show models checked in Manage in main chats only; subagents are unaffected.'
+  : '将「管理」中勾选的模型接入主会话，不影响子智能体。'
+
 export function useAgyPage(rpc, t) {
-  const { data, busy, load, saveFailed } = useAgy({ rpc })
+  const { data, busy, load, saveFailed } = useAgy({ rpc, page:true })
   const en = t('language') === 'en'
   const rows = (typeof data?.quota === 'string' ? data.quota : '').split('\n').flatMap(line => {
     const match = /^(.+) 剩余 (\d+(?:\.\d+)?)%(?: · 重置 (.+))?$/.exec(line.trim())
@@ -76,55 +124,57 @@ export function useAgyPage(rpc, t) {
     const date = reset && !isNaN(Date.parse(reset)) ? new Date(reset).toLocaleString(en ? 'en' : 'zh') : reset
     return [{ name, remaining: Number(remaining), date }]
   })
-  const status = !data ? data === null ? t('agyFailed') : '…' : [
+  const scanning = data?.scanning === true ? agyScanningText(en) : null
+  const ready = catalogReady(data)
+  const unknown = data?.reason === "identity_unknown"
+  const changed = data?.reason === "identity_changed"
+  const loading = (!!scanning && !ready) || data === undefined
+  const note = unknown ? (en ? "Account not verified. Refresh to retry." : "账号身份未确认，请刷新重试。")
+    : changed ? (en ? "Account changed. Refresh to reload models." : "账号已切换，请更新模型列表。")
+    : !ready && !loading ? (en ? "No verified model catalog" : "暂无已验证的模型目录") : null
+  const status = (unknown || changed) ? note : saveFailed === 'refresh' ? t('agyFailed')
+    : scanning ? (data.email ? (en ? 'Checking models and quota' : '正在读取模型和额度') : (en ? 'Checking account' : '正在读取账号'))
+    : !data ? data === null ? t('agyFailed') : '…' : [
     data.stale && warning(t),
-    data.available ? t('agyAvailable') : t('agyGuide'), data.reason,
+    data.available ? t('agyAvailable') : t('agyGuide'), data.reason === 'no_models' ? (en ? 'No models returned' : '未读取到模型') : data.reason,
     data.login && (en && data.login === '已登录' ? 'Signed in' : data.login),
     !rows.length && `${t('agyQuota')}: ${t('agyUnknown')}`,
   ].filter(Boolean).join(' · ')
   const email = typeof data?.email === "string" ? data.email.trim() : ""
   const connected = !!email || data?.login === "已登录" || rows.length > 0
-  const models = data?.models ?? []
-  const ids = models.map(m => m.id)
-  const visible = models.filter(m => !m.hidden).map(m => m.id)
-  const on = visible.length > 0
-  const key = "model-deck.agy.visible:" + email
-  const save = hidden => load("set-visibility", hidden)
-  function toggle() {
-    if (on) {
-      try { localStorage.setItem(key, JSON.stringify(visible)) }
-      catch { if (visible.length !== ids.length) return setStorageError(true) }
-      setStorageError(false)
-      return save(ids)
-    }
-    let previous
-    try { previous = JSON.parse(localStorage.getItem(key)) } catch {}
-    if (Array.isArray(previous) && previous.length) {
-      if (!ids.some(id => previous.includes(id))) return setStorageError(true)
-      setStorageError(false)
-      return save(ids.filter(id => !previous.includes(id)))
-    }
-    setStorageError(false)
-    return save([])
-  }
-  const [storageError, setStorageError] = React.useState(false)
-  const visibility = t => <div className="dsh-subscription-provider-visibility" style={styles.row}>
-    <div style={styles.bar}>
-      <span style={styles.label}>{t("modelSelectorVisibility")}</span>
-      <button type="button" data-agy-refresh="" style={styles.switch} disabled={busy} onClick={() => load("refresh")}>{t("catalogUpdate")}</button>
-      <button type="button" data-agy-toggle="" role="switch" aria-checked={on} aria-label={t("modelSelectorVisibility")}
-        style={{...styles.switch, ...(on && styles.switchOn)}} disabled={busy || !ids.length} onClick={toggle}>
-        {t(on ? "modelSelectorVisibilityOn" : "modelSelectorVisibilityOff")}
+  const models = React.useMemo(() => restoreSelection(data), [data])
+  const on = data?.mainEnabled === true
+  const save = hidden => ready && !busy && load('set-visibility', { hidden })
+  const toggle = () => ready && !busy && load('set-visibility', { mainEnabled: !on, hidden: models.filter(m => m.hidden).map(m => m.id) })
+  const accessLabel = en ? 'Main chat access' : '主会话接入'
+  const hint = !ready ? note || (en ? 'Loading models. Please wait.' : '正在加载模型，请稍候。')
+    : busy ? (en ? 'Updating. Please wait.' : '正在更新，请稍候。') : agyVisibilityHint(en)
+  const headerExtra = <button type="button" data-agy-refresh="" style={styles.switch} disabled={busy}
+    onClick={() => load("refresh")}>{en ? "Refresh" : "更新"}</button>
+  const visibility = t => <div className="dsh-subscription-provider-visibility" data-agy-visibility="" style={agyRowStyles.row}>
+    <div style={{...agyRowStyles.bar, flexWrap:'wrap'}}>
+      <span style={agyRowStyles.label}>{accessLabel}</span>
+      <button type="button" data-agy-toggle="" role="switch" aria-checked={on} aria-label={accessLabel}
+        title={hint} disabled={busy || !ready} onClick={toggle}
+        style={{display:'inline-flex', alignItems:'center', gap:6, padding:'6px 0', border:0, background:'transparent',
+          color:'inherit', fontSize:12, whiteSpace:'nowrap', cursor:busy || !ready ? 'not-allowed' : 'pointer'}}>
+        <span aria-hidden="true" style={{width:36, height:20, borderRadius:99, padding:3,
+          boxSizing:'border-box', background:on ? 'var(--dsw-alias-accent, #1769c2)' : 'var(--dsw-alias-label-secondary, GrayText)'}}>
+          <span style={{display:'block', width:14, height:14, borderRadius:'50%', background:on ? '#fff' : 'Canvas',
+            transform:`translateX(${on ? 16 : 0}px)`, transition:'transform 150ms'}} />
+        </span>
+        {en ? (on ? 'On' : 'Off') : (on ? '已开启' : '已关闭')}
       </button>
+      <span style={agyRowStyles.hint}>{hint}</span>
     </div>
-    {storageError && <span role="alert">{en ? "Select models in Manage." : "请在管理中选择模型。"}</span>}
-    {saveFailed && <span role="alert">{t(saveFailed === "refresh" ? "catalogError" : "modelSelectorVisibilityToggleFailed")}</span>}
+    {saveFailed === 'set-visibility' && <span role="alert" style={styles.error}>{en ? 'Could not save model visibility. Please retry.' : '无法保存模型显示设置，请重试。'}</span>}
   </div>
-  const editor = (onClose, t) => <AgyModels {...{ models, en, busy, saveFailed, save, onClose, t }} />
-  return { editor, visibility, en, email, connected, status, rows, busy, version: data?.version }
+  const editor = (onClose, t) => <AgyModels {...{ models, en, busy:busy || !ready, saveFailed, save, onClose, t, note }} />
+  const oar = <AgyOar key={email} email={email} cache={recentPage} note={note} rpc={rpc} models={nativeSelection(models, data?.oarModels)} en={en} loading={loading} failed={data === null} />
+  return { editor, visibility, oar, headerExtra, scanning, en, email, connected, status, rows, busy, version: data?.version }
 }
 
-function AgyModels({ models, en, busy, saveFailed, save, onClose, t }) {
+function AgyModels({ models, en, busy, saveFailed, save, onClose, t, note }) {
   const { dialog } = useManagerDialog()
   const title = React.useId()
   const [query, setQuery] = React.useState("")
@@ -138,8 +188,11 @@ function AgyModels({ models, en, busy, saveFailed, save, onClose, t }) {
         <h2 id={title} style={{margin:0}}>{t("accountsTitle", {provider:"Antigravity CLI"})}</h2>
         <button type="button" autoFocus onClick={onClose}>{t("imageClose")}</button>
       </header>
+      <p>{en ? "Checked models are available to subagents. For main chats, turn on Main chat access on the Antigravity CLI card."
+        : "勾选的模型供子智能体使用。如需在主会话中使用，请打开 Antigravity CLI 卡片上的「主会话接入」开关。"}</p>
       <strong>{en ? "Models" : "模型列表"} · {models.length-hidden.length}/{models.length}</strong>
     {saveFailed === "set-visibility" && <div role="alert">{en ? "Could not save visibility. Retry or refresh." : "模型显隐保存失败，请重试或刷新。"}</div>}
+    {note && <small>{note}</small>}
     {!models.length ? <small>{en ? "No models available" : "暂无可用模型"}</small> : <>
       <div style={{display:"flex", gap:6, flexWrap:"wrap"}}>
         <input data-agy-search="" type="search" aria-label={search} placeholder={search} value={query} onChange={e => setQuery(e.target.value)} />
@@ -175,7 +228,7 @@ export function Agy({ rpc, t, sessionId, model, pill, locked }) {
     <strong>Antigravity CLI {data?.version} {model}</strong>
     <span role='status'>{!data ? data === null ? t('agyFailed') : '…' : [
       data.stale && warning(t),
-      data.available ? t('agyAvailable') : t('agyGuide'), data.reason,
+      data.available ? t('agyAvailable') : t('agyGuide'), data.reason === "identity_unknown" ? unknown : data.reason,
       t('agyLogin') + ': ' + (data.login === '已登录' && t('language') === 'en' ? 'Signed in' : data.login || unknown), !data.quota && t('agyQuota') + ': ' + unknown,
       data.models?.length ? t('agyModels') + ': ' + data.models.length : null,
       sessionId && t(data.bound ? 'agyBound' : 'agyNew'), sessionId && receipt,

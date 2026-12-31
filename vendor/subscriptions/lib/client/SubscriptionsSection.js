@@ -1001,28 +1001,44 @@ export function SubscriptionsSection(props) {
     const agy = props.agy;
     const ids = partition.visible.map(p => p.id);
     if (agy) ids.push("deck-agy");
-    const connected = id => id === "deck-agy" ? !!agy.connected : hasAccount(statuses[id]);
+    const codebuddy = props.codebuddy;
+    const buddyId = "deck-codebuddy";
+    let buddyCard;
+    if (typeof codebuddy?.render === "function") {
+        try {
+            buddyCard = codebuddy.render({ handle: handle(buddyId, "CodeBuddy CLI"), styles, usageBarColor, cardRef(node) {
+                if (node) cardRefs.current[buddyId] = node;
+                else delete cardRefs.current[buddyId];
+            } });
+        } catch { /* Optional card must not break the accounts grid. */ }
+        if (buddyCard?.props?.["data-provider-id"] === buddyId) ids.push(buddyId);
+        else buddyCard = null;
+    }
+    const connected = id => id === buddyId ? !!codebuddy.connected
+        : id === "deck-agy" ? !!agy.connected : hasAccount(statuses[id]);
     const rank = id => order.includes(id) ? order.indexOf(id) : order.length + Number(!connected(id));
     ids.sort((a,b) => rank(a) - rank(b));
     function handle(id, name) {
-        const from = ids.indexOf(id);
+        // The optional card requests its handle before sorting completes.
+        const index = () => ids.indexOf(id);
         const title = name + (agy?.en ? " · Drag or use ↑ ↓ to reorder" : " · 上下拖动或按 ↑ ↓ 排序");
         function move(to, button) {
+            const from = index();
             if (to < 0 || to >= ids.length || to === from) return;
             const next = ids.slice();
             next.splice(from, 1);
             next.splice(to, 0, id);
-            const saved = next.concat(order.filter(key => !ids.includes(key) && PROVIDERS.some(p => p.id === key)));
+            const saved = next.concat(order.filter(key => !ids.includes(key) && (key === buddyId || key === "deck-agy" || PROVIDERS.some(p => p.id === key))));
             setOrder(saved);
             try { localStorage.setItem("model-deck.provider-order", JSON.stringify(saved)); } catch { setDisplayStorageWarn(true); }
             requestAnimationFrame(() => button.focus());
         }
         return _jsx("button", { type: "button", title, "aria-label": title, "data-provider-handle": id,
-            style: { cursor: "grab", touchAction: "none", padding: 2, minWidth: 24, height: 26, color: "inherit", background: "transparent" },
+            style: { font: "inherit", color: "inherit", ...styles.name, cursor: "grab", touchAction: "none", padding: 0, border: 0, background: "transparent" },
             onKeyDown(e) {
                 if (!["ArrowUp", "ArrowDown"].includes(e.key)) return;
                 e.preventDefault(); e.stopPropagation();
-                move(from + (e.key === "ArrowUp" ? -1 : 1), e.currentTarget);
+                move(index() + (e.key === "ArrowUp" ? -1 : 1), e.currentTarget);
             },
             onPointerDown(e) {
                 if (e.button !== 0) return;
@@ -1038,7 +1054,7 @@ export function SubscriptionsSection(props) {
                 const cards = [...grid.children];
                 const to = cards.findIndex(card => e.clientY <= card.getBoundingClientRect().bottom);
                 move(to < 0 ? cards.length - 1 : to, e.currentTarget);
-            }, children: "⠿" });
+            }, children: name });
     }
     const providerCards = partition.visible.map(({ id, name }) => {
         const status = statuses[id];
@@ -1063,7 +1079,7 @@ export function SubscriptionsSection(props) {
                     cardRefs.current[id] = node;
                 else
                     delete cardRefs.current[id];
-            }, "data-provider-id": id, "data-subscription-provider": id, className: "dsh-subscription-settings-card dsh-subscription-provider-card", style: styles.card, tabIndex: -1, children: [_jsxs("div", { className: "dsh-subscription-provider-header", children: [_jsxs("div", { className: "dsh-subscription-provider-identity", children: [_jsxs("div", { style: { ...styles.cardHeader, flexWrap: 'wrap' }, children: [handle(id, name), _jsx("span", { style: { ...styles.dot, background: dotColor(status) } }), _jsx("span", { style: styles.name, children: status?.displayName || name }), status?.displayName && _jsx("small", { style: styles.statusLine, children: name }), _jsx(ClientVersionTag, { clientVersion: status?.clientVersion, t: t })] }), _jsx("p", { style: styles.statusLine, children: statusText(t, status) })] }), _jsxs("div", { className: "dsh-subscription-provider-actions", children: [!busy && accounts.length === 0 && (_jsx("button", { type: "button", onClick: () => { void login(id); }, children: t('login') })), !busy && accounts.length > 0 && id === 'claude' && (_jsxs(_Fragment, { children: [_jsxs("div", { className: "dsh-subscription-add-account", children: [_jsx(SettingHelp, { title: t('addAccountOAuth'), hint: t('addAccountHint'), t: t }), _jsxs("button", { type: "button", onClick: () => { void login(id, 'oauth'); }, children: [_jsx(ProviderActionIcon, { icon: "add" }), t('addAccountOAuth')] })] }), _jsx("button", { type: "button", onClick: () => { void login(id, 'keychain'); }, children: t('addAccountKeychain') })] })), !busy && accounts.length > 0 && id === 'codex' && (_jsxs("div", { className: "dsh-subscription-add-account", children: [_jsx(SettingHelp, { title: t('codexAddWorkspace'), hint: t('codexAddWorkspaceHint'), t: t }), _jsxs("button", { type: "button", "data-codex-add-workspace": "true", onClick: () => { void login(id); }, children: [_jsx(ProviderActionIcon, { icon: "add" }), t('codexAddWorkspace')] })] })), !busy && accounts.length > 0 && id !== 'claude' && id !== 'codex' && (_jsxs("div", { className: "dsh-subscription-add-account", children: [_jsx(SettingHelp, { title: t('addAccount'), hint: t('addAccountHint'), t: t }), _jsxs("button", { type: "button", onClick: () => { void login(id); }, children: [_jsx(ProviderActionIcon, { icon: "add" }), t('addAccount')] })] })), !busy && _jsxs("button", { type: "button", "aria-haspopup": "dialog", onClick: () => setManagedProvider({ id, name }), children: [_jsx(ProviderActionIcon, { icon: "manage" }), t('accountsManage')] }), canHideCard && (_jsx("button", { type: "button", className: "dsh-subscription-quiet", "data-hide-provider-card": id, title: translateCodexCopy(t, 'displayHideCardTitle'), onClick: () => handleHideProvider(id), children: translateCodexCopy(t, 'displayHideCard') })), busy && (_jsx("button", { type: "button", onClick: () => { void cancel(id); }, children: t('cancel') }))] })] }), _jsx(ProviderVisibilitySwitch, { provider: id, bridge: modelDeck, t: t }), id === 'google-ai-ultra' && _jsx(GoogleOAuthSettings, { status: status, rpc: rpc, t: t, refresh: refresh }), status?.detail !== undefined && status.detail !== '' && (_jsx("p", { style: styles.statusLine, children: id === 'codex' ? (redactDiagnosticText(status.detail) ?? status.detail) : status.detail })), errors[id] !== undefined && (_jsxs("div", { role: "alert", className: "dsh-codex-error-row", children: [_jsx("span", { style: styles.errorLine, children: id === 'codex' ? (redactDiagnosticText(errors[id]) ?? errors[id]) : errors[id] }), _jsx("button", { type: "button", "data-codex-retry-status": "true", onClick: () => { setProviderError(id, undefined); void refresh(); }, children: translateCodexCopy(t, 'codexStatusRetry') })] })), accountGroups.map((group) => {
+            }, "data-provider-id": id, "data-subscription-provider": id, className: "dsh-subscription-settings-card dsh-subscription-provider-card", style: styles.card, tabIndex: -1, children: [_jsxs("div", { className: "dsh-subscription-provider-header", children: [_jsxs("div", { className: "dsh-subscription-provider-identity", children: [_jsxs("div", { style: { ...styles.cardHeader, flexWrap: 'wrap' }, children: [_jsx("span", { style: { ...styles.dot, background: dotColor(status) } }), handle(id, status?.displayName || name), status?.displayName && _jsx("small", { style: styles.statusLine, children: name }), _jsx(ClientVersionTag, { clientVersion: status?.clientVersion, t: t })] }), _jsx("p", { style: styles.statusLine, children: statusText(t, status) })] }), _jsxs("div", { className: "dsh-subscription-provider-actions", children: [!busy && accounts.length === 0 && (_jsx("button", { type: "button", onClick: () => { void login(id); }, children: t('login') })), !busy && accounts.length > 0 && id === 'claude' && (_jsxs(_Fragment, { children: [_jsxs("div", { className: "dsh-subscription-add-account", children: [_jsx(SettingHelp, { title: t('addAccountOAuth'), hint: t('addAccountHint'), t: t }), _jsxs("button", { type: "button", onClick: () => { void login(id, 'oauth'); }, children: [_jsx(ProviderActionIcon, { icon: "add" }), t('addAccountOAuth')] })] }), _jsx("button", { type: "button", onClick: () => { void login(id, 'keychain'); }, children: t('addAccountKeychain') })] })), !busy && accounts.length > 0 && id === 'codex' && (_jsxs("div", { className: "dsh-subscription-add-account", children: [_jsx(SettingHelp, { title: t('codexAddWorkspace'), hint: t('codexAddWorkspaceHint'), t: t }), _jsxs("button", { type: "button", "data-codex-add-workspace": "true", onClick: () => { void login(id); }, children: [_jsx(ProviderActionIcon, { icon: "add" }), t('codexAddWorkspace')] })] })), !busy && accounts.length > 0 && id !== 'claude' && id !== 'codex' && (_jsxs("div", { className: "dsh-subscription-add-account", children: [_jsx(SettingHelp, { title: t('addAccount'), hint: t('addAccountHint'), t: t }), _jsxs("button", { type: "button", onClick: () => { void login(id); }, children: [_jsx(ProviderActionIcon, { icon: "add" }), t('addAccount')] })] })), !busy && _jsxs("button", { type: "button", "aria-haspopup": "dialog", onClick: () => setManagedProvider({ id, name }), children: [_jsx(ProviderActionIcon, { icon: "manage" }), t('accountsManage')] }), canHideCard && (_jsx("button", { type: "button", className: "dsh-subscription-quiet", "data-hide-provider-card": id, title: translateCodexCopy(t, 'displayHideCardTitle'), onClick: () => handleHideProvider(id), children: translateCodexCopy(t, 'displayHideCard') })), busy && (_jsx("button", { type: "button", onClick: () => { void cancel(id); }, children: t('cancel') }))] })] }), _jsx(ProviderVisibilitySwitch, { provider: id, bridge: modelDeck, t: t }), id === 'google-ai-ultra' && _jsx(GoogleOAuthSettings, { status: status, rpc: rpc, t: t, refresh: refresh }), status?.detail !== undefined && status.detail !== '' && (_jsx("p", { style: styles.statusLine, children: id === 'codex' ? (redactDiagnosticText(status.detail) ?? status.detail) : status.detail })), errors[id] !== undefined && (_jsxs("div", { role: "alert", className: "dsh-codex-error-row", children: [_jsx("span", { style: styles.errorLine, children: id === 'codex' ? (redactDiagnosticText(errors[id]) ?? errors[id]) : errors[id] }), _jsx("button", { type: "button", "data-codex-retry-status": "true", onClick: () => { setProviderError(id, undefined); void refresh(); }, children: translateCodexCopy(t, 'codexStatusRetry') })] })), accountGroups.map((group) => {
                         const groupKey = `${id}:${group.id}`;
                         const isExpanded = expandedAccounts[groupKey] === true;
                         const bodyId = `${accountsSectionId}-acct-${groupKey.replace(/[^A-Za-z0-9_-]/g, '_')}`;
@@ -1133,7 +1149,7 @@ export function SubscriptionsSection(props) {
                                     handleShowProvider(id);
                             }, children: meta?.visible ? translateCodexCopy(t, 'displayVisibleState') : translateCodexCopy(t, 'displayHiddenState') })] })] }, id));
             }) })] }));
-    const emptyStateNode = partition.statusLoaded && !partition.hasAnyConnected && (_jsxs("section", { className: "dsh-subscriptions-empty-banner", "data-subscriptions-empty-state": "true", "aria-label": translateCodexCopy(t, 'emptyStateTitle'), children: [_jsxs("div", { className: "dsh-subscriptions-empty-copy", children: [_jsx("strong", { children: translateCodexCopy(t, 'emptyStateTitle') }), _jsx("span", { className: "dsh-subscription-hint", children: translateCodexCopy(t, 'emptyStateBody') })] }), _jsx("div", { className: "dsh-subscriptions-empty-actions", children: sortedProviders.map(({ id, name }) => {
+    const emptyStateNode = partition.statusLoaded && !partition.hasAnyConnected && !(buddyCard && codebuddy.connected) && (_jsxs("section", { className: "dsh-subscriptions-empty-banner", "data-subscriptions-empty-state": "true", "aria-label": translateCodexCopy(t, 'emptyStateTitle'), children: [_jsxs("div", { className: "dsh-subscriptions-empty-copy", children: [_jsx("strong", { children: translateCodexCopy(t, 'emptyStateTitle') }), _jsx("span", { className: "dsh-subscription-hint", children: translateCodexCopy(t, 'emptyStateBody') })] }), _jsx("div", { className: "dsh-subscriptions-empty-actions", children: sortedProviders.map(({ id, name }) => {
                 const status = statuses[id];
                 const busy = status?.busy === true;
                 return (_jsx("button", { type: "button", "data-empty-login": id, disabled: busy, onClick: () => { void login(id); }, children: status?.displayName || name }, id));
@@ -1154,17 +1170,22 @@ export function SubscriptionsSection(props) {
             _jsxs("div", { className: "dsh-subscription-provider-header", children: [
                 _jsxs("div", { className: "dsh-subscription-provider-identity", children: [
                     _jsxs("div", { style: { ...styles.cardHeader, flexWrap: "wrap" }, children: [
+                        _jsx("span", { "aria-hidden": true, style: { ...styles.dot, background: agy.connected
+                            ? 'var(--dsw-alias-state-success-primary)'
+                            : 'var(--dsw-alias-label-dimmed)' } }),
                         handle("deck-agy", "Antigravity CLI"),
-                        _jsx("span", { style: styles.name, children: "Antigravity CLI" }),
                         _jsx("small", { style: styles.statusLine, children: agy.version })
                     ] }),
-                    _jsx("p", { role: "status", style: styles.statusLine, children: agy.status })
+                    _jsx("p", { role: "status", style: styles.statusLine, children: agy.status }),
+                    agy.scanning && _jsx("p", { role: "status", style: { margin: 0, fontSize: 12, lineHeight: "18px", color: "var(--dsw-alias-label-secondary)" }, children: agy.scanning })
                 ] }),
-                _jsxs("button", { type: "button", "data-agy-manage": "", "aria-haspopup": "dialog",
-                    onClick: () => setManagedProvider({ id: "deck-agy" }),
-                    children: [_jsx(ProviderActionIcon, { icon: "manage" }), t("accountsManage")] })
+                _jsxs("div", { className: "dsh-subscription-provider-actions", children: [
+                    agy.headerExtra,
+                    _jsxs("button", { type: "button", "data-agy-manage": "", "aria-haspopup": "dialog",
+                        onClick: () => setManagedProvider({ id: "deck-agy" }),
+                        children: [_jsx(ProviderActionIcon, { icon: "manage" }), t("accountsManage")] })
+                ] })
             ] }),
-            agy.visibility(t),
             _jsxs("div", { className: "dsh-subscription-account-group", "data-account-group": "deck-agy", "data-expanded": String(open), children: [
                 accountToggle({ id: "deck-agy" }, "deck-agy", agyBody, open, agy.email || (agy.en ? "Default local account" : "本机默认账号")),
                 open && _jsx("div", { id: agyBody, className: "dsh-subscription-account-details", children:
@@ -1182,8 +1203,11 @@ export function SubscriptionsSection(props) {
                         _jsx("div", { style: { ...styles.usageFill, width: `${quotaPercent(used, quotaMode)}%`, background: color } }) })
                 ] }, index);
             }) })
-            ] })
+            ] }),
+            agy.oar,
+            agy.visibility(t)
         ] }, "deck-agy"));
+    if (buddyCard) providerCards.push(buddyCard);
     providerCards.sort((a,b) => ids.indexOf(a.props["data-provider-id"]) - ids.indexOf(b.props["data-provider-id"]));
     const accountsContent = (_jsxs(_Fragment, { children: [displayToolbarNode, displayPanelNode, emptyStateNode, providerCards.length > 0 && _jsx("section", { className: "dsh-subscriptions-providers-grid", style: { gridTemplateColumns: "minmax(0, 1fr)" }, "aria-label": t('providerTabs'), children: providerCards }), moreProvidersNode] }));
     return (_jsxs("div", { className: outerClassName, style: outerStyle, children: [_jsx("style", { children: providerSettingsCss }), preferencesOpen && preferencesNode, wrapAccountsPanel(accountsContent), managedProvider?.id === "deck-agy" ? agy?.editor(() => setManagedProvider(undefined), t) : managedProvider && _jsx(ProviderAccountManager, { provider: managedProvider.id, name: managedProvider.name, rpc: rpc, t: t, statusAccounts: statuses[managedProvider.id]?.accounts, onAddWorkspace: managedProvider.id === 'codex' ? () => { void login('codex'); } : undefined, onRefreshStatus: refresh, accountsVersion: JSON.stringify((statuses[managedProvider.id]?.accounts ?? []).map(account => account.key).sort()), onClose: () => { setManagedProvider(undefined); void refresh(); onAccountsChange?.(); } }), _jsx("style", { children: '.subscriptions-reset-dialog::backdrop { background: var(--dsw-alias-bg-mask-1, #0006); backdrop-filter: var(--dsw-mask-blur, none); }' }), _jsx("dialog", { ref: resetDialogRef, className: "subscriptions-reset-dialog", "aria-labelledby": "subscriptions-reset-title", onCancel: () => setResetConfirmation(undefined), onClose: () => setResetConfirmation(undefined), style: { ...styles.modal, display: resetConfirmation ? 'flex' : 'none', margin: 'auto', color: 'var(--dsw-alias-label-primary)' }, children: resetConfirmation && _jsxs(_Fragment, { children: [_jsx("h3", { id: "subscriptions-reset-title", style: { ...styles.modalTitle, margin: 0 }, children: t('resetUseConfirmTitle') }), _jsx("p", { style: { ...styles.statusLine, overflowWrap: 'anywhere' }, children: resetTargetAccount ? formatCodexConfirmLabel(resetTargetAccount, usages[`codex:${resetTargetAccount.key}`], t) : resetConfirmation.account }), _jsxs("div", { style: { ...styles.usageMeta, gap: 12 }, children: [_jsx("span", { children: t('usageWeekly') }), _jsxs("strong", { children: [Math.round(resetConfirmation.weeklyUsedPercent), "%"] })] }), _jsx("div", { style: styles.usageMeta, children: _jsx("span", { children: resetConfirmation.creditExpiresAt === undefined ? t('resetCreditExpiryUnknown') : t('resetCreditExpires', { date: new Date(resetConfirmation.creditExpiresAt).toLocaleString() }) }) }), _jsx("p", { style: { ...styles.statusLine, margin: '4px 0' }, children: t('resetUseWarning') }), _jsxs("label", { style: { display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 12 }, children: [_jsx("input", { type: "checkbox", checked: resetAcknowledged, onChange: e => setResetAcknowledged(e.target.checked) }), t('resetUseAcknowledge')] }), _jsxs("div", { className: "dsh-subscription-dialog-actions", style: { ...styles.actions, justifyContent: 'flex-end', marginTop: 8 }, children: [_jsx("button", { type: "button", autoFocus: true, onClick: () => setResetConfirmation(undefined), children: t('cancel') }), _jsx("button", { type: "button", className: "dsh-subscription-primary", style: { opacity: resetAcknowledged ? 1 : 0.35, cursor: resetAcknowledged ? 'pointer' : 'not-allowed' }, disabled: !resetAcknowledged || resetBusy, onClick: () => { void consumeReset(); }, children: t('resetUseConfirm') })] })] }) }), proxyOpen && (_jsx("div", { style: styles.modalOverlay, onClick: () => setProxyOpen(false), children: _jsxs("div", { style: styles.modal, onClick: event => event.stopPropagation(), children: [_jsxs("div", { style: styles.modalHeader, children: [_jsx("span", { style: styles.modalTitle, children: t('proxyDialogTitle') }), _jsx("button", { type: "button", style: { marginLeft: 'auto' }, onClick: () => setProxyOpen(false), children: t('proxyDialogClose') })] }), _jsxs("label", { style: styles.proxyCheck, children: [_jsx("input", { type: "checkbox", checked: proxyEnabled, onChange: event => setProxyEnabled(event.target.checked) }), _jsx("span", { children: t('proxyEnabled') })] }), _jsxs("label", { style: styles.proxyField, children: [_jsx("span", { style: styles.proxyLabel, children: t('proxyUrl') }), _jsx("input", { style: styles.proxyInput, value: proxyUrl, placeholder: t('proxyUrlPlaceholder'), onChange: event => setProxyUrl(event.target.value) }), _jsx("p", { style: styles.proxyHint, children: t('proxyUrlHint') })] }), _jsxs("label", { style: styles.proxyField, children: [_jsx("span", { style: styles.proxyLabel, children: t('proxyUsername') }), _jsx("input", { style: styles.proxyInput, value: proxyUsername, placeholder: t('proxyUsernamePlaceholder'), onChange: event => setProxyUsername(event.target.value) })] }), _jsxs("div", { style: styles.proxyField, children: [_jsx("span", { style: styles.proxyLabel, children: t('proxyPassword') }), _jsx("input", { type: "password", style: styles.proxyInput, value: proxyPassword, placeholder: t('proxyPasswordPlaceholder'), onChange: event => setProxyPassword(event.target.value) }), _jsxs("label", { style: styles.proxyCheck, children: [_jsx("input", { type: "checkbox", checked: proxyClearPassword, onChange: event => setProxyClearPassword(event.target.checked) }), _jsx("span", { children: t('proxyClearPassword') })] })] }), _jsxs("label", { style: styles.proxyField, children: [_jsx("span", { style: styles.proxyLabel, children: t('proxyBypass') }), _jsx("input", { style: styles.proxyInput, value: proxyBypass, placeholder: t('proxyBypassPlaceholder'), onChange: event => setProxyBypass(event.target.value) }), _jsx("p", { style: styles.proxyHint, children: t('proxyBypassHint') })] }), _jsx("p", { style: styles.proxyHint, children: t('proxyNote') }), proxyMessage !== undefined && (_jsx("p", { style: { ...styles.proxyMessage, color: messageColor(proxyMessage.tone) }, children: proxyMessage.text })), proxyTestResult !== undefined && (_jsx("p", { style: {

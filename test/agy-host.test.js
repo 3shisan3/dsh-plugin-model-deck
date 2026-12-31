@@ -57,10 +57,9 @@ async function fixture(store = {}, rows) {
   }, () => 'native')
   const rpc = (action = 'status', model = 'a') => handle('agy', { action, sessionId: 's', model }, null, { principal: { kind: 'owner' } })
   assert.equal(scans, 0)
-  await rpc()
-  assert.equal(scans, 0)
   assert.deepEqual(await adapter.listModels(), [])
   assert.equal(scans, 0)
+  assert.equal((await rpc()).value.scanning, true)
   await rpc('enable')
   async function send({ model = 'a', sessionId = 's', text = 'hello', type = 'text', signal = new AbortController().signal, ...options } = {}) {
     const modelSelection = { provider: 'deck-agy', model }
@@ -351,4 +350,38 @@ test('host cwd and single blocking approval are bound to the live session', asyn
   f.ctx.workingDirectory.get = () => join(process.cwd(), 'other')
   assert.equal((await Array.fromAsync(await f.send())).at(-1).reason.kind, 'error')
   assert.equal(f.calls.length, 1)
+})
+
+test('independent main switch migrates legacy off and survives edits', async () => {
+  const rows = ['a','b'].map(id => ({ id, label:id }))
+  const store = { 'model-deck/agy-visibility': { payload: { hidden:['a','b'] } } }
+  const f = await fixture(store, rows)
+  const state = (await f.rpc()).value
+  assert.equal(state.mainEnabled, false)
+  assert.equal(state.legacyOff, true)
+  assert.ok(state.models.every(m => !m.hidden))
+  const save = changes => f.handle('agy', { action:'set-visibility', hidden:['b'], ...changes }, null, { principal:{ kind:'owner' } })
+  assert.equal((await save({ mainEnabled:'true' })).ok, false)
+  assert.equal((await save({})).value.mainEnabled, false)
+  assert.deepEqual(await (await fixture(store, rows)).adapter.listModels(), [])
+  assert.ok((await save({ mainEnabled:true })).ok)
+  assert.deepEqual((await f.adapter.listModels()).map(m => m.id), ['a'])
+  assert.ok((await save({ mainEnabled:false })).value.models[1].hidden)
+  assert.deepEqual(await f.adapter.listModels(), [])
+})
+
+test('confirmed selection 4/8 -> 3/8 -> 4/8 survives reentry without discovery', async () => {
+  const ids = [...'abcdefgh']
+  const store = { 'model-deck/agy-visibility': { payload: { hidden: ids.slice(4), mainEnabled:false } } }
+  const f = await fixture(store, ids.map(id => ({ id, label:id })))
+  for (const [step, n] of [4, 3, 4].entries()) {
+    const result = step === 0 ? await f.rpc() :
+      await f.handle('agy', { action:'set-visibility', hidden:ids.slice(n) }, null, {principal:{kind:'owner'}})
+    for (const { value } of [result, await f.rpc()]) {
+      assert.equal(value.models.filter(m => !m.hidden).length, n)
+      assert.equal(value.oarModels.length, 8)
+      assert.equal(value.mainEnabled, false)
+    }
+    assert.equal(f.scans(), 1)
+  }
 })

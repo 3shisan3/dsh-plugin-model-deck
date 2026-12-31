@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
+import { invalidateOar, publishOar } from './agy-oar-rpc.js'
 import { createRequire } from 'node:module'
 import { isAbsolute } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -55,7 +56,7 @@ export function loopCheck(ctx, llm) {
   return llm.isAgentLoopRequest
 }
 
-export function registerAgy(ctx, llm, cli, native) {
+export function registerAgy(ctx, llm, cli, native, shared = {}) {
   const isLoop = loopCheck(ctx, llm)
   const load = () => cli ?? import('./agy-cli.js')
   const life = new AbortController()
@@ -64,14 +65,17 @@ export function registerAgy(ctx, llm, cli, native) {
   let catalog = { available: false, models: [], platform: process.platform, arch: process.arch, cliVersion: null, sandbox: '--sandbox', reason: null }, scan
   const visibility = 'model-deck/agy-visibility'
   let hidden = new Set(), routes = new Map()
+  let mainEnabled, legacyOff = false
   const listed = id => catalog.available ? routes.get(id) : undefined
-  let scanned = false
+  let scanned = false, retryAt = 0
+  const empty = () => ({ available: false, models: [], oarModels: [], platform: process.platform, arch: process.arch, sandbox: '--sandbox' })
+  let preview // Status only; routes and fallback data require confirmed identity.
   const ensureScan = () => scanned ? scan : refresh()
   class Agy extends llm.LlmAdapter {
     providerInfo() { return { id: provider, name: 'Antigravity CLI' } }
     async listModels() {
       // DSH enumerates every adapter for global listings. Only expose cached rows.
-      return catalog.available ? catalog.models.filter(m => !hidden.has(m.id)).map(({ id, label }) => ({
+      return mainEnabled && catalog.available ? catalog.models.filter(m => !hidden.has(m.id)).map(({ id, label }) => ({
         provider, id, name: label, reasoning: listed(id).reasoning, inputModalities: ['text'], contextWindow: apiFallback,
       })) : []
     }
@@ -85,38 +89,66 @@ export function registerAgy(ctx, llm, cli, native) {
   }
 
   function refresh() {
+    if (!scan) invalidateOar(shared)
     return scan ??= Promise.resolve().then(async () => {
       try {
         if (!scanned) {
-          try {
-            const saved = (await ctx.credentials.readRecord(visibility))?.payload?.hidden
-            if (Array.isArray(saved)) hidden = new Set(saved.filter(valid))
-          } catch { /* optional visibility */ }
+          const saved = (await ctx.credentials?.readRecord?.(visibility))?.payload
+          if (Array.isArray(saved?.hidden)) hidden = new Set(saved.hidden.filter(valid))
+          if (saved?.mainEnabled !== undefined) mainEnabled = saved.mainEnabled === true
           scanned = true
         }
-        const result = await (await load()).discoverAgy({ signal: life.signal })
-        const identity = result.email || result.observed
-        const clear = result.reason === 'unavailable' || result.signedOut || result.identityChanged || (identity && identity !== catalog.email)
-        const previous = clear ? { available: false, models: [] } : catalog
+        const onPartial = part => {
+          if (life.signal.aborted) return
+          if ('cliVersion' in part) {
+            const same = !part.signedOut && part.email && part.email === catalog.email
+            preview = { ...(same ? catalog : empty()), stale: true, catalogConfirmed: false, cliVersion: part.cliVersion,
+              email: part.signedOut ? undefined : part.email, signedOut: !!part.signedOut,
+              identityChanged: !!catalog.email && !same, reason: part.signedOut ? '未登录' : null }
+            if (!same && catalog.available) { routes.clear(); catalog = { ...empty(), identityChanged: true } }
+          }
+        }
+        const result = await (await load()).discoverAgy({ signal: life.signal, onPartial })
+        if (life.signal.aborted) return
+        const invalid = result.identityChanged || ['identity_changed', 'identity_unknown', 'unavailable'].includes(result.reason) ||
+          (!result.email && (result.available || result.observed)) || (preview?.email && result.email && preview.email !== result.email)
+        const changed = !!(invalid || preview?.identityChanged || (catalog.email && result.email && catalog.email !== result.email))
+        const clear = changed || result.signedOut
+        const previous = clear ? empty() : catalog
         const rows = (result.models ?? []).filter(m => valid(m?.id) && valid(m.label))
         const grouped = groupModels(rows)
-        const fresh = !result.signedOut && result.available === true && grouped.models.length > 0
-        if (fresh) routes = grouped.routes
+        const fresh = !invalid && !!result.email && !result.signedOut && result.available === true && grouped.models.length > 0
+        if (fresh) {
+          routes = grouped.routes
+          if (mainEnabled === undefined) {
+            legacyOff = grouped.models.every(m => hidden.has(m.id))
+            mainEnabled = !legacyOff
+            if (legacyOff) hidden.clear()
+          }
+        }
         else if (clear) routes = new Map()
-        catalog = fresh ? { available: true, models: grouped.models } : { ...previous }
+        catalog = fresh ? { available: true, models: grouped.models, oarModels: rows.map(({ id, label }) => ({ id, label })) } : { ...previous }
         Object.assign(catalog, { platform: process.platform, arch: process.arch, cliVersion: result.cliVersion ?? result.version ?? null, sandbox: '--sandbox', reason: null })
-        if (result.signedOut) catalog.reason = '未登录'
+        catalog.identityChanged = changed && !fresh
+        catalog.catalogConfirmed = fresh
+        catalog.signedOut = !!result.signedOut
+        if (result.signedOut || invalid) catalog.reason = result.reason || (result.signedOut ? '未登录' : 'identity_unknown')
         else {
           for (const field of ['version', 'email', 'login', 'quota']) {
             const value = !result.email && field !== 'version' ? previous[field] : result[field] || previous[field]
             if (typeof value === 'string') catalog[field] = value
           }
           catalog.stale = !fresh || !result.email || !result.quota
+          if (!catalog.stale) publishOar(shared, result)
           if (!fresh) catalog.reason = result.reason || '发现失败'
         }
-      } catch { catalog = { ...catalog, stale: true, reason: 'Antigravity CLI 发现失败。' } }
+        if (!fresh || catalog.stale) invalidateOar(shared)
+      } catch { if (life.signal.aborted) return; invalidateOar(shared); catalog = { ...catalog, stale: true, catalogConfirmed: false, reason: 'Antigravity CLI 发现失败。' } }
       if (!life.signal.aborted) ctx.emit('llm/models-updated', provider)
-    }).finally(() => { scan = undefined })
+    }).finally(() => {
+      retryAt = Date.now() + 30_000
+      preview = scan = undefined
+    })
   }
 
   async function handle(method, payload, signal, peer) {
@@ -126,22 +158,34 @@ export function registerAgy(ctx, llm, cli, native) {
       requireSafe(peer?.principal?.kind === 'owner' && method === 'agy', '需要宿主所有者权限。')
       requireSafe(['status', 'refresh', 'enable', 'reset', 'set-visibility'].includes(action) &&
         (sessionId === undefined || valid(sessionId)) && (model === undefined || valid(model)) &&
-        Object.keys(payload).every(k => (action === 'set-visibility' && k === 'hidden') || ['action', 'sessionId', 'model'].includes(k)), '无效请求。')
+        Object.keys(payload).every(k => (action === 'set-visibility' && ['hidden', 'mainEnabled'].includes(k)) || ['action', 'sessionId', 'model'].includes(k)), '无效请求。')
       signal?.throwIfAborted()
-      await (action === 'refresh' ? refresh() : action === 'enable' ? ensureScan() : scan)
+      const account = catalog.available && catalog.email
+      if (action === 'status') {
+        if (!catalog.available && !scan && Date.now() >= retryAt) void refresh().catch(() => {})
+      } else
+        await (action === 'refresh' ? refresh() : action === 'enable' ? ensureScan() : scan)
       life.signal.throwIfAborted()
       if (action === 'set-visibility') {
+        requireSafe(account && account === catalog.email && catalog.available, '请刷新模型目录。')
         const ids = payload.hidden
         const known = new Set(catalog.models.map(m => m.id))
         requireSafe(Array.isArray(ids) && ids.length <= known.size && new Set(ids).size === ids.length &&
           ids.every(id => known.has(id)), '无效隐藏列表。')
         const next = [...ids]
-        await ctx.credentials.modifyRecord(visibility, async () => {
+        requireSafe(known.size && (!Object.hasOwn(payload, 'mainEnabled') || typeof payload.mainEnabled === 'boolean'), '无效开关。')
+        let enabled
+        await ctx.credentials.modifyRecord(visibility, async record => {
+          requireSafe(!scan && catalog.available && account === catalog.email && ids.every(id => listed(id)), '请刷新模型目录。')
+          enabled = payload.mainEnabled ?? record?.payload?.mainEnabled ?? mainEnabled
+          requireSafe(typeof enabled === 'boolean', '无效开关。')
           signal?.throwIfAborted()
           life.signal.throwIfAborted()
-          return { kind: 'grant', payload: { hidden: next } }
+          return { kind: 'grant', payload: { hidden: next, mainEnabled: enabled } }
         })
         hidden = new Set(next)
+        mainEnabled = enabled
+        legacyOff = false
         ctx.emit('llm/models-updated', provider)
       }
       const id = sessionId && model && slot(sessionId, model)
@@ -163,8 +207,9 @@ export function registerAgy(ctx, llm, cli, native) {
       }
       const bound = !!id && !!decode(await ctx.credentials.readRecord(key))[id]
       const last = receipts.get(id)
-      const models = catalog.models.map(m => ({ ...m, hidden: hidden.has(m.id) }))
-      return { ok: true, value: { ...catalog, models, bound, running: jobs.has(id), ...(last && { last }) } }
+      const snapshot = action === 'status' && preview || catalog
+      const models = snapshot.models.map(m => ({ ...m, hidden: hidden.has(m.id) }))
+      return { ok: true, value: { ...snapshot, models, ...(action === 'status' && { scanning: !!scan }), mainEnabled, legacyOff, bound, running: jobs.has(id), ...(last && { last }) } }
     } catch (e) {
       const message = e instanceof NativeError ? e.message : 'Antigravity 状态操作失败。'
       return { ok: false, error: { code: 'model-deck/agy', message, details: {} } }
@@ -540,6 +585,7 @@ export function registerAgy(ctx, llm, cli, native) {
   }, { global: true })
   ctx.effect(() => async () => {
     life.abort()
+    invalidateOar(shared)
     await Promise.all([...jobs.values()].map(job => job.done))
   })
 }

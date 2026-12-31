@@ -1,6 +1,6 @@
 {
   "name": "dsh-plugin-model-deck",
-  "version": "0.7.0",
+  "version": "0.9.0",
   "description": "Manage DSH subscription accounts and quotas, and opt into a persistent read-only Codex thread or local Antigravity CLI in main chat.",
   "author": "3shisan3",
   "homepage": "https://github.com/3shisan3/dsh-plugin-model-deck#readme",

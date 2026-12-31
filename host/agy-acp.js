@@ -124,6 +124,6 @@ export function createAgyProtocol({ model, prompt, conversationId, onInit, onDel
       default: return 'protocol_error'
     }
   }
-  call('initialize', { protocolVersion: 1, clientCapabilities: {}, clientInfo: { name: 'model-deck', version: '0.7.0' } })
+  call('initialize', { protocolVersion: 1, clientCapabilities: {}, clientInfo: { name: 'model-deck', version: '0.9.0' } })
   return consume
 }
