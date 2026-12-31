@@ -69,10 +69,11 @@ export async function apply(ctx, config = {}) {
     scope.effect(() => () => { if (native === handle) native = undefined })
   })
   const shared = {}
-  ctx.inject({ connection: { required: true }, configEditor: { required: false }, tools: { required: false }, subagents: { required: false } }, scope => {
+  // Cordis treats every injection key as required. Only RPC needs the web carrier.
+  ctx.inject(['connection', 'webServer'], scope => {
     if (scope.connection?.rpc?.handle) registerOar(scope, undefined, undefined, shared)
   })
-  ctx.inject(['connection', 'sessions'], scope => {
+  ctx.inject(['connection', 'sessions', 'webServer'], scope => {
     if (!scope.connection?.rpc?.handle || !scope.sessions) return
     registerAgy(scope, llm, undefined, (...args) => native?.(...args) ?? {
       ok: false, error: { code: 'model-deck/native', message: '原生通道不可用。', details: {} },
