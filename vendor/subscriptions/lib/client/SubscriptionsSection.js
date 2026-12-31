@@ -1176,13 +1176,16 @@ export function SubscriptionsSection(props) {
                         handle("deck-agy", "Antigravity CLI"),
                         _jsx("small", { style: styles.statusLine, children: agy.version })
                     ] }),
-                    _jsx("p", { role: "status", style: styles.statusLine, children: agy.status })
+                    _jsx("p", { role: "status", style: styles.statusLine, children: agy.status }),
+                    agy.scanning && _jsx("p", { role: "status", style: { margin: 0, fontSize: 12, lineHeight: "18px", color: "var(--dsw-alias-label-secondary)" }, children: agy.scanning })
                 ] }),
-                _jsxs("button", { type: "button", "data-agy-manage": "", "aria-haspopup": "dialog",
-                    onClick: () => setManagedProvider({ id: "deck-agy" }),
-                    children: [_jsx(ProviderActionIcon, { icon: "manage" }), t("accountsManage")] })
+                _jsxs("div", { className: "dsh-subscription-provider-actions", children: [
+                    agy.headerExtra,
+                    _jsxs("button", { type: "button", "data-agy-manage": "", "aria-haspopup": "dialog",
+                        onClick: () => setManagedProvider({ id: "deck-agy" }),
+                        children: [_jsx(ProviderActionIcon, { icon: "manage" }), t("accountsManage")] })
+                ] })
             ] }),
-            agy.visibility(t),
             _jsxs("div", { className: "dsh-subscription-account-group", "data-account-group": "deck-agy", "data-expanded": String(open), children: [
                 accountToggle({ id: "deck-agy" }, "deck-agy", agyBody, open, agy.email || (agy.en ? "Default local account" : "本机默认账号")),
                 open && _jsx("div", { id: agyBody, className: "dsh-subscription-account-details", children:
@@ -1200,7 +1203,9 @@ export function SubscriptionsSection(props) {
                         _jsx("div", { style: { ...styles.usageFill, width: `${quotaPercent(used, quotaMode)}%`, background: color } }) })
                 ] }, index);
             }) })
-            ] })
+            ] }),
+            agy.oar,
+            agy.visibility(t)
         ] }, "deck-agy"));
     if (buddyCard) providerCards.push(buddyCard);
     providerCards.sort((a,b) => ids.indexOf(a.props["data-provider-id"]) - ids.indexOf(b.props["data-provider-id"]));

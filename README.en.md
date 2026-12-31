@@ -23,7 +23,7 @@ From source, `npm run compatibility` checks PATH, platform and `undici` resoluti
 
 ## Install
 
-Prefer a [release package](https://github.com/3shisan3/dsh-plugin-model-deck/releases/latest) in the DSH Web plugin manager. Keep version checks enabled. Declared DSH range: `>=0.2.3-alpha.4 <0.4.0`. Check activation and restart only if requested.
+Prefer a [release package](https://github.com/3shisan3/dsh-plugin-model-deck/releases/latest) in the DSH Web plugin manager. This source tree is version `0.9.0`; if the latest release does not include it yet, load the source directory as described below. Keep version checks enabled. Declared DSH range: `>=0.2.3-alpha.4 <0.4.0`. Check activation and restart only if requested.
 
 - To coexist, set `config: { subscriptionsMode: external }` on the `model-deck` row. The external plugin manages subscriptions. Default `auto` loads bundled subscriptions on free routes; `embedded` cannot override occupied routes either. For manual takeover, disable the external plugin, select `auto` or `embedded`, then reload Model Deck.
 - Linking a source directory with `link:`? Run `npm install --omit=dev` there first to install `undici`. The repository includes a prebuilt [client.js](client.js).
@@ -48,6 +48,12 @@ Supported providers: Codex, Claude, Grok, GitHub Copilot, and Google AI Ultra.
 2. Turn on **Show in model selector**, then choose the model in chat.
 3. Check your quota on the usage dashboard or beside the chat input. Use the gear in the upper right to change preferences.
 
+## 0.9.0 · Antigravity subagents (optional)
+
+On the **Subscriptions → Account management → Antigravity CLI** card, choose a model and effort in the **Subagent model** row and save. Only the host owner can save; the save uses the DSH configuration editor to update `model` on the current DSH config's Antigravity OAR subagent provider (storing the exact chosen model ID and removing the separate `effort` field), affecting new OAR subagent tasks only, not the main session. Model Deck does not install or enable OAR; when unavailable, expand **OAR unavailable. How to enable?** and retry after configuration. Model and effort support, charges and quota depend on agy.
+
+Models checked in **Manage** are offered to subagents; deselecting one does not overwrite saved subagent settings. Whether these models also appear in main chat is controlled independently by the **Main chat access** switch on the Antigravity CLI card itself—not by the checkboxes in Manage—and affects main chat only.
+
 ## 0.8.0 · CodeBuddy (optional, Windows)
 
 Shown on Windows only in **Sidebar → Subscriptions → Account management**; it does not connect to the main session. Create `~/.model-deck/codebuddy.json` in the OS account home (not `USERPROFILE`); either region may be omitted:
@@ -61,9 +67,9 @@ Shown on Windows only in **Sidebar → Subscriptions → Account management**; i
 
 - `file` must be a trusted absolute path with no spaces and no symlinks (use forward slashes), named `codebuddy.cmd` for `cn` or `codebuddy-intl.cmd` for `intl`. Compute `sha256` with PowerShell `Get-FileHash "<path>" -Algorithm SHA256` (or `certutil -hashfile "<path>" SHA256`); after updating the CLI, review the script and update the hash. Missing or mismatched entries count as unconfigured.
 - Region state maps to its own directory: `cn` uses `~/.codebuddy` with the default login record at `%LOCALAPPDATA%/CodeBuddyExtension/Data/Public/auth/Tencent-Cloud.coding-copilot.info`; `intl` uses `~/.codebuddy-intl` with `auth.info`. Only the configured region is shown.
-- When missing or unconfigured, the card is hidden and no credits are queried. Official credits are requested only when you open this page or click **Refresh**, and account names are masked while collapsed. Expanding a row reads the full local nickname (or user ID if unavailable). Expired credentials are not renewed automatically; sign in again.
+- When missing, unconfigured, or failing verification, the card is hidden and no credits are queried. Official credits are requested only when you open Account management or click **Refresh**, using the local login credential; account names are masked while collapsed. Expanding a row reads the full local nickname (or user ID if unavailable). Expired credentials are not renewed automatically; sign in again.
 - **Open login terminal** launches that region's CLI console; run `/login` or follow its prompts, then refresh here.
-- Saving a default model writes `settings.json` in that region's directory and affects newly started CLI sessions and subagents (ACP); it does not change the current main session. Access and fees are governed by CodeBuddy.
+- Saving a default model requires an existing, writable `settings.json` and a model supported by the current CLI; it rewrites `settings.json` in that region's directory and affects newly started CLI sessions and subagents (ACP), without changing the current main session. Access and fees are governed by CodeBuddy.
 
 ## 0.7.0 · Local Antigravity CLI (`deck-agy`)
 
@@ -121,14 +127,14 @@ The status bar below the main chat input is now a **read-only indicator** (no lo
 
 - Trusted, single-user DSH Host only; model mode requires no local Codex CLI.
 - Calls send context and tool schemas to the chosen provider and may incur cost or consume quota; no accounts, keys, or entitlements are bundled.
-- API keys never echo and clear on base URL change; no agent write tools; manages main conversation models only and never touches external sub-agents.
+- API keys never echo and clear on base URL change; no agent write tools; Model Deck does not take over external sub-agent execution (0.9.0 only saves the Antigravity OAR subagent model via the DSH configuration editor).
 
 ## FAQ, Details & Development
 
 <details>
 <summary>FAQ, Compatibility & Behavior</summary>
 
-- Conflicts & scope: Startup checks the five subscription routes on `ctx.llm`; if occupied, skips the bundled runtime without modifying the other plugin and does not register duplicate panels. Disable `dsh-plugin-subscriptions` and reload to restore bundled management. Existing API settings are retained. `deck-codex` stays as a hidden legacy alias bound to `codex`. External sub-agents (Codex App-server, OAR, Antigravity OAR, CodeBuddy ACP) are untouched.
+- Conflicts & scope: Startup checks the five subscription routes on `ctx.llm`; if occupied, skips the bundled runtime without modifying the other plugin and does not register duplicate panels. Disable `dsh-plugin-subscriptions` and reload to restore bundled management. Existing API settings are retained. `deck-codex` stays as a hidden legacy alias bound to `codex`. Model Deck does not take over external sub-agent execution (Codex App-server, OAR, Antigravity OAR, CodeBuddy ACP) and only saves Antigravity OAR model configuration as described in 0.9.0.
 - Custom APIs: Streaming, same-provider/model `reasoning`/`reasoning_content`, `tool_calls`. Up to 100 providers, 1–256 models each; optional context `1024`–`100000000` (default `131072` estimate; watch DSH's `65536` compaction reserve). Loopback = `localhost`/`127.0.0.1`/`[::1]` on the DSH Host. Hidden items restore via Hidden; delete removes local records only, uninstall keeps credentials—switch active sessions first.
 - Subscriptions: `codex` (OAuth, reasoning/`/fast`, 5h/weekly quota & credits, `web_search`/`image_generate`); `claude` (Claude Code import or OAuth, `5m`/`1h` cache, 5h/weekly quota); `grok` (OAuth, reasoning/context tiers, weekly quota, `x_search`/`image_generate`/`video_generate`); `copilot` (device code, no quota); `google-ai-ultra` (OAuth via your Desktop client in card/config or `GOOGLE_AI_ULTRA_CLIENT_ID`/`GOOGLE_AI_ULTRA_CLIENT_SECRET`, fixed Gemini catalog, no quota).
 - Visibility & Codex workspaces: Show in model selector hides models only (`model-deck/provider-visibility`), keeping accounts, quota, and sidebar entry intact; quota pill degrades gracefully. Same-email Codex workspaces save separately and group by email (display-only hash; known workspaces are informational). Set as default sets priority, not a lock; pooled models fall back on retryable quota/429 before output starts (not mid-stream or context-length; independent entries never fallback); Add another workspace opens official OAuth; quotas/diagnostics retry per account.
@@ -141,7 +147,9 @@ The status bar below the main chat input is now a **read-only indicator** (no lo
 - `/api/model-deck/manage` mounts on host `connection` only (session auth + same-origin), requiring `POST`, `application/json`, `x-model-deck: 1`, rejecting `sec-fetch-site: cross-site`, max `131072`B.
 - APIs live in DSH `credentials` (`model-deck/providers`, `model-deck/provider-visibility`, etc.). Never put secrets in URLs or model names.
 - Session account lock rules and counters live in `~/.dsh/plugins/subscriptions/model-deck-routing.json` without prompts (legacy workspace/task rules are inactive and never override automatic pool routing). Native bindings are separate in host credentials; the unified in-memory receipt used by the main-chat status bar stays in host memory only (no prompts) and clears on restart; local Codex may retain its own history.
-- Subscription tokens, proxy creds, and usage live in `~/.dsh/plugins/subscriptions/` (`0600`), never returning plaintext. Usage stores aggregated counts and cycle metadata only (no prompts/request logs); clearing history keeps accounts and live quotas.
+- Subscription tokens, proxy creds, and usage live in `~/.dsh/plugins/subscriptions/` (`0600`), never returning plaintext. Usage stores aggregated counts and cycle metadata only (no prompts/request logs); clearing history keeps accounts and live quotas. CodeBuddy credits and Antigravity quota are fetched on demand and are not added to subscription usage history.
+- Antigravity main-chat access and visibility live in DSH `credentials` (`model-deck/agy-visibility`); OAR saves are written into the current config through the DSH configuration editor.
+- CodeBuddy reads only the configured CLI scripts, the region's `settings.json`, and its local login record on this machine; opening Account management or clicking **Refresh** requests official CodeBuddy credits with the local login credential without returning tokens to the UI; saving a default model rewrites only `model` in that region's `settings.json`.
 
 </details>
 

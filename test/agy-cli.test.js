@@ -19,6 +19,7 @@ function fake(t, reply, exitCode = 0) {
     setImmediate(() => {
       const output = reply(args, opts, String(child.stdin.read() ?? ''))
       if (output === undefined) return
+      if (output === null) return child.emit('close', 1)
       child.stdout.write(output.slice(0, 8))
       child.stdout.end(output.slice(8))
       setImmediate(() => child.emit('close', exitCode))
@@ -29,7 +30,7 @@ function fake(t, reply, exitCode = 0) {
 
 import { registerAgy } from '../host/agy-host.js'
 
-test('subscription-only native RPC, status and global listing never spawn before refresh', async t => {
+test('only agy status starts discovery and refresh joins it', async t => {
   let adapter, rpc
   fake(t, () => 'unsupported')
   registerAgy({ connection: { rpc: { handle(_, fn) { rpc = fn } } },
@@ -37,11 +38,11 @@ test('subscription-only native RPC, status and global listing never spawn before
   }, { LlmAdapter: class {} }, { discoverAgy }, () => 'native')
   const request = action => rpc('agy', { action }, null, { principal: { kind: 'owner' } })
   assert.equal(await rpc('native', { action: 'status' }), 'native')
-  await request('status')
   assert.deepEqual(await adapter.listModels('deck-agy'), [])
   assert.equal(cp.spawn.mock.callCount(), 0)
+  assert.equal((await request('status')).value.scanning, true)
   assert.equal((await request('refresh')).value.reason, 'unsupported')
-  assert.equal(cp.spawn.mock.callCount(), 1)
+  assert.equal(cp.spawn.mock.callCount(), 2)
 })
 
 test('missing CLI is unavailable without spawning', async t => {
@@ -57,11 +58,84 @@ test('discovery excludes account details', async t => {
   fake(t, ([cmd]) => ({ login: 'Signed in as demo@example.test (Test Mode).', '--version': '1.6.4', models: 'test-model\tTest', usage: JSON.stringify({
     status: 'SUCCESS', command: { data: { description: prompt, groups: [{ name: 'Gemini Models', buckets }] } },
   }) })[cmd])
-  const d = await discoverAgy()
+  const parts = []
+  const d = await discoverAgy({ onPartial: p => parts.push([cp.spawn.mock.callCount(), p]) })
+  assert.deepEqual(parts, [[2, { cliVersion: '1.6.4', email: d.email, signedOut: false }],
+    [4, { models: d.models, quota: d.quota }]])
+  assert.equal(cp.spawn.mock.callCount(), 5)
   assert.equal(d.email, 'demo@example.test')
   assert.equal(d.models[0].id, model)
   assert.equal(d.quota, 'Gemini weekly 剩余 75%')
   assert.ok(!JSON.stringify(d).includes(prompt))
+})
+
+test('abort stops both pending probes without starting more', async t => {
+  fake(t, () => undefined)
+  const controller = new AbortController()
+  const timer = t.mock.method(globalThis, 'setTimeout')
+  const pending = discoverAgy({ signal: controller.signal })
+  controller.abort()
+  assert.deepEqual(timer.mock.calls.slice(0, 2).map(c => c.arguments[1]), [20000, 20000])
+  assert.equal((await pending).reason, 'aborted')
+  assert.equal(cp.spawn.mock.callCount(), 2)
+  for (const { result } of cp.spawn.mock.calls) assert.ok(result.stdout.destroyed)
+})
+
+test('unsupported version cancels pending login', { timeout: 2000 }, async t => {
+  fake(t, ([cmd]) => cmd === '--version' ? 'invalid' : undefined)
+  assert.equal((await discoverAgy()).reason, 'unsupported')
+  assert.equal(cp.spawn.mock.callCount(), 2)
+  assert.ok(cp.spawn.mock.calls[1].result.stdout.destroyed)
+})
+
+test('identity checks bracket parallel models and usage', async t => {
+  let logins, initial
+  fake(t, ([cmd]) => {
+    initial ??= cp.spawn.mock.callCount()
+    return cmd === 'login' ? logins.shift() : ({ '--version': '1.2.3', models: 'test-model\tTest', usage: '{}' })[cmd]
+  })
+  const a = 'Signed in as a@example.test'
+  for (const [after, reason] of [['Signed out', null], ['Signed in as b@example.test', 'identity_changed']]) {
+    logins = [a, after]
+    const result = await discoverAgy()
+    assert.equal(initial, 2)
+    assert.deepEqual(cp.spawn.mock.calls.map(call => call.arguments[1].join(' ')),
+      ['--version', 'login --status', 'models', 'usage --json', 'login --status'])
+    if (reason) assert.deepEqual(result.models, [])
+    assert.equal(result.reason, reason)
+    if (!reason) assert.equal(result.signedOut, true)
+    assert.equal(cp.spawn.mock.callCount(), 5)
+    cp.spawn.mock.resetCalls()
+  }
+})
+
+test('discovery retries only an inconclusive identity probe once per side', async t => {
+  const a = 'Signed in as a@example.test'
+  let statuses, controller
+  fake(t, ([cmd]) => {
+    if (cmd !== 'login') return ({ '--version': '1.2.3', models: 'test-model\tTest', usage: '{}' })[cmd]
+    const status = statuses.shift()
+    if (status === 'abort') controller.abort()
+    return status ?? null
+  })
+  for (const [sequence, reason, count] of [
+    [[a, null, a], null, 6],
+    [['?', a, '?', a], null, 7],
+    [[null, '?'], 'identity_unknown', 3],
+    [[a, null, null], 'identity_unknown', 6],
+    [[a, '?', 'Signed in as b@example.test'], 'identity_changed', 6],
+    [[a, 'abort'], 'aborted', 5],
+  ]) {
+    statuses = sequence
+    controller = new AbortController()
+    const result = await discoverAgy({ signal: controller.signal })
+    assert.equal(result.reason, reason)
+    assert.equal(result.models.length, reason ? 0 : 1)
+    const calls = cp.spawn.mock.calls.map(call => call.arguments[1][0])
+    assert.equal(calls.length, count)
+    assert.deepEqual(calls.filter(cmd => cmd === 'models' || cmd === 'usage'), count === 3 ? [] : ['models', 'usage'])
+    cp.spawn.mock.resetCalls()
+  }
 })
 
 function acp(t, scenario) {

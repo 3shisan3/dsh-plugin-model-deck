@@ -39,7 +39,7 @@ test('PTC never: one-shot bridge, scoped retries and status-only follow-up', asy
     },
   }
   registerAgy(ctx, { LlmAdapter: class {}, isAgentLoopRequest: r => r.loop }, {
-    discoverAgy: () => ({ available: true, models: [{ id: 'a', label: 'a' }] }),
+    discoverAgy: () => ({ available: true, email: 'demo@example.test', models: [{ id: 'a', label: 'a' }] }),
     async runAgyTurn({ prompt, onDelta, delegationTargets }) {
       assert.ok(delegationTargets.includes('codex'))
       if (prompt === 'extra') {

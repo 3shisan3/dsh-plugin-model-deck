@@ -2,6 +2,7 @@ import {apiFallback,validWindow} from './capacity.js'
 import * as llm from '@deepseek-ai/dsh-llm'
 import { registerNative } from './native.js'
 import { registerAgy, loopCheck } from './agy-host.js'
+import { registerOar } from './agy-oar-rpc.js'
 import { registerCodebuddy } from './codebuddy-host.js'
 import {installSubscriptions} from './subscriptions.js'
 import { streamChat } from './chat.js'
@@ -67,11 +68,15 @@ export async function apply(ctx, config = {}) {
     native = handle
     scope.effect(() => () => { if (native === handle) native = undefined })
   })
+  const shared = {}
+  ctx.inject({ connection: { required: true }, configEditor: { required: false }, tools: { required: false }, subagents: { required: false } }, scope => {
+    if (scope.connection?.rpc?.handle) registerOar(scope, undefined, undefined, shared)
+  })
   ctx.inject(['connection', 'sessions'], scope => {
     if (!scope.connection?.rpc?.handle || !scope.sessions) return
     registerAgy(scope, llm, undefined, (...args) => native?.(...args) ?? {
       ok: false, error: { code: 'model-deck/native', message: '原生通道不可用。', details: {} },
-    })
+    }, shared)
     registerCodebuddy(scope)
   })
   async function manage(cmd) {
